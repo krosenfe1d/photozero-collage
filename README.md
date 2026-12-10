@@ -1,0 +1,33 @@
+# PhotoZero Collage
+
+**Lay out photos as a collage — no app installed, runs locally in your browser**
+
+I created this to speed up making collages quickly from a collection of image/photos to share out, use as a monitor background or print. Classic collage apps are too heavy, and want to copy your images or upload them. This requires nothing, just point it at your folder of images, and have instant fun.
+
+## How to run
+
+Open the GitHub-hosted **[PhotoZero Collage](https://krosenfe1d.github.io/photozero-collage/photozero-collage.html)**, or download [`photozero-collage.html`](photozero-collage.html) (GitHub's download button) and open it.
+
+**Requires a Chromium-based browser** (Chrome, Edge…) on macOS, Windows or Linux, because it relies on Chromium's [File System Access API](https://developer.mozilla.org/docs/Web/API/Window/showDirectoryPicker). I've only tested it on macOS.
+
+## What it does
+
+Drag photos in and the collage fits itself: rows always fill the width however you stack, span or resize them. Add special HTML or text cards to your collage to spice things up.
+
+- **Not a template.** Rows, columns and stacks nest as deep as you like, so the layout suits your photos instead of the other way round.
+- **Full quality, any size.** Export draws on the original files at whatever width you choose, or fits an exact size such as 2560 × 1440 for a monitor.
+- **Big folders.** Hundreds of photos are fine, weed out the ones you don't want as you go.
+- **Come back to it.** The layout is saved (small json saved in the folder), and every change can be undone.
+
+The **?** button in the page explains how.
+
+## Safe and private
+
+- Nothing leaves your computer. It's a single web page with no uploads, installs or dependencies.
+- Your photos are never changed or deleted. The only thing the page writes in the folder is `collage.json`, when you click Save; × on a photo in the folder margin just hides it there (Show: hidden brings it back); the exported JPEG goes to your Downloads.
+- Closing or reloading the page with a layout you haven't saved asks first.
+
+## More
+
+- See [HOW-IT-WORKS](HOW-IT-WORKS.md)
+
