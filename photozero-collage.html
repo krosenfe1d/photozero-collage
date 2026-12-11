@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
+<!-- 2026-12-10 21:07 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -99,8 +100,9 @@
   #ghost { height: 80px; box-shadow: 0 4px 12px #0006; }
   body.alt .card { cursor: move; }   /* Option/Alt held: drag pans and scroll zooms inside the card */
   /* Where a drop goes: a bar on the line the photos go in at (its length: what they go beside), or a ring round the
-     photo they replace */
-  #marker { position: fixed; z-index: 4; pointer-events: none; background: var(--accent); box-shadow: var(--marker-edge); }
+     photo they replace. Under the toolbar, picker and tray: drawn from a photo's whole box, it's cut off where the
+     collage is. */
+  #marker { position: fixed; z-index: 1; pointer-events: none; background: var(--accent); box-shadow: var(--marker-edge); }
   #marker.ring { background: none; box-shadow: inset 0 0 0 6px var(--accent), inset 0 0 0 8px #fff, inset 0 0 8px 8px #0007; }
   .remove { position: absolute; top: 6px; right: 6px; z-index: 1; display: none; width: 24px; height: 24px;
             padding: 0; border: 0; border-radius: 50%; background: #000a; color: #fff; font-size: 16px; }
@@ -117,7 +119,7 @@
 
   /* ── Picker ── each folder read: its divider, then its photos, out of sight or dimmed once used (in the collage or the tray). Three columns at most,
      fewer once they'd be under 80 px; its width (--picker) is set by dragging the divider on its left edge. */
-  #picker { position: relative; grid-area: picker; display: flex; flex-direction: column; min-height: 0;
+  #picker { position: relative; z-index: 2; grid-area: picker; display: flex; flex-direction: column; min-height: 0;
             border-left: 1px solid var(--line); background: var(--panel); view-transition-name: picker; }
   #divider { position: absolute; z-index: 1; left: -5px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
   #count { margin: 0; padding: 8px 12px 2px; font-size: 13px; font-weight: normal; color: var(--muted); }
@@ -148,7 +150,7 @@
   /* ── Tray ── a shortlist along the bottom (scrolls sideways when full); "Tray" in the middle while it's empty.
      One row of cards, as tall as --tray, set by dragging the tray's top edge (#tray-edge: beside the tray, not in it,
      so it doesn't scroll sideways with the cards). */
-  #tray { position: relative; grid-area: tray; display: flex; gap: 6px; min-height: var(--tray, 90px); overflow-x: auto;
+  #tray { position: relative; z-index: 2; grid-area: tray; display: flex; gap: 6px; min-height: var(--tray, 90px); overflow-x: auto;
           padding: 10px 16px; border-top: 1px solid var(--line); background: var(--panel);
           view-transition-name: tray; }
   #tray:empty::before { content: 'Tray'; position: absolute; inset: 0; display: grid; place-items: center;
@@ -156,7 +158,7 @@
   #tray[data-drop] { background: var(--drop); }   /* photos dragged over it */
   /* As tall as the tray, but no wider than twice that: a wider one (a banner) is shorter instead, its shape kept */
   #tray .card { flex: none; align-self: center; width: min(var(--tray, 90px) * var(--a), var(--tray, 90px) * 2); }
-  #tray-edge { grid-area: tray; align-self: start; z-index: 1; height: 9px; margin-top: -5px; cursor: ns-resize; }
+  #tray-edge { grid-area: tray; align-self: start; z-index: 3; height: 9px; margin-top: -5px; cursor: ns-resize; }
 
   /* ── Crop editor ── the whole photo, darkened outside the crop box; what's written on it beside it,
      ↻ (and an HTML card's colour) above that. Drag the text box's corner to widen it: the image gets smaller. */
