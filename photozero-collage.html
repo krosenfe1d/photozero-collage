@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-10 21:21 -->
+<!-- 2026-12-11 09:57 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -28,6 +28,7 @@
            padding: 10px 16px; background: var(--page); border-bottom: 1px solid var(--line);
            view-transition-name: header; }
   label { display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--muted); }
+  #tools { display: contents; }   /* (only to grey them all at once: no box of its own) */
   button { height: 30px; box-sizing: border-box; padding: 0 12px; font: inherit; white-space: nowrap; cursor: pointer;
            border: 1px solid #48484a; border-radius: 6px; background: var(--panel);
     &:hover:not(:disabled) { filter: brightness(1.3); } }
@@ -36,14 +37,13 @@
   label input[type=number] { width: 6ch;   /* Size: up to 5 digits, no spinners */
     &::-webkit-inner-spin-button { appearance: none; } }
   .icon { width: 30px; padding: 0; font-size: 16px; }
-  #open { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }   /* the folder's name once chosen */
   #help-btn { margin-left: auto; font-weight: 600; font-size: 14px; }
-  .sep { width: 1px; height: 22px; background: var(--line); }   /* between groups: folder · Tray · border · Export */
-  /* The Tray and HTML Card menus: their actions as a list under the button */
-  #tray-menu, #html-menu { position-area: bottom span-right; margin: 6px 0; padding: 4px; border: 1px solid var(--line);
-               border-radius: 8px; background: var(--panel);
-    button { display: block; width: 100%; text-align: left; border: 0; background: none;
-      &:hover:not(:disabled) { background: #8883; filter: none; } } }
+  .sep { width: 1px; height: 22px; background: var(--line); }   /* between groups: files · Tray · border · Export */
+  /* The Open, Save, Tray and HTML Card menus: their actions as a list under the button (the collages dialog's list too) */
+  .menu { position-area: bottom span-right; margin: 6px 0; padding: 4px; border: 1px solid var(--line);
+          border-radius: 8px; background: var(--panel); }
+  :is(.menu, #collage-list) button { display: block; width: 100%; text-align: left; border: 0; background: none;
+    &:hover:not(:disabled) { background: #8883; filter: none; } }
   #help { position-area: bottom span-left; margin: 6px 0; width: 460px; padding: 4px 16px; border: 1px solid var(--line);
           border-radius: 8px; background: var(--panel); color: var(--muted); line-height: 1.45; }
   #help b { color: CanvasText; }
@@ -54,14 +54,15 @@
     span { flex: 1; }
     button { border: 0; background: none; font-size: 16px; color: inherit; } }
 
-  /* ── First screen ── until a folder is chosen (↻ is enabled from then on): in the collage's place, no picker or tray */
+  /* ── First screen ── until a folder is chosen (the picker has its line from then on): in the collage's place, no picker or tray */
   #start { width: fit-content; max-width: 520px; margin: 18vh auto 0; padding: 0 16px; font-size: 15px; line-height: 1.5;
            color: var(--muted);
     h1 { font-size: 20px; font-weight: 600; color: CanvasText; text-align: center; margin-bottom: 4px; }
     b { color: CanvasText; }
-    ul { padding-left: 18px; } }
-  body:has(#refresh:disabled) { #picker, #tray, #tray-edge { display: none; } main { grid-column: 1 / -1; } }
-  body:has(#refresh:enabled) #start { display: none; }
+    ul { padding-left: 18px; }
+    #start-open { height: 40px; padding: 0 22px; font-size: 16px; background: var(--accent); border-color: var(--accent); color: #fff; } }
+  body:has(#picks:empty) { #picker, #tray, #tray-edge { display: none; } main { grid-column: 1 / -1; } }
+  body:has(#picks:not(:empty)) #start { display: none; }
   /* Safari, Firefox, phones: only a message */
   #unsupported { display: none; margin: 30vh auto 0; max-width: 480px; padding: 0 16px; text-align: center; font-size: 16px; }
   body.unsupported { display: block; > * { display: none; } > #unsupported { display: block; } }
@@ -75,11 +76,14 @@
      slider), so the collage only scales: the same layout looks, and exports, the same at any size. */
   main { grid-area: main; min-height: 0; overflow: auto; padding: 24px; }
   #space { container-type: inline-size; }
-  /* The collage's photo count and its size in the JPEG, well apart: at the top, over the collage as it scrolls (no
-     height of its own, so nothing moves; white with a shadow, as on any photo; passed through by drags). A message
-     (say) takes its place for a while. */
-  #size { position: sticky; top: -20px; z-index: 3; height: 0; margin: -20px 0 20px; display: flex; justify-content: center; gap: 6em; }
-  #size[data-said] { opacity: 1; > * { display: none; } &::before { content: attr(data-said); } }   /* a message at full strength: news, unlike the readout */
+  /* The collage's photo count, its name in the middle, its size in the JPEG: at the top, over the collage as it scrolls
+     (no height of its own, so nothing moves; white with a shadow, as on any photo; passed through by drags). A message
+     (say) takes the place of all three for a while. */
+  #size { position: sticky; top: -20px; z-index: 3; height: 0; margin: -20px 0 20px; display: grid; grid-template-columns: 1fr auto 1fr;
+          gap: 3em; white-space: nowrap; > :first-child { justify-self: end; }
+          > :nth-child(2) { max-width: 300px; overflow: hidden; text-overflow: ellipsis; } }
+  #size[data-said] { opacity: 1; > * { display: none; }   /* a message at full strength: news, unlike the readout */
+    &::before { content: attr(data-said); grid-column: 1 / -1; justify-self: center; } }
   #size, .card[data-size]::after { font-size: 12px; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000c; opacity: .8; pointer-events: none; }
   main[data-drop] { background: var(--drop); }   /* photos dragged below the collage go at its end */
   /* Zoomed out (--zoom: pinch or Option/Alt + scroll outside the photos): a share of that width, down to the whole collage in view */
@@ -187,34 +191,51 @@
   #box [data-e=ne], #box [data-e=sw] { cursor: nesw-resize; }
   dialog p { display: flex; gap: 8px; margin: 12px 0 0; }
   #cancel { margin-left: auto; }
+
+  /* ── Collages dialog ── open one or start a new one; or Save as: a name box above the list */
+  #collages { min-width: 320px; }
+  #new-name { flex: 1; }
+  #collage-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
+  #collages:not(.saving) #save-as-row, #collages.saving #new-row { display: none; }
 </style>
 </head>
 <body>
 <header>
-  <button id="open" title="Choose a folder of photos">Photo folder…</button>
-  <button class="icon" id="refresh" disabled title="Read the folder again: photos added, edited or removed since">↻</button>
-  <button id="save" disabled title="Save the layout as collage.json in the folder">Save</button>
+  <button id="open-btn" popovertarget="open-menu" title="Open a folder of photos, or another collage of it">Open ⏷</button>
+  <!-- Everything but Open and Help: greyed until a folder is open, and while a collage loads (busy) -->
+  <fieldset id="tools" disabled>
+  <button class="icon" id="refresh" title="Read the folder again: photos added, edited or removed since">↻</button>
+  <button id="save-btn" popovertarget="save-menu" title="Save the collage in the folder, or under a new name">Save ⏷</button>
   <span class="sep"></span>
-  <button id="tray-btn" disabled popovertarget="tray-menu" title="Tray: move the collage into it, or the tray into the collage, or clear it">Tray ⏷</button>
-  <button id="html-btn" disabled popovertarget="html-menu" title="A card for a message or a coloured spacer, in HTML on a 4:3 page, at the front of the tray, from an example: double-click it to write in it and crop it">HTML Card ⏷</button>
+  <button id="tray-btn" popovertarget="tray-menu" title="Tray: move the collage into it, or the tray into the collage, or clear it">Tray ⏷</button>
+  <button id="html-btn" popovertarget="html-menu" title="A card for a message or a coloured spacer, in HTML on a 4:3 page, at the front of the tray, from an example: double-click it to write in it and crop it">HTML Card ⏷</button>
   <span class="sep"></span>
   <label>Border <input id="border" type="range" min="0" max="30" value="6"></label>
   <label>Colour <input id="color" type="color" value="#ffffff"></label>
   <span class="sep"></span>
   <label title="The JPEG's size in pixels: its width, and the height to fit the collage to (blank: as tall as its rows make it)">Size
     <input id="width" type="number" min="100" max="30000" value="3000"> × <input id="height" type="number" min="100" max="30000" placeholder="any"></label>
-  <button id="fit" disabled title="Make every row taller or shorter by the same amount, so the collage is exactly the height set">Fit height</button>
-  <button id="export" disabled title="Save the collage as a JPEG, at the size set, to the browser's downloads">Export JPEG…</button>
+  <button id="fit" title="Make every row taller or shorter by the same amount, so the collage is exactly the height set">Fit height</button>
+  <button id="export" title="Save the collage as a JPEG, at the size set, to the browser's downloads">Export JPEG…</button>
+  </fieldset>
   <button class="icon" id="help-btn" popovertarget="help" title="Help">?</button>
   <div id="notice" hidden><span></span><button title="Close">×</button></div>
 </header>
-<div id="html-menu" popover>
+<div id="open-menu" class="menu" popover>
+  <button id="open-folder" title="Choose a folder of photos">Open photo folder…</button>
+  <button id="open-collage" disabled title="Open another collage of this folder, or start a new one">Open collage…</button>
+</div>
+<div id="save-menu" class="menu" popover>
+  <button id="save" title="Save the collage in the folder (⌘S / Ctrl+S); a new one asks for its name first">Save</button>
+  <button id="save-as" title="Save the collage under a new name, or over another of this folder's">Save as…</button>
+</div>
+<div id="html-menu" class="menu" popover>
   <button data-example="text" title="Text on a colour (double-click the card to edit)">Eg: Text</button>
   <button data-example="pattern" title="A colour with stripes, for a spacer: set its colour (double-click the card to edit)">Eg: Pattern</button>
   <button data-example="shapes" title="A line of balls, drawn in SVG (double-click the card to edit)">Eg: Shapes</button>
   <button data-example="prompt" title="A card to ask an AI chat for its HTML: double-click it and follow what it says">AI Prompt</button>
 </div>
-<div id="tray-menu" popover>
+<div id="tray-menu" class="menu" popover>
   <button id="all-to-tray" title="Move every photo in the collage to the tray, to rethink it (⌘Z / Ctrl+Z undoes)">All to tray</button>
   <button id="all-to-collage" title="Move every photo in the tray to the end of the collage, in rows of about 3 (⌘Z / Ctrl+Z undoes)">All to collage</button>
   <button id="clear-tray" title="Take every photo out of the tray (⌘Z / Ctrl+Z undoes)">Clear tray</button>
@@ -233,7 +254,7 @@
   <p><b>HTML Card.</b> Populate the Tray with a card for text, or a color spacer, anything. Double-click it to edit.</p>
   <p><b>Remove.</b> Click × on a photo (collage ➜ tray ➜ folder ➜ hidden).</p>
   <p><b>Tray.</b> Move everything from the tray to the collage, or the other way.</p>
-  <p><b>Save</b> (⌘S / Ctrl+S) saves the layout as <code>collage.json</code> in the folder, restores the collage on folder open.</p>
+  <p><b>Save</b> (⌘S / Ctrl+S) saves the collage in the folder as <i>name</i><code>.pzc.json</code>.</p>
   <p><b>↻ Refresh.</b> Re-read the folder for changes: new photos appear in the margin, externally edited photos are
   redrawn (preserving crops), and deleted photos are removed from the collage and tray.</p>
   <p><b>Undo / Redo.</b> ⌘Z to undo; ⇧⌘Z to redo (Ctrl+Z / Ctrl+Y on Windows). Works for everything.</p>
@@ -244,7 +265,8 @@
 </div>
 <main id="main"><div id="start">
   <h1>PhotoZero Collage 0.1</h1>
-  <p style="text-align: center; margin: 0 0 30px">Choose a folder to start<br>( subfolders will be included )</p>
+  <p style="text-align: center; margin: 0 0 14px">Choose a folder to start<br>( subfolders will be included )</p>
+  <p style="text-align: center; margin: 0 0 30px"><button id="start-open" title="Choose a folder of photos">Open photo folder…</button></p>
   Chrome will ask your permission:
   <ul><li>To <b>view</b> the folder to read its photos/images.</li>
       <li>To <b>save</b> when you first save the collage layout.</li></ul>
@@ -269,6 +291,14 @@
   <p><button id="html-toggle" title="Show or hide what's written on it, in HTML">◧ HTML</button><button id="whole">Whole photo</button>
     <button id="cancel">Cancel</button><button id="done">Done</button></p></div></div>
 </dialog>
+<dialog id="collages" closedby="any"><form method="dialog">
+  <h2 id="collages-title" style="margin: 0; font-size: 15px"></h2>
+  <!-- The name box first: Enter in it presses the form's first button, which must be Save, not a collage -->
+  <p id="save-as-row"><input id="new-name" placeholder="Name" autocomplete="off" spellcheck="false">
+    <button value="save" title="Save the collage under this name, in the folder">Save</button></p>
+  <div id="collage-list"></div>
+  <p id="new-row"><button value="new" title="Start a new collage of this folder">New collage</button></p>
+</form></dialog>
 <p id="unsupported">
   <span style="font-size: 48pt;">&#x2639;</span>
   <br>File access methods are not available.
@@ -300,6 +330,10 @@ function track(el, e, move, up, cursor) {
     up?.(e);
   };
 }
+// A menu (Open, Save, Tray, HTML Card) closes once one of its actions is chosen.
+for (const menu of document.querySelectorAll('.menu')) menu.addEventListener('click', e => e.target.closest('button') && menu.hidePopover());
+// Names in the order Finder and File Explorer sort them ("photo 2" before "photo 10").
+const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 // `work` on each of `items`, n at a time.
 async function inParallel(items, n, work) {
   let next = 0;
@@ -315,7 +349,8 @@ async function inParallel(items, n, work) {
 // `crop`; double-clicking an edge sets `crop` back to `frame`. Any card can have `html` too: written on the photo (see
 // HTML cards). The picker (#picks) has a `.folder` divider for each folder and a small `.pick` for each photo in the
 // folders read, in key order, marked where its card is.
-let dir, saved;   // the folder, and its layout as last saved or read (to tell whether there are changes to save)
+let dir, saved;   // the folder, and the collage's layout as last saved or read (to tell whether there are changes to save)
+let collageFile = '';   // the collage's file in the folder ("Holiday.pzc.json"); none: a new collage, not saved yet
 let zapped = new Set();   // the keys of the photos zapped by × in the picker ("hidden" on screen; not the `hidden`
                           // attribute, which is for what's folded away)
 // A key: a photo's path in the folder, "./birthday/IMG_1.jpg" (as in S3: a folder is just a prefix, "./birthday/").
@@ -354,9 +389,9 @@ function layout() {
 const unsaved = () => dir && layout() !== saved;
 onbeforeunload = e => { if (unsaved()) e.preventDefault(); };
 
-// The collage and tray as `plan` (a layout(), from collage.json or an undo step) has them, and the photos zapped as it
-// has them, marked in the picker. A photo without a card (no longer in the folder, or unreadable) gets a stand-in; an
-// HTML card is made if it hasn't been yet.
+// The collage and tray as `plan` (a layout(), from a collage's file or an undo step; or newPlan) has them, and the
+// photos zapped as it has them, marked in the picker. A photo without a card (no longer in the folder, or unreadable)
+// gets a stand-in; an HTML card is made if it hasn't been yet.
 function restore(plan) {
   collage.replaceChildren();   // first: the cards are drawn out of it, and it's fitted once, by tidy()
   let missing = 0;
@@ -449,38 +484,24 @@ changes.observe(collage, { childList: true, subtree: true });
 changes.observe(tray, { childList: true });
 changes.observe(picks, { childList: true });
 
-// ── Reading a folder ── its own photos into the picker, its subfolders folded; the collage and tray as saved, or else
-// empty, and the folders of their photos open.
-$('open').onclick = async () => {
+// ── Folder ── its own photos into the picker, its subfolders folded; then a collage of it (see Collage files): one
+// saved in it, chosen if there are any, or else a new one.
+$('open-folder').onclick = async () => {
   const picked = await showDirectoryPicker();   // asked after the picker: Chrome opens it only straight after a click
-  if (unsaved() && !confirm('The layout has changes that aren’t saved. Open the folder anyway?')) return;
+  if (!discard()) return;
   dir = picked;
-  // The button and the tab show the folder's name (Chrome gives a page only the name, never the path).
-  Object.assign($('open'), { textContent: dir.name, title: 'Choose another folder…' });
-  document.title = `PhotoZero Collage – ${dir.name}`;
-  $('refresh').disabled = $('html-btn').disabled = false;   // and the first screen gives way to the picker and tray
-  collage.replaceChildren();
-  tray.replaceChildren();
-  setZoom(1);
-  made = new Map();
-  zapped = new Set();
-  await fillPicker();
-  saved = layout();
-  $('save').disabled = true;
-  const plan = await readLayout();
-  if (plan) {   // a card for every photo the plan names that's in the folder (one no longer there gets its stand-in)
-    say('Reading the saved layout…');
-    await openFoldersOf(plan);
-    await inParallel(photosIn(plan).filter(inPicker), 6, cardFor);
-    restore(plan);
-    await forgetGone();   // before the layout's kept as saved: not a change to save
+  $('open-collage').disabled = false;
+  busy(true);
+  try {
+    empty();   // first: the picker marks what the collage uses
+    await fillPicker();
+    const files = await collageFiles(), chosen = files.length ? await chooseCollage(files) : '';
+    await openCollage(chosen === 'new' ? '' : chosen);   // closed: a new one too
+  } finally {
+    busy(false);   // even if it failed, so a folder can be opened again
   }
-  else place([htmlCard('Getting started', hello, '#4f5359', 2)], { line: 'end' });   // a new collage: how to start it
-  saved = layout();
-  undos.length = redos.length = 0;
-  say(plan ? 'Layout as saved' : '');
-  $('save').disabled = false;
 };
+$('start-open').onclick = () => $('open-folder').onclick();   // the first screen's button: the same
 
 // The picker made afresh (the old one no longer watched or waiting to be drawn): the folder's own divider, open.
 async function fillPicker() {
@@ -532,7 +553,7 @@ async function readFolder(folder) {
     else if (/\.(jpe?g|png|webp|avif|gif)$/i.test(name)) photos.push(name);
     else if (/\.(heic|heif|tiff?|dng|cr[23]|nef|arw|raf|orf|rw2)$/i.test(name)) skipped.push(name.split('.').pop().toUpperCase());
   }
-  const keys = list => list.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(name => folder.name + name);
+  const keys = list => list.sort(byName).map(name => folder.name + name);
   folder.after(...keys(photos).map(newPick), ...keys(folders).map(newFolder));
   if (!skipped.length) return;
   const note = `· ${skipped.length} ${[...new Set(skipped)].sort().join(', ')} not shown`;
@@ -544,15 +565,6 @@ On an iPhone, Settings › Camera › Formats › Most Compatible takes new phot
 // A zapped photo no longer in the folder is forgotten (one in use would get a stand-in).
 async function forgetGone() {
   for (const key of zapped) if (!await fileAt(key).catch(() => null)) zapped.delete(key);
-}
-
-// The folder's saved layout, or nothing if it has none (or it can't be read: then it starts afresh).
-async function readLayout() {
-  try {
-    return JSON.parse(await (await (await dir.getFileHandle('collage.json')).getFile()).text());
-  } catch (error) {
-    if (error.name !== 'NotFoundError') notify(`collage.json couldn't be read (${error.message}), so the layout starts afresh.`);
-  }
 }
 
 // ↻: the folder read again, the collage and tray kept. The picker is made afresh: the folders read before read again
@@ -611,16 +623,108 @@ function clearNotice() {
 }
 $('notice').lastChild.onclick = clearNotice;
 
-// ── Saving ── Chrome asks once for permission to change files in the folder.
-$('save').onclick = async () => {
-  if (await dir.requestPermission({ mode: 'readwrite' }) !== 'granted') return;
-  const text = layout();
-  const file = await (await dir.getFileHandle('collage.json', { create: true })).createWritable();
-  await file.write(text);
-  await file.close();
-  saved = text;
-  say('Saved the layout in collage.json');
+// ── Collage files ── each collage of the folder is saved in it as "Holiday.pzc.json", the only files ever written.
+// A collage opened (saved or new): everything about the last one goes (its cards, with their crops; hidden photos;
+// undo steps; zoom). A new collage's plan: the Getting started card, the border, colour and size as at first.
+const shown = file => file.replace(/\.pzc\.json$/, '');   // its name on screen: "Holiday"
+const collageName = () => shown(collageFile) || 'Untitled';
+const newPlan = () => ({ border: 0.006, color: '#ffffff', size: { width: 3000 }, tray: [], zapped: [],
+  rows: [[{ name: 'Getting started', html: hello, color: '#4f5359', ratio: 2, crop: { x: 0, y: 0, w: 1, h: 1 } }]] });
+// Changes not saved: carry on only if the user says so.
+const discard = () => !unsaved() || confirm('The layout has changes that aren’t saved. Continue anyway?');
+// While a collage loads: Open and the whole toolbar greyed, so nothing's done that the load would undo (or saved before
+// it's done).
+const busy = on => $('open-btn').disabled = $('tools').disabled = on;
+function empty() {
+  collage.replaceChildren();
+  tray.replaceChildren();
+  made = new Map();
+  zapped = new Set();
+  undos.length = redos.length = 0;
+  setZoom(1);
+  collageFile = '';
+  showName();
+  saved = layout();   // nothing to save meanwhile
+}
+// The collage's name above it (see Size), and in the tab with the folder's (Chrome gives a page only the folder's
+// name, never its path).
+function showName() {
+  document.title = `${collageName()} – ${dir.name}`;
+  showSize();
+}
+// The collage in `file`: a card for every photo it names that's in the folder (one no longer there gets its stand-in).
+// No file, or one that can't be read: a new collage. Each caller empties the last one when it's ready to, and is
+// busy meanwhile.
+async function openCollage(file) {
+  const plan = file && await readCollage(file);
+  if (plan) {
+    say('Reading the saved layout…');
+    await openFoldersOf(plan);
+    await inParallel(photosIn(plan).filter(inPicker), 6, cardFor);
+  }
+  restore(plan || newPlan());
+  collageFile = plan ? file : '';   // only now: if reading it failed, Save mustn't write what's on screen over it
+  showName();
+  await forgetGone();   // before the layout's kept as saved: not a change to save
+  saved = layout();
+  say(plan ? 'Layout as saved' : '');
+}
+async function readCollage(file) {
+  try {
+    return JSON.parse(await (await (await dir.getFileHandle(file)).getFile()).text());
+  } catch (error) {
+    notify(`${file} couldn't be read (${error.message}), so a new collage starts instead.`);
+  }
+}
+// The folder's collages: their files, by name as shown (sorted by file name, "V2.pzc.json" would come before ".pzc.json").
+async function collageFiles() {
+  const files = [];
+  for await (const name of dir.keys()) if (name.endsWith('.pzc.json') && !name.startsWith('.')) files.push(name);
+  return files.sort((a, b) => byName(shown(a), shown(b)));
+}
+// The collages dialog, listing `files`: the one chosen (its file), or 'new'. Saving: the name typed (as its file), or
+// one chosen, to save over. Nothing if it's closed (Esc, or a click outside).
+async function chooseCollage(files, saving = false) {
+  const dialog = $('collages');
+  $('collages-title').textContent = saving ? 'Save as' : `Folder ${dir.name}:`;
+  $('collage-list').replaceChildren(...files.map(file => Object.assign(document.createElement('button'),
+    { value: file, textContent: shown(file), title: saving ? 'Save over this collage' : 'Open this collage' })));
+  $('new-name').value = shown(collageFile);
+  dialog.classList.toggle('saving', saving);
+  dialog.returnValue = '';
+  dialog.showModal();
+  if (saving) $('new-name').select();
+  await new Promise(closed => dialog.onclose = closed);
+  const name = $('new-name').value.trim();
+  return dialog.returnValue === 'save' ? name && `${name}.pzc.json` : dialog.returnValue;
+}
+$('open-collage').onclick = async () => {
+  const chosen = await chooseCollage(await collageFiles());
+  if (!chosen || !discard()) return;
+  busy(true);
+  try {
+    empty();
+    await openCollage(chosen === 'new' ? '' : chosen);
+  } finally {
+    busy(false);
+  }
 };
+// Save: in the collage's file; a new collage, or Save as: under the name asked for. Chrome asks once for permission
+// to change files in the folder.
+async function save(as) {
+  const file = as || !collageFile ? await chooseCollage(await collageFiles(), true) : collageFile;
+  if (!file || await dir.requestPermission({ mode: 'readwrite' }) !== 'granted') return;
+  const text = layout();
+  const writer = await (await dir.getFileHandle(file, { create: true })).createWritable();
+  await writer.write(text);
+  await writer.close();
+  collageFile = file;
+  saved = text;
+  showName();
+  say(`Saved ${collageName()}`);
+}
+$('save').onclick = () => save();
+$('save-as').onclick = () => save(true);
 
 // ── Cards ── A photo's card for the collage or tray: made once, then the same card wherever it goes (keeping its
 // crop). Nothing if the file can't be read (the notice says why).
@@ -721,7 +825,6 @@ const colors = { pattern: '#9b1c1c' };   // an example's colour, if not white
 $('html-menu').onclick = e => {
   const example = e.target.closest('button')?.dataset.example;
   if (!example) return;
-  $('html-menu').hidePopover();
   let n = 1;
   while (made.has(`HTML ${n}`)) n++;
   const card = htmlCard(`HTML ${n}`, examples[example], colors[example]);
@@ -974,7 +1077,6 @@ const newStack = rows => {
 // The Tray menu. All to tray: the whole collage to the front of the tray, in its order. All to collage: the whole tray
 // to the end of the collage, in its order, in rows of about three (as when dropped there). Crops kept. Clear tray:
 // every photo out of it (back to unused). Each one undo step; choosing one closes the menu.
-$('tray-menu').onclick = () => $('tray-menu').hidePopover();
 $('all-to-tray').onclick = () => animate(recorded(() => place(cards(), { line: 'tray' })));
 $('all-to-collage').onclick = () => animate(recorded(() => place([...tray.children], { line: 'end' })));
 $('clear-tray').onclick = () => animate(recorded(() => tray.replaceChildren()));
@@ -1468,22 +1570,23 @@ function step(from, to) {
   if (back) animate(() => { to.push(layout()); restore(JSON.parse(back)); });
 }
 
-// ── Keyboard ── ⌘ on a Mac, Ctrl on Windows; not while cropping or writing (⌘Z there undoes typing). Esc clears the
-// picker's selection and the tray's.
+// ── Keyboard ── ⌘ on a Mac, Ctrl on Windows; not while a dialog is open (cropping or writing: ⌘Z there undoes
+// typing). Esc clears the picker's selection and the tray's.
 addEventListener('keydown', e => {
-  const editor = document.querySelector('dialog[open]');
-  if (e.key === 'Escape' && !editor) [...selected(), ...selected(tray)].forEach(p => p.classList.remove('selected')), update();
-  if (!(e.metaKey || e.ctrlKey) || editor) return;
+  const dialog = document.querySelector('dialog[open]');
+  if (e.key === 'Escape' && !dialog) [...selected(), ...selected(tray)].forEach(p => p.classList.remove('selected')), update();
+  if (!(e.metaKey || e.ctrlKey) || dialog) return;
   const key = e.key.toLowerCase();
   if (key === 'z') e.shiftKey ? step(redos, undos) : step(undos, redos);
   else if (key === 'y') step(redos, undos);
-  else if (key === 's') $('save').disabled || $('save').click();
+  else if (key === 's') $('save-btn').matches(':disabled') || save();   // greyed by the fieldset too
   else return;
   e.preventDefault();
 });
 
 // ── Size ── the JPEG's width, and the height to fit the collage to (none: as tall as its rows make it). The readout
-// says how many photos are in the collage, how tall it comes out at that width, and how far that is from the height set.
+// says how many photos are in the collage; its name (Untitled until it's saved); how tall it comes out at that width,
+// and how far that is from the height set.
 let size = { width: 3000 };
 function setSize(to) {
   size = to;
@@ -1494,9 +1597,9 @@ function setSize(to) {
 function showSize() {
   const r = collage.getBoundingClientRect(), height = Math.round(r.height * size.width / r.width);
   const off = height - size.height, list = cards(), photos = list.filter(card => !card.color).length, htmls = list.length - photos;
-  const parts = !list.length ? [] : [`${photos} photo${photos !== 1 ? 's' : ''}` + (htmls ? `, ${htmls} HTML card${htmls > 1 ? 's' : ''}` : ''),
-               `${size.width} × ${height} px` + (!size.height ? ''
-              : Math.abs(off) <= 1 ? ' ✓' : `: ${Math.abs(off)} too ${off > 0 ? 'tall' : 'short'}`)];
+  const count = `${photos} photo${photos !== 1 ? 's' : ''}` + (htmls ? `, ${htmls} HTML card${htmls > 1 ? 's' : ''}` : '');
+  const jpeg = `${size.width} × ${height} px` + (!size.height ? '' : Math.abs(off) <= 1 ? ' ✓' : `: ${Math.abs(off)} too ${off > 0 ? 'tall' : 'short'}`);
+  const parts = !dir ? [] : !list.length ? ['', collageName(), ''] : [count, collageName(), jpeg];
   $('size').replaceChildren(...parts.map(text => Object.assign(document.createElement('span'), { textContent: text })));
   $('fit').disabled = !list.length || !size.height;
 }
@@ -1548,9 +1651,10 @@ $('export').onclick = async () => {
       photo.close?.();
     }
     const url = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 }));
-    Object.assign(document.createElement('a'), { href: url, download: 'collage.jpg' }).click();
+    const name = `${collageFile ? collageName() : 'collage'}.jpg`;
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    say(`Exported collage.jpg (${canvas.width} × ${canvas.height})`);
+    say(`Exported ${name} (${canvas.width} × ${canvas.height})`);
   } catch (error) {
     say('Export failed');
     throw error;   // shown, below

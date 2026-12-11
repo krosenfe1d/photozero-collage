@@ -17,14 +17,14 @@ Drag photos in and the collage fits itself: rows always fill the width however y
 - **Not a template.** Rows, columns and stacks nest as deep as you like, so the layout suits your photos instead of the other way round.
 - **Full quality, any size.** Export draws on the original files at whatever width you choose, or fits an exact size such as 2560 × 1440 for a monitor.
 - **Big folders.** Hundreds of photos are fine, weed out the ones you don't want as you go.
-- **Come back to it.** The layout is saved (small json saved in the folder), and every change can be undone.
+- **Come back to it.** Save as many collages of a folder as you like (small json files in the folder), and every change can be undone.
 
 The **?** button in the page explains how.
 
 ## Safe and private
 
 - Nothing leaves your computer. It's a single web page with no uploads, installs or dependencies.
-- Your photos are never changed or deleted. The only thing the page writes in the folder is `collage.json`, when you click Save; × on a photo in the folder margin just hides it there (Show: hidden brings it back); the exported JPEG goes to your Downloads.
+- Your photos are never changed or deleted. The only files the page writes in the folder are its collages (`name.pzc.json`), when you click Save; × on a photo in the folder margin just hides it there (Show: hidden brings it back); the exported JPEG goes to your Downloads.
 - Closing or reloading the page with a layout you haven't saved asks first.
 
 ## More

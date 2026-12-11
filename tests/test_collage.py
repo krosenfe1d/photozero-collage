@@ -67,6 +67,14 @@ async def main():
         own_crop = lambda n: card(n).evaluate("card => JSON.stringify(card.crop) === JSON.stringify(card.frame)")
         layout = lambda: pg.evaluate("layout()")
         unsaved = lambda: pg.evaluate("unsaved()")
+        name = lambda: pg.evaluate("[$('size').children[1].textContent, document.title]")   # the collage's name: above it, in the tab
+        async def open_folder(): await pg.click('#open-btn'); await pg.click('#open-folder')
+        async def open_collage_menu(): await pg.click('#open-btn'); await pg.click('#open-collage'); await pg.wait_for_selector('#collages[open]')
+        async def open_collage(file):   # chosen in the collages dialog (open already)
+            await pg.click(f'#collages button[value="{file}"]'); await pg.wait_for_function("$('size').dataset.said === 'Layout as saved'")
+        async def save_as(name):   # Save as…, the name typed, Enter
+            await pg.click('#save-btn'); await pg.click('#save-as'); await pg.fill('#new-name', name); await pg.press('#new-name', 'Enter')
+            await pg.wait_for_function("name => $('size').children[1]?.textContent === name", arg=name)
         border = lambda: pg.evaluate("+(parseFloat(getComputedStyle(collage.firstChild).columnGap) / collage.offsetWidth).toFixed(3)")
         # The drop marker: 'tray' or 'main' lit up, 'ring', or a bar 'across' or 'down' (its length)
         marker = lambda: pg.evaluate("""(() => { const lit = document.querySelector('[data-drop]'), bar = $('marker');
@@ -104,8 +112,11 @@ async def main():
         await pg.goto(URL); await pg.evaluate(SETUP)
         shown = lambda: pg.evaluate("['start', 'picker', 'tray'].map(id => $(id).checkVisibility())")
         check('first screen only, until a folder is chosen', await shown(), [True, False, False])
-        await pg.click('#open'); await pg.wait_for_function("!$('save').disabled")
-        check('then the picker and tray; the button shows the folder’s name', [await shown(), await pg.text_content('#open')], [[False, True, True], 'trip'])
+        await pg.click('#open-btn'); first = await pg.evaluate("[$('open-folder').disabled, $('open-collage').disabled]"); await pg.click('#open-folder')
+        await pg.wait_for_function("!$('save-btn').matches(':disabled')")
+        check('Open ⏷: Open collage… greyed until a folder is open; then the picker and tray',
+              [first, await shown(), await pg.is_disabled('#open-collage')], [[False, True], [False, True, True], False])
+        check('no collages saved in it: no dialog, a new collage, Untitled', [await pg.is_visible('#collages'), await name()], [False, ['Untitled', 'Untitled – trip']])
         folders = lambda: pg.evaluate("[...document.querySelectorAll('.folder')].map(folder => [folder.textContent, folder.matches('.open')])")
         check('the folder’s own photos, open; its subfolder folded; HEIC left out, its folder says so and its tooltip how to convert, no notice',
               [await folders(), 'save them as JPEG' in await pg.get_attribute('.folder >> nth=0', 'title'), await pg.is_visible('#notice')],
@@ -260,17 +271,33 @@ async def main():
 
         # ── Saving ──
         check('changes to save', await unsaved(), True)
-        await pg.click('#save'); await pg.wait_for_function("!unsaved()")
-        text = await pg.evaluate("async () => (await (await dir.getFileHandle('collage.json')).getFile()).text()")
+        await pg.click('#save-btn'); await pg.click('#save'); await pg.wait_for_selector('#collages[open]'); asked = await pg.is_visible('#new-name')
+        await pg.fill('#new-name', 'Take 1'); await pg.press('#new-name', 'Enter'); await pg.wait_for_function("!unsaved()")
+        check('Save on a new collage asks its name (Enter saves); then the readout and the tab show it', [asked, await name()], [True, ['Take 1', 'Take 1 – trip']])
+        text = await pg.evaluate("async () => (await (await dir.getFileHandle('Take 1.pzc.json')).getFile()).text()")
         saved = json.loads(text)
-        check('collage.json holds the layout: rows, crops (and own crops), border share, colour, tray',
+        check('Take 1.pzc.json holds the layout: rows, crops (and own crops), border share, colour, tray',
               [text == await layout(), 'frame' in saved['rows'][0][0], saved['border'], saved['color'], [c['name'] for c in saved['tray']]],
               [True, True, 0.02, '#cc2222', ['./photo 4.jpg']])
         await pg.evaluate("main.scrollTo(0, 0)"); await drag_onto(3, 2, fx=0.1)
         await pg.evaluate("$('border').value = 6; $('border').oninput(); $('border').onchange()")
-        await pg.click('#open'); await pg.wait_for_function("$('size').dataset.said === 'Layout as saved'")
+        await open_folder(); await open_collage('Take 1.pzc.json')
         check('reopening asks about the unsaved changes', 'aren’t saved' in await pg.evaluate("window.asked || ''"), True)
-        check('…then the layout is exactly as saved', await layout() == text, True)
+        check('…then the folder’s collages to choose from; Take 1: exactly as saved', await layout() == text, True)
+
+        # ── Collage files: Save as, another opened, a new one ──
+        await pg.evaluate("$('border').value = 12; $('border').oninput(); $('border').onchange()")
+        await save_as('Take 2'); take2 = await layout()
+        await open_collage_menu(); listed = await pg.evaluate("[...$('collage-list').children].map(b => b.textContent)")
+        await open_collage('Take 1.pzc.json')
+        check('Save as Take 2; Open collage… lists both; Take 1 opened: its layout, not Take 2’s',
+              [listed, await layout() == text, take2 != text, await name()], [['Take 1', 'Take 2'], True, True, ['Take 1', 'Take 1 – trip']])
+        await open_collage_menu(); await pg.click('#collages button[value="new"]'); await pg.wait_for_function("$('size').children[1]?.textContent === 'Untitled'")
+        new = json.loads(await layout())
+        check('New collage: the Getting started card, the border, colour and size as at first, nothing in the tray',
+              [[c['name'] for row in new['rows'] for c in row], new['border'], new['color'], new['size'], new['tray']],
+              [['Getting started'], 0.006, '#ffffff', {'width': 3000}, []])
+        await open_collage_menu(); await open_collage('Take 1.pzc.json')
 
         # ── The same layout at any window width ──
         proportions = lambda: pg.evaluate("(box => [+(parseFloat(getComputedStyle(collage).paddingTop) / box.width).toFixed(4), box.height / box.width])(collage.getBoundingClientRect())")
@@ -326,9 +353,9 @@ async def main():
         fitted = [await readout(), json.loads(await layout())['size']]
         await press('ControlOrMeta+z')
         n = await pg.locator('#collage .card').count()
-        check('a size of 2560 × 1440: the readout says how many photos and how far off; Fit height makes it exact; ⌘Z undoes the fit',
-              [off[0], off[1].startswith('2560 × ') and ' too ' in off[1], *fitted, await layout() == before],
-              [f'{n} photos', True, [f'{n} photos', '2560 × 1440 px ✓'], {'width': 2560, 'height': 1440}, True])
+        check('a size of 2560 × 1440: the readout says how many photos, the collage’s name, and how far off; Fit height makes it exact; ⌘Z undoes the fit',
+              [off[:2], off[2].startswith('2560 × ') and ' too ' in off[2], *fitted, await layout() == before],
+              [[f'{n} photos', 'Take 1'], True, [f'{n} photos', 'Take 1', '2560 × 1440 px ✓'], {'width': 2560, 'height': 1440}, True])
 
         # ── Zooming the collage: Option + scroll beside it, out as far as it goes, then back in ──
         width = lambda: pg.evaluate("collage.getBoundingClientRect().width"); full = await width(); before = await layout()
@@ -520,13 +547,15 @@ async def main():
               'pane open next time; one ⌘Z takes it off', [closed, opened, written_on, open_again, undone],
               [False, True, ['Summer', True], True, [None, False]])
         check('the readout counts it apart', (await pg.evaluate("$('size').firstChild.textContent")).endswith(', 1 HTML card'), True)
-        async with pg.expect_download(): await pg.click('#export')
+        async with pg.expect_download() as download: await pg.click('#export')
         await pg.wait_for_function("$('size').dataset.said?.startsWith('Exported')")
         await press('ControlOrMeta+s'); await pg.wait_for_function("!unsaved()"); text = await layout()
-        await pg.click('#open'); await pg.wait_for_function("$('size').dataset.said === 'Layout as saved'")
+        no_dialog = not await pg.is_visible('#collages')
+        await open_folder(); await open_collage('Take 1.pzc.json')
         reopened = await layout() == text
         await pg.click('#refresh'); await pg.wait_for_function("$('size').dataset.said?.startsWith('Read')"); await settle()
-        check('Export works with it; saved, reopened, and ↻: just as it was', [reopened, await layout() == text], [True, True])
+        check('Export works with it, named for the collage; ⌘S saves it (no dialog); reopened, and ↻: just as it was',
+              [(await download.value).suggested_filename, no_dialog, reopened, await layout() == text], ['Take 1.jpg', True, True, True])
         for example in ('pattern', 'shapes'): await pg.click('#html-btn'); await pg.click(f'[data-example={example}]'); await settle()
         check('HTML Card ▸ Eg: Pattern, Eg: Shapes: stripes on deep red, balls in SVG', await pg.evaluate(
               "[...tray.children].slice(0, 2).map(card => [card.html.slice(0, 4), card.color])"), [['<svg', '#ffffff'], ['<div', '#9b1c1c']])
