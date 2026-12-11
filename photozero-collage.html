@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 10:19 -->
+<!-- 2026-12-11 11:35 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -12,9 +12,10 @@
   :root { color-scheme: dark; --page: #1c1c1e; --panel: #2c2c2e; --line: #3a3a3c; --accent: #1e88e5; --red: #e5675a;
           --muted: #aaa;   /* secondary text */
           --drop: #1d3349;   /* the collage's space or the tray, with photos dragged over it */
-          --marker-edge: 0 0 0 2px #fff, 0 0 6px 2px #0007; }   /* drop markers: a white edge and a soft shadow */
+          --marker-edge: 0 0 0 2px #fff, 0 0 6px 2px #0007;   /* drop markers: a white edge and a soft shadow */
+          --tile: 100px; }   /* the picker's photos' smallest size (see Picker) */
   /* The window: toolbar on top, collage (scrolls) with the folder's photos beside it, tray along the bottom */
-  body { display: grid; grid-template: "header header" auto "main picker" 1fr "tray tray" auto / 1fr var(--picker, 300px);
+  body { display: grid; grid-template: "header header" auto "main picker" 1fr "tray tray" auto / 1fr var(--picker, 240px);
          height: 100vh; margin: 0; font: 14px system-ui, sans-serif; background: var(--page); }
   /* While cards slide (view transitions), the toolbar, picker and tray stay on top: sliding cards aren't clipped to the
      collage's area, and a card new to the page (from the picker) would otherwise be drawn above everything. The tray's
@@ -122,8 +123,9 @@
   @property --o { syntax: '<number>'; inherits: false; initial-value: 0; }   /* a stack's own: not its photos' */
 
   /* ── Picker ── each folder read: its divider, then its photos, out of sight or dimmed once used (in the collage or
-     the tray). Three columns at most, fewer once they'd be under 80 px; its width (--picker) is set by dragging the
-     divider on its left edge. */
+     the tray). Three columns at most, fewer once they'd be under --tile, the smallest size (100 px to start: two at
+     the picker's first width); its width (--picker) is set by dragging the divider on its left edge, --tile by
+     Option/Alt-dragging it. A steady scrollbar gutter, so a scrollbar coming doesn't cut off a photo at the narrowest. */
   #picker { position: relative; z-index: 2; grid-area: picker; display: flex; flex-direction: column; min-height: 0;
             border-left: 1px solid var(--line); background: var(--panel); view-transition-name: picker; }
   #divider { position: absolute; z-index: 1; left: -5px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
@@ -131,8 +133,8 @@
   #show { padding: 0 12px 6px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted);
     label { display: inline; } input { vertical-align: middle; } }
   #count.over { color: var(--red); }   /* more selected than can be dragged */
-  #picks { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(80px, (100% - 12px) / 3), 1fr)); gap: 6px;
-           align-content: start; padding: 0 8px 8px; overflow-y: auto; user-select: none; }   /* none on top: a folder line starts there */
+  #picks { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(var(--tile), (100% - 12px) / 3), 1fr)); gap: 6px;
+           align-content: start; padding: 0 8px 8px; overflow-y: auto; scrollbar-gutter: stable; user-select: none; }   /* none on top: a folder line starts there */
   /* A folder's divider: across the picker, its path wrapping after a "/" (a folder's name only if it's too long for a line), and
      its HEIC note kept on one line (spans); ⏵ folded, ⏷ open.
      Pinned to the top where it starts (#picks has no top padding) while its photos scroll under it (the next folder's
@@ -1371,10 +1373,28 @@ function pickUp(pick, e) {
   });
 }
 
-// The divider between the collage and the picker sets the picker's width (one column at the narrowest).
+// The window's sizes, set on <body> by dragging: the picker's width and its photos' smallest size, the tray's height.
+// Kept in the browser for next time, not in the collage: they suit the screen, not the collage.
+document.body.style.cssText = localStorage.sizes ?? '';
+const keepSizes = () => localStorage.sizes = document.body.style.cssText;
+
+// The divider between the collage and the picker sets the picker's width: as many photos on a line as fit at --tile,
+// up to three, and no narrower than one. With Option/Alt held (pressed before or during the drag), it keeps them on a
+// line and sizes them instead; let go of the key or the drag, and their size is the new --tile, the smallest.
 $('divider').onpointerdown = e => {
-  const width = $('picker').offsetWidth;
-  track(e.target, e, (e, dx) => document.body.style.setProperty('--picker', `${clamp(width - dx, 110, innerWidth * 0.6)}px`), null, 'ew');
+  const width = $('picker').offsetWidth, columns = () => getComputedStyle(picks).gridTemplateColumns;   // "135px 135px"
+  const edges = width - picks.clientWidth + 16;   // the picker's width that isn't photos: border, scrollbar, padding
+  const sizing = alt => {
+    if (alt === !!picks.style.gridTemplateColumns) return;   // no change
+    if (alt) picks.style.gridTemplateColumns = `repeat(${columns().split(' ').length}, 1fr)`;
+    else document.body.style.setProperty('--tile', `${Math.floor(parseFloat(columns()))}px`), picks.style.gridTemplateColumns = '';
+  };
+  sizing(e.altKey);
+  track(e.target, e, (e, dx) => {
+    sizing(e.altKey);
+    const least = e.altKey ? 110 : edges + parseFloat(getComputedStyle(document.body).getPropertyValue('--tile'));
+    document.body.style.setProperty('--picker', `${clamp(width - dx, least, innerWidth * 0.6)}px`);
+  }, () => (sizing(false), keepSizes()), 'ew');
 };
 
 // ── Tray ── the shortlist along the bottom: one row of cards, selected as in the picker (see Picker), dragged as in
@@ -1388,7 +1408,7 @@ $('clear-tray').onclick = () => animate(recorded(() => tray.replaceChildren()));
 // Its top edge sets its photos' height (one row, from 90 px to 40% of the window).
 $('tray-edge').onpointerdown = e => {
   const height = parseFloat(document.body.style.getPropertyValue('--tray')) || 90;
-  track(e.target, e, (e, dx, dy) => document.body.style.setProperty('--tray', `${clamp(height - dy, 90, innerHeight * 0.4)}px`), null, 'ns');
+  track(e.target, e, (e, dx, dy) => document.body.style.setProperty('--tray', `${clamp(height - dy, 90, innerHeight * 0.4)}px`), keepSizes, 'ns');
 };
 
 // ── Zooming in a card ── pinch (Chrome sends it as Ctrl + wheel) or Option/Alt + scroll, about the pointer.

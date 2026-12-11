@@ -143,10 +143,26 @@ async def main():
         await pg.click('#show-used')
         check('…on: all 10 shown', await shown_picks(), 10)
         columns = lambda: pg.evaluate("getComputedStyle(picks).gridTemplateColumns.split(' ').map(parseFloat)")
-        narrow = await columns(); box = await pg.locator('#divider').bounding_box()
-        await drag_by(box['x'] + 4, box['y'] + 200, -200, 0); wide = await columns()
-        check('dragging the divider widens the picker: still 3 columns, bigger', [len(wide), wide[0] > narrow[0] + 50], [3, True])
-        await pg.evaluate("document.body.style.removeProperty('--picker')")
+        async def divider_by(dx, alt=False):
+            box = await pg.locator('#divider').bounding_box()
+            if alt: await pg.keyboard.down('Alt')
+            await drag_by(box['x'] + 4, box['y'] + 200, dx, 0)
+            if alt: await pg.keyboard.up('Alt')
+            return await columns()
+        start = await columns(); wide = await divider_by(-200)
+        check('the picker: 2 photos on a line to start; the divider dragged wider, 3 on a line', [len(start), len(wide)], [2, 3])
+        small = await divider_by(200, alt=True); fewer = await divider_by(60)
+        check('Option-dragged back: still 3 on a line, smaller; then dragged narrower, 2 on a line (1 at the first size)',
+              [len(small), small[0] < wide[0], len(fewer)], [3, True, 2])
+        box = await pg.locator('#divider').bounding_box(); await pg.mouse.move(box['x'] + 4, box['y'] + 200); await pg.mouse.down()
+        await pg.mouse.move(box['x'] - 20, box['y'] + 200, steps=3); await pg.keyboard.down('Alt')
+        await pg.mouse.move(box['x'] - 120, box['y'] + 200, steps=5); await pg.mouse.up(); await pg.keyboard.up('Alt'); await settle()
+        mid = await columns()
+        check('Option pressed during the drag: from then on, as many on a line, bigger', [len(mid), mid[0] > fewer[0] + 30], [2, True])
+        least = await divider_by(1000)
+        check('dragged far narrower: 1 on a line, no smaller than Option set it, not cut off',
+              [len(least), round(least[0]) >= round(mid[0]), await pg.evaluate("picks.scrollWidth <= picks.clientWidth")], [1, True, True])
+        await pg.evaluate("document.body.style.removeProperty('--picker'); document.body.style.removeProperty('--tile')")
 
         # ── The collage: rows fill the width, all cards in a row one height; its width ──
         even = await pg.evaluate("""[...collage.children].every(row => { const cards = [...row.children].map(card => card.getBoundingClientRect());
@@ -391,6 +407,7 @@ async def main():
         await drag_by(x, y - 60, 0, -5000); tallest = await tray_sizes()
         check('dragging the tray’s top edge: its photos 60 px taller, still one row; at most 40% of the window',
               [taller[0], len(taller[1]), tallest[0]], [[150], 1, [360]])
+        check('…kept in the browser for next time, with the picker’s sizes', await pg.evaluate("localStorage.sizes === document.body.style.cssText"), True)
         await pg.evaluate("document.body.style.removeProperty('--tray')")
         in_tray_selected = lambda: pg.evaluate(f"selected(tray).map({NUMBER})")
         await card(6).click(); await card(1).click(modifiers=['ControlOrMeta'])
@@ -490,7 +507,7 @@ async def main():
         across = [await pg.locator('.folder.selected').count(), await pg.evaluate("selected().map(p => p.name)")]
         await party.click(); await settle()
         folded = [await pick21.is_visible(), await pg.evaluate("selected().map(p => p.name)")]
-        await party.click(); await settle(); await press('Escape'); await to_tray(pick21); await party.click(); await settle()
+        await party.click(); await settle(); await press('Escape'); await pick21.scroll_into_view_if_needed(); await to_tray(pick21); await party.click(); await settle()
         await pg.click('#refresh'); await pg.wait_for_function("$('size').dataset.said?.startsWith('Read')"); await settle()
         check('a subfolder: read when opened; Shift-click across its divider leaves the divider out; folded, its photo hidden '
               'and unselected; its photo in the tray by its key; ↻ opens its folder again',
