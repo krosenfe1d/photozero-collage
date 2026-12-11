@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 17:05 -->
+<!-- 2026-12-11 17:22 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -168,11 +168,15 @@
   #tray .card { flex: none; align-self: center; width: min(var(--tray, 90px) * var(--a), var(--tray, 90px) * 2); }
   #tray-edge { grid-area: tray; align-self: start; z-index: 3; height: 9px; margin-top: -5px; cursor: ns-resize; }
 
-  /* ── Crop editor ── the whole photo, darkened outside the crop box; what's written on it beside it,
-     ↻ (and an HTML card's size and colour) above that. Drag the text box's corner to widen it: the image gets smaller. */
+  /* ── Crop editor ── the whole photo, darkened outside the crop box, its buttons above it; what's written on it
+     beside it, ↻ (and an HTML card's size and colour) above that. Drag the text box's corner to widen it: the image
+     gets smaller. */
   dialog { padding: 16px; border: 1px solid #fff5; border-radius: 10px; background: var(--panel); }
   dialog::backdrop { background: #0008; }
-  #stage { position: relative; touch-action: none; user-select: none; }
+  /* As wide as the photo (not the buttons above it), and no wider than 70% of the window, the pane open or not; a
+     picker photo's preview as big as fits */
+  #stage { position: relative; width: fit-content; max-width: 70vw; touch-action: none; user-select: none; }
+  #cropper.preview #stage { max-width: none; }
   #photo { display: block; max-width: 100%; max-height: 75vh; }
   #panes { display: flex; align-items: flex-start; }
   #markup { width: 56ch; min-width: 20ch; height: 60vh; padding: 8px; font: 13px ui-monospace, monospace; resize: horizontal; }
@@ -182,7 +186,7 @@
   #cropper:not(.html-card) #source label { display: none; }   /* a photo: no size or colour */
   #cropper:not(.writing) #source { width: 0; height: 0; margin-right: 0; visibility: hidden; }   /* HTML closed: just the image */
   #layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* what's written, over the photo */
-  #cropper.preview :is(#layer, #shade, #box, #source, #stage + p) { display: none; }   /* a picker photo: just the photo */
+  #cropper.preview :is(#layer, #shade, #box, #source, #crop-buttons) { display: none; }   /* a picker photo: just the photo */
   #shade { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the handles */
   #hole { position: absolute; box-shadow: 0 0 0 100vmax #000a; }
   #box { position: absolute; box-sizing: border-box; border: 1px solid #fff; cursor: move; }
@@ -193,6 +197,7 @@
   #box [data-e=nw], #box [data-e=se] { cursor: nwse-resize; }
   #box [data-e=ne], #box [data-e=sw] { cursor: nesw-resize; }
   dialog p { display: flex; gap: 8px; margin: 12px 0 0; }
+  #crop-buttons { margin: 0 0 8px; }   /* above the image, level with the size and colour */
   #cancel { margin-left: auto; }
 
   /* ── Collages dialog ── open one or start a new one; or Save as: a name box above the list */
@@ -289,13 +294,16 @@
     <label>Colour <input id="html-color" type="color"></label>
     <button class="icon" id="redraw" title="Draw the image again from what's written, and an HTML card's size and colour">↻</button>
     <button id="ai-prompt" title="Copies a prompt for an AI chat: paste it there, type what you want after “Request:”, then paste the code it gives you here and click ↻">Copy AI prompt</button></p>
-    <textarea id="markup" spellcheck="false"></textarea></div><div><div id="stage"><img id="photo"><img id="layer"><div id="shade"><div id="hole"></div></div><div id="box">
-    <i data-e="nw"></i><i data-e="n"></i><i data-e="ne"></i><i data-e="e"></i>
-    <i data-e="se"></i><i data-e="s"></i><i data-e="sw"></i><i data-e="w"></i>
+    <textarea id="markup" spellcheck="false"></textarea></div>
+  <div>
+    <p id="crop-buttons"><button id="html-toggle" title="Show or hide what's written on it, in HTML">◧ HTML</button><button id="whole" title="Set the crop box to the whole photo">Whole photo</button>
+      <button id="cancel" title="Close without changing the card">Cancel</button>
+      <button id="done" title="Apply the crop, what's written, and an HTML card's size and colour (⌘Z / Ctrl+Z undoes)">Done</button></p>
+    <div id="stage"><img id="photo"><img id="layer"><div id="shade"><div id="hole"></div></div><div id="box">
+      <i data-e="nw"></i><i data-e="n"></i><i data-e="ne"></i><i data-e="e"></i>
+      <i data-e="se"></i><i data-e="s"></i><i data-e="sw"></i><i data-e="w"></i>
+    </div></div>
   </div></div>
-  <p><button id="html-toggle" title="Show or hide what's written on it, in HTML">◧ HTML</button><button id="whole" title="Set the crop box to the whole photo">Whole photo</button>
-    <button id="cancel" title="Close without changing the card">Cancel</button>
-    <button id="done" title="Apply the crop, what's written, and an HTML card's size and colour (⌘Z / Ctrl+Z undoes)">Done</button></p></div></div>
 </dialog>
 <dialog id="collages" closedby="any"><form method="dialog">
   <h2 id="collages-title" style="margin: 0; font-size: 15px"></h2>
