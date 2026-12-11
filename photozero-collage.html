@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 17:30 -->
+<!-- 2026-12-11 18:31 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -203,7 +203,10 @@
   /* ── Collages dialog ── open one or start a new one; or Save as: a name box above the list */
   #collages { min-width: 320px; }
   #new-name { flex: 1; }
-  #collage-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
+  #collage-list { max-height: 50vh; overflow: auto; margin-top: 8px;
+    > div { display: flex; }   /* a collage: its name, then × (shown on hover) to delete it */
+    .delete { display: none; width: auto; }
+    > div:hover .delete { display: block; } }
   #collages:not(.saving) #save-as-row, #collages.saving #new-row { display: none; }
 </style>
 </head>
@@ -264,6 +267,7 @@
   <p><b>Remove.</b> Click × on a photo (collage ➜ tray ➜ folder ➜ hidden).</p>
   <p><b>Tray.</b> Move everything from the tray to the collage, or the other way.</p>
   <p><b>Save</b> (⌘S / Ctrl+S) saves the collage in the folder as <i>name</i><code>.pzc.json</code>.</p>
+  <p><b>Delete.</b> Click × on a collage in Open collage…</p>
   <p><b>↻ Refresh.</b> Re-read the folder for changes: new photos appear in the margin, externally edited photos are
   redrawn (preserving crops), and deleted photos are removed from the collage and tray.</p>
   <p><b>Undo / Redo.</b> ⌘Z to undo; ⇧⌘Z to redo (Ctrl+Z / Ctrl+Y on Windows). Works for everything.</p>
@@ -640,7 +644,7 @@ function clearNotice() {
 }
 $('notice').lastChild.onclick = clearNotice;
 
-// ── Collage files ── each collage of the folder is saved in it as "Holiday.pzc.json", the only files ever written.
+// ── Collage files ── each collage of the folder is saved in it as "Holiday.pzc.json", the only files ever written or deleted.
 // A collage opened (saved or new): everything about the last one goes (its cards, with their crops; hidden photos;
 // undo steps; zoom). A new collage's plan: the Getting started card, the border, colour and size as at first.
 const shown = file => file.replace(/\.pzc\.json$/, '');   // its name on screen: "Holiday"
@@ -701,12 +705,20 @@ async function collageFiles() {
   return files.sort((a, b) => byName(shown(a), shown(b)));
 }
 // The collages dialog, listing `files`: the one chosen (its file), or 'new'. Saving: the name typed (as its file), or
-// one chosen, to save over. Nothing if it's closed (Esc, or a click outside).
+// one chosen, to save over. Nothing if it's closed (Esc, or a click outside). Opening, each but the open one has × to
+// delete it.
 async function chooseCollage(files, saving = false) {
   const dialog = $('collages');
   $('collages-title').textContent = saving ? 'Save as' : `Folder ${dir.name}:`;
-  $('collage-list').replaceChildren(...files.map(file => Object.assign(document.createElement('button'),
-    { value: file, textContent: shown(file), title: saving ? 'Save over this collage' : 'Open this collage' })));
+  $('collage-list').replaceChildren(...files.map(file => {
+    const line = document.createElement('div');
+    line.append(Object.assign(document.createElement('button'),
+      { value: file, textContent: shown(file), title: saving ? 'Save over this collage' : 'Open this collage' }));
+    if (!saving && file !== collageFile) line.append(Object.assign(document.createElement('button'), { type: 'button',
+      className: 'delete', textContent: '×', title: 'Delete this collage (its file in the folder)',
+      onclick: () => deleteCollage(file, line) }));
+    return line;
+  }));
   $('new-name').value = shown(collageFile);
   dialog.classList.toggle('saving', saving);
   dialog.returnValue = '';
@@ -715,6 +727,14 @@ async function chooseCollage(files, saving = false) {
   await new Promise(closed => dialog.onclose = closed);
   const name = $('new-name').value.trim();
   return dialog.returnValue === 'save' ? name && `${name}.pzc.json` : dialog.returnValue;
+}
+// Its file deleted from the folder (a browser can't move it to the Trash), and its line from the list.
+async function deleteCollage(file, line) {
+  if (!confirm(`Delete ${shown(file)}? Its file ${file} is removed from the folder. This can't be undone.`)
+    || await dir.requestPermission({ mode: 'readwrite' }) !== 'granted') return;
+  await dir.removeEntry(file);
+  line.remove();
+  say(`Deleted ${shown(file)}`);
 }
 $('open-collage').onclick = async () => {
   const chosen = await chooseCollage(await collageFiles());

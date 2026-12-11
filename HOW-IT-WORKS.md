@@ -6,7 +6,7 @@ This was built in four days, iterating with Claude Code.
 
 Everything is in one file, [`photozero-collage.html`](photozero-collage.html): about 1,700 lines of HTML, CSS and JavaScript, with no server, libraries or build step. The browser does the work that once needed a desktop app:
 
-- **Folder access**: the [File System Access API](https://developer.mozilla.org/docs/Web/API/File_System_API) reads the photos where they are. The only files it writes there are the collages, `name.pzc.json`.
+- **Folder access**: the [File System Access API](https://developer.mozilla.org/docs/Web/API/File_System_API) reads the photos where they are. The only files it writes or deletes there are the collages, `name.pzc.json`.
 - **The page is the data**: the collage is rows of photo elements, nested to any depth, and their order *is* the layout. There's no separate model to keep in sync.
 - **CSS does the layout**: each photo's shape is its crop. A little arithmetic turns the crops into row heights, and CSS works out every width. Nothing is measured, so the collage comes out the same in any window and at any export size.
 - **Saved as inputs, not pixels**: a collage's file holds the rows, each photo's crop, the border, the export size and the photos hidden. An undo step is the same text, and both are laid out again by the same code.

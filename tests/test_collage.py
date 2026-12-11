@@ -301,13 +301,22 @@ async def main():
         check('reopening asks about the unsaved changes', 'aren’t saved' in await pg.evaluate("window.asked || ''"), True)
         check('…then the folder’s collages to choose from; Take 1: exactly as saved', await layout() == text, True)
 
-        # ── Collage files: Save as, another opened, a new one ──
+        # ── Collage files: Save as, another opened, one deleted, a new one ──
         await pg.evaluate("$('border').value = 12; $('border').oninput(); $('border').onchange()")
         await save_as('Take 2'); take2 = await layout()
-        await open_collage_menu(); listed = await pg.evaluate("[...$('collage-list').children].map(b => b.textContent)")
+        await open_collage_menu(); listed = await pg.evaluate("[...$('collage-list').children].map(line => line.firstChild.textContent)")
         await open_collage('Take 1.pzc.json')
         check('Save as Take 2; Open collage… lists both; Take 1 opened: its layout, not Take 2’s',
               [listed, await layout() == text, take2 != text, await name()], [['Take 1', 'Take 2'], True, True, ['Take 1', 'Take 1 – trip']])
+        await save_as('Take 3'); await open_collage_menu(); await open_collage('Take 1.pzc.json'); await open_collage_menu()
+        deletable = await pg.evaluate("[...$('collage-list').children].map(line => line.querySelector('.delete') ? '×' : '')")
+        await pg.hover('#collage-list > div:nth-child(3)'); await pg.click('#collage-list > div:nth-child(3) .delete')
+        await pg.wait_for_function("$('collage-list').children.length === 2")
+        files = await pg.evaluate("(async () => { const f = []; for await (const n of dir.keys()) if (n.endsWith('.pzc.json')) f.push(n); return f.sort(); })()")
+        check('Open collage…: × on each but the open one; × on Take 3 deletes it, from the list and the folder',
+              [deletable, await pg.evaluate("[...$('collage-list').children].map(line => line.firstChild.textContent)"), files],
+              [['', '×', '×'], ['Take 1', 'Take 2'], ['Take 1.pzc.json', 'Take 2.pzc.json']])
+        await pg.keyboard.press('Escape')
         await open_collage_menu(); await pg.click('#collages button[value="new"]'); await pg.wait_for_function("$('size').children[1]?.textContent === 'Untitled'")
         new = json.loads(await layout())
         check('New collage: the Getting started card, the border, colour and size as at first, nothing in the tray',

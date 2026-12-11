@@ -24,7 +24,7 @@ The **?** button in the page explains how.
 ## Safe and private
 
 - Nothing leaves your computer. It's a single web page with no uploads, installs or dependencies.
-- Your photos are never changed or deleted. The only files the page writes in the folder are its collages (`name.pzc.json`), when you click Save; × on a photo in the folder margin just hides it there (Show: hidden brings it back); the exported JPEG goes to your Downloads.
+- Your photos are never changed or deleted. The only files the page writes in the folder are its collages (`name.pzc.json`), when you click Save, and the only ones it deletes, with × in Open collage…; × on a photo in the folder margin just hides it there (Show: hidden brings it back); the exported JPEG goes to your Downloads.
 - Closing or reloading the page with a layout you haven't saved asks first.
 
 ## More
