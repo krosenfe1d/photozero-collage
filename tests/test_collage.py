@@ -518,10 +518,10 @@ async def main():
         # ── HTML cards: one made, into the collage, stretched, written in and cropped; Export, Save, reopen, ↻ ──
         html = pg.locator('.card.html:not([title$="(missing)"])'); before = await layout(); example = await pg.evaluate("examples.text")
         await pg.click('#html-btn'); await pg.click('[data-example=text]'); await settle()
-        made_one = [await pg.evaluate("tray.firstChild.name"), await html.evaluate("card => [card.html, Math.round(card.ratio * 100) / 100]")]
+        made_one = [await pg.evaluate("tray.firstChild.name"), await html.evaluate("card => [card.html, card.width, Math.round(card.ratio * 100) / 100]")]
         await press('ControlOrMeta+z'); undone = await layout() == before; await press('ControlOrMeta+Shift+z')
-        check('HTML Card ▸ Eg: Text: a card at the front of the tray, with that HTML on a 4:3 page; one ⌘Z undoes it',
-              [*made_one, undone], ['HTML 1', [example, 1.33], True])
+        check('HTML Card ▸ Eg: Text: a card at the front of the tray, with that HTML on a 400 × 300 page; one ⌘Z undoes it',
+              [*made_one, undone], ['HTML 1', [example, 400, 1.33], True])
         k = await pg.evaluate(f"({NUMBER})(cards()[0])"); await pg.evaluate("main.scrollTo(0, 0)")
         box = await card(k).bounding_box(); await drag(html, box['x'] + box['width'] * 0.9, box['y'] + box['height'] / 2)
         box = await html.bounding_box()
@@ -539,7 +539,7 @@ async def main():
         drawn = lambda: pg.evaluate("$('layer').src"); was = await drawn()
         await pg.fill('#markup', '<p style="font-size: 60px">Merry Christmas</p>'); typed = await drawn()
         await pg.click('#redraw'); refreshed = await drawn()
-        await pg.evaluate("$('html-color').value = '#f6efe0'; $('html-color').dispatchEvent(new Event('input'))")
+        await pg.evaluate("$('html-color').value = '#f6efe0'")
         handle = await pg.locator('#box [data-e=e]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
         await drag_by(handle['x'] + handle['width'] / 2, handle['y'] + handle['height'] / 2, -0.2 * photo['width'], 0)
         await pg.click('#done'); await settle()
@@ -582,6 +582,18 @@ async def main():
         check('HTML Card ▸ AI Prompt: the pane open with what to do; the request under "Request:" ends the copied prompt',
               [opened, copied.startswith('Write HTML for a page 400 px wide and 300 px tall'), copied.endswith('Request: "Happy Birthday" with 6 different colored ballons drifting above')],
               [True, True, True])
+
+        # ── An HTML card's size: set in the crop editor ──
+        first = pg.locator('#tray > .card >> nth=0')
+        await first.dblclick(); await pg.wait_for_selector('#cropper[open]')
+        handle = await pg.locator('#box [data-e=e]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
+        await drag_by(handle['x'] + handle['width'] / 2, handle['y'] + handle['height'] / 2, -0.2 * photo['width'], 0)
+        await pg.fill('#html-w', '800'); await pg.fill('#html-h', '200'); await pg.click('#ai-prompt'); copied = await pg.evaluate("copied")
+        await pg.click('#done'); await settle()
+        check("Size 800 × 200 in the crop editor: Copy AI prompt says so; Done: the card that shape, its crop kept (20% narrower), saved",
+              [copied.startswith('Write HTML for a page 800 px wide and 200 px tall'),
+               await first.evaluate("card => [card.width, card.ratio, Math.round(card.crop.w * 10) / 10]"), '"width": 800' in await layout()],
+              [True, [800, 4, 0.8], True])
 
         check('no page errors', errors, [])
         await browser.close()

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 11:35 -->
+<!-- 2026-12-11 17:00 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -169,17 +169,17 @@
   #tray-edge { grid-area: tray; align-self: start; z-index: 3; height: 9px; margin-top: -5px; cursor: ns-resize; }
 
   /* ── Crop editor ── the whole photo, darkened outside the crop box; what's written on it beside it,
-     ↻ (and an HTML card's colour) above that. Drag the text box's corner to widen it: the image gets smaller. */
+     ↻ (and an HTML card's size and colour) above that. Drag the text box's corner to widen it: the image gets smaller. */
   dialog { padding: 16px; border: 1px solid #fff5; border-radius: 10px; background: var(--panel); }
   dialog::backdrop { background: #0008; }
   #stage { position: relative; touch-action: none; user-select: none; }
   #photo { display: block; max-width: 100%; max-height: 75vh; }
   #panes { display: flex; align-items: flex-start; }
   #markup { width: 56ch; min-width: 20ch; height: 60vh; padding: 8px; font: 13px ui-monospace, monospace; resize: horizontal; }
-  /* The colour and ↻ above the text box. Slides open and shut, to and from its own size; never narrower than the text box. */
+  /* The size, colour and ↻ above the text box. Slides open and shut, to and from its own size; never narrower than the text box. */
   #source { display: grid; gap: 8px; margin-right: 12px; flex: none; overflow: hidden; interpolate-size: allow-keywords;
             transition: width .2s, height .2s, margin-right .2s, visibility .2s; } #source p { margin: 0; }
-  #cropper:not(.html-card) #source label { display: none; }   /* a photo: no colour */
+  #cropper:not(.html-card) #source label { display: none; }   /* a photo: no size or colour */
   #cropper:not(.writing) #source { width: 0; height: 0; margin-right: 0; visibility: hidden; }   /* HTML closed: just the image */
   #layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* what's written, over the photo */
   #cropper.preview :is(#layer, #shade, #box, #source, #stage + p) { display: none; }   /* a picker photo: just the photo */
@@ -211,7 +211,7 @@
   <button id="save-btn" popovertarget="save-menu" title="Save the collage in the folder, or under a new name">Save ⏷</button>
   <span class="sep"></span>
   <button id="tray-btn" popovertarget="tray-menu" title="Tray: move the collage into it, or the tray into the collage, or clear it">Tray ⏷</button>
-  <button id="html-btn" popovertarget="html-menu" title="A card for a message or a coloured spacer, in HTML on a 4:3 page, at the front of the tray, from an example: double-click it to write in it and crop it">HTML Card ⏷</button>
+  <button id="html-btn" popovertarget="html-menu" title="A card for a message or a coloured spacer, in HTML on a page 400 × 300 to start, at the front of the tray, from an example: double-click it to write in it, size it and crop it">HTML Card ⏷</button>
   <span class="sep"></span>
   <label>Border <input id="border" type="range" min="0" max="30" value="6"></label>
   <label>Colour <input id="color" type="color" value="#ffffff"></label>
@@ -284,8 +284,10 @@
 <div id="badge" hidden></div>
 <div id="marker" hidden></div>
 <dialog id="cropper" closedby="closerequest">
-  <div id="panes"><div id="source"><p><label>Colour <input id="html-color" type="color"></label>
-    <button class="icon" id="redraw" title="Draw the image again from what's written">↻</button>
+  <div id="panes"><div id="source"><p><label title="The card's size in px: what's written is laid out on a page this size">Size
+    <input id="html-w" type="number" min="100" max="2000"> × <input id="html-h" type="number" min="100" max="2000"></label>
+    <label>Colour <input id="html-color" type="color"></label>
+    <button class="icon" id="redraw" title="Draw the image again from what's written, and an HTML card's size and colour">↻</button>
     <button id="ai-prompt" title="Copies a prompt for an AI chat: paste it there, type what you want after “Request:”, then paste the code it gives you here and click ↻">Copy AI prompt</button></p>
     <textarea id="markup" spellcheck="false"></textarea></div><div><div id="stage"><img id="photo"><img id="layer"><div id="shade"><div id="hole"></div></div><div id="box">
     <i data-e="nw"></i><i data-e="n"></i><i data-e="ne"></i><i data-e="e"></i>
@@ -293,7 +295,7 @@
   </div></div>
   <p><button id="html-toggle" title="Show or hide what's written on it, in HTML">◧ HTML</button><button id="whole" title="Set the crop box to the whole photo">Whole photo</button>
     <button id="cancel" title="Close without changing the card">Cancel</button>
-    <button id="done" title="Apply the crop and what's written (⌘Z / Ctrl+Z undoes)">Done</button></p></div></div>
+    <button id="done" title="Apply the crop, what's written, and an HTML card's size and colour (⌘Z / Ctrl+Z undoes)">Done</button></p></div></div>
 </dialog>
 <dialog id="collages" closedby="any"><form method="dialog">
   <h2 id="collages-title" style="margin: 0; font-size: 15px"></h2>
@@ -348,11 +350,12 @@ async function inParallel(items, n, work) {
 
 // ── State ── DOM only: #collage is the layout, a stack: a column of rows, each of cards and stacks (collages within
 // the collage, to any depth); cards in #tray are the shortlist. Each card carries its `name` (a photo's: its key, see
-// at), its photo's shape `ratio` (width / height), `crop`: the part of the photo it shows, {x, y, w, h} as fractions
-// of the photo, and `frame`: the photo's own crop, as last set on it (zoom, pan, crop editor). Resizing changes only
-// `crop`; double-clicking an edge sets `crop` back to `frame`. Any card can have `html` too: written on the photo (see
-// HTML cards). The picker (#picks) has a `.folder` divider for each folder and a small `.pick` for each photo in the
-// folders read, in key order, marked where its card is.
+// at), its photo's shape `ratio` (width / height; an HTML card: its page's, and its `width` too, see HTML cards),
+// `crop`: the part of the photo it shows, {x, y, w, h} as fractions of the photo, and `frame`: the photo's own crop,
+// as last set on it (zoom, pan, crop editor). Resizing changes only `crop`; double-clicking an edge sets `crop` back
+// to `frame`. Any card can have `html` too: written on the photo (see HTML cards). The picker (#picks) has a `.folder`
+// divider for each folder and a small `.pick` for each photo in the folders read, in key order, marked where its card
+// is.
 let dir, saved;   // the folder, and the collage's layout as last saved or read (to tell whether there are changes to save)
 let collageFile = '';   // the collage's file in the folder ("Holiday.pzc.json"); none: a new collage, not saved yet
 let zapped = new Set();   // the keys of the photos zapped by × in the picker ("hidden" on screen; not the `hidden`
@@ -371,13 +374,14 @@ let made = new Map();   // name → its card (a promise while it's being made), 
 let dragLimit = 50;   // most photos dragged from the picker at once (the tests lower it)
 
 // The layout as saved in the folder, and as each undo step: border, colour, the rows of photos and the tray, by name
-// with their crops and shapes (`ratio`: a photo's, for a stand-in should it go, see restore; an HTML card's page's),
+// with their crops and shapes (`ratio`: a photo's, for a stand-in should it go, see restore; an HTML card's page's,
+// with its `width`),
 // and what's written on them; an HTML card with its colour too; and the photos zapped. Border and colour as set on
 // the collage (the controls run ahead while being dragged).
 function layout() {
   const round = n => Math.round(n * 1e4) / 1e4;
   const fractions = crop => Object.fromEntries(Object.entries(crop).map(([k, v]) => [k, round(v)]));
-  const entry = card => ({ name: card.name, ratio: round(card.ratio), html: card.html || undefined, color: card.color,
+  const entry = card => ({ name: card.name, ratio: round(card.ratio), width: card.width, html: card.html || undefined, color: card.color,
                            crop: fractions(card.crop), frame: fractions(card.frame) });
   // A stack's rows for the plan (restore's fromPlan is the way back)
   const toPlan = stack => [...stack.children].map(row => [...row.children].map(item => item.matches('.stack') ? { stack: toPlan(item) } : entry(item)));
@@ -399,10 +403,10 @@ onbeforeunload = e => { if (unsaved()) e.preventDefault(); };
 function restore(plan) {
   collage.replaceChildren();   // first: the cards are drawn out of it, and it's fitted once, by tidy()
   let missing = 0;
-  const these = list => list.map(item => item.color || made.has(item.name) ? item : standIn(item)).map(({ name, ratio = 1, html, color, crop, frame = { ...crop } }) => {
+  const these = list => list.map(item => item.color || made.has(item.name) ? item : standIn(item)).map(({ name, ratio = 1, width = pageWidth, html, color, crop, frame = { ...crop } }) => {
     let card = made.get(name);
-    if (!card) card = htmlCard(name, html, color, ratio), missing += isStandIn(name);
-    Object.assign(card, { html, crop, frame }, color && { color, ratio });   // an HTML card: its colour and shape too
+    if (!card) card = htmlCard(name, html, color, ratio, width), missing += isStandIn(name);
+    Object.assign(card, { html, crop, frame }, color && { color, ratio, width });   // an HTML card: its colour and size too
     paint(card);
     draw(card);
     return card;
@@ -785,15 +789,17 @@ function newCard(props) {
   return card;
 }
 
-// ── HTML cards ── A card whose photo is a page of one `color`, `ratio` (4:3) in shape, with its `html` written on
-// it. What's written (HTML, SVG, or plain text: anything without a "<") is laid out on a page 400 wide, the photo's
-// shape, and shown as an SVG image (<foreignObject>) in the card's layer, over its photo: on any card, so a photo can
-// have it too. From then on it's part of the photo: cropped, zoomed, panned and resized with it. Named "HTML 1",
-// "HTML 2", … (or "Getting started": see `hello`, or "… (missing)": see standIn): never a photo's name, which ends
-// with its extension. Kept in `made`, as photos' cards are.
-function htmlCard(name, html, color = '#ffffff', ratio = 4 / 3) {
+// ── HTML cards ── A card whose photo is a page of one `color`, `width` px wide and `ratio` in shape (400 × 300 to
+// start; set in the crop editor), with its `html` written on it. What's written (HTML, SVG, or plain text: anything
+// without a "<") is laid out on the page (on a photo: pageWidth wide, the photo's shape), and shown as an SVG image
+// (<foreignObject>) in the card's layer, over its photo: on any card, so a photo can have it too. From then on it's
+// part of the photo: cropped, zoomed, panned and resized with it. Named "HTML 1", "HTML 2", … (or "Getting started":
+// see `hello`, or "… (missing)": see standIn): never a photo's name, which ends with its extension. Kept in `made`, as
+// photos' cards are.
+const pageWidth = 400;   // a page's width, but for an HTML card whose size is set otherwise
+function htmlCard(name, html, color = '#ffffff', ratio = 4 / 3, width = pageWidth) {
   const whole = { x: 0, y: 0, w: 1, h: 1 };
-  const card = newCard({ name, html, color, ratio, crop: { ...whole }, frame: whole });
+  const card = newCard({ name, html, color, ratio, width, crop: { ...whole }, frame: whole });
   card.classList.add('html');   // (the tests find them by it)
   made.set(name, card);
   paint(card);
@@ -838,7 +844,7 @@ $('html-menu').onclick = e => {
   const card = htmlCard(`HTML ${n}`, examples[example], colors[example]);
   animate(recorded(() => place([card], { line: 'tray' })));
 };
-// A new collage's first card: how to start, on a 2:1 page, written 900 wide (its viewBox scales it to the page).
+// A new collage's first card: how to start, on a 400 × 200 page, written 900 wide (its viewBox scales it to the page).
 const hello = `<svg viewBox="0 0 900 450">
   <foreignObject width="900" height="450">
     <style>
@@ -896,19 +902,19 @@ const hello = `<svg viewBox="0 0 900 450">
 // photo from its colour, and any card's layer from its HTML (none: no layer).
 function paint(card) {
   if (card.color) setSrc(card.firstChild, blank(card.color, card.ratio));
-  setSrc(card.layer, card.html && svg(card.html, card.ratio));
+  setSrc(card.layer, card.html && svg(card.html, card.ratio, card.width));
 }
 const setSrc = (img, src) => !src ? img.removeAttribute('src') : img.getAttribute('src') !== src && (img.src = src);
 const blank = (color, ratio) => page(`<rect width="100%" height="100%" fill="${color}"/>`, ratio);
-// An SVG image (a data: URL, not a blob: URL, which would stop Export): a page 400 wide and `ratio` in shape, the image
-// 2000 wide, as a photo's screen copy is at most (as SVG, it's sharp at any size anyway).
-const page = (content, ratio) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="${2000 / ratio}" viewBox="0 0 400 ${400 / ratio}">${content}</svg>`);
+// An SVG image (a data: URL, not a blob: URL, which would stop Export): a page `width` wide and `ratio` in shape, the
+// image 2000 wide, as a photo's screen copy is at most (as SVG, it's sharp at any size anyway).
+const page = (content, ratio, width = pageWidth) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="${2000 / ratio}" viewBox="0 0 ${width} ${width / ratio}">${content}</svg>`);
 // The HTML on a clear page (sizes in it are px on the page). Centred, top to bottom too, in Georgia 24 px unless the
 // HTML says otherwise; plain text with its lines as typed. No element has a margin it isn't given. Cut off if there's
 // too little room. Read as HTML, so it needn't be well-formed XML, then written out as XHTML, which SVG needs. Nothing
 // in it runs: an image's scripts never do.
-function svg(html, ratio) {
+function svg(html, ratio, width = pageWidth) {
   const div = new DOMParser().parseFromString('<div></div>', 'text/html').body.firstChild, plain = !html.includes('<');
   if (plain) div.textContent = html; else div.innerHTML = html;
   div.style.cssText = `width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column;
@@ -916,7 +922,7 @@ function svg(html, ratio) {
   // Too little room: a drawing scales down to leave room for the rest (its viewBox keeps its shape); anything else is
   // cut off, not squashed.
   for (const el of div.children) el.style.cssText += el.localName === 'svg' ? '; min-height: 0' : '; flex-shrink: 0';
-  return page(`<style>* { margin: 0 }</style><foreignObject width="400" height="${400 / ratio}">${new XMLSerializer().serializeToString(div)}</foreignObject>`, ratio);
+  return page(`<style>* { margin: 0 }</style><foreignObject width="${width}" height="${width / ratio}">${new XMLSerializer().serializeToString(div)}</foreignObject>`, ratio, width);
 }
 
 // ── Moving cards ── drag; Option/Alt-drag pans the photo inside its card instead. In the tray, select as in the
@@ -1457,9 +1463,10 @@ main.onwheel = e => {
 };
 
 // ── Cropping ── the whole photo with a box: drag inside it to move, its handles to resize. The card takes its shape.
-// What's written on it (and an HTML card's colour) in a pane beside it, which the HTML button opens and closes: open to
-// start if something's written. Drawn again with ↻, not as it's typed (half-typed HTML would show). A click outside
-// doesn't close it: what's been typed would be lost. Done: one undo step. The same dialog previews a picker photo.
+// What's written on it (and an HTML card's size and colour) in a pane beside it, which the HTML button opens and
+// closes: open to start if something's written. Drawn again with ↻, not as it's typed (half-typed HTML would show), the
+// size and colour too; the crop box is kept (it's fractions of the page). A click outside doesn't close it: what's been
+// typed would be lost. Done: one undo step. The same dialog previews a picker photo.
 let editing, box;   // the card being cropped, and the crop box as edited ({x, y, w, h} fractions)
 function openCrop(card) {
   editing = card;
@@ -1468,6 +1475,8 @@ function openCrop(card) {
   writing(!!card.html);
   $('markup').value = card.html ?? '';
   $('html-color').value = card.color ?? '#ffffff';
+  $('html-w').value = card.width;
+  $('html-h').value = Math.round(card.width / card.ratio);
   $('ai-prompt').textContent = 'Copy AI prompt';
   setSrc($('layer'), card.layer.getAttribute('src'));
   showBox();
@@ -1490,17 +1499,28 @@ function view(src, crop) {
 // The HTML pane open (on: true), shut (false), or the other way (none). The button says which, for screen readers.
 const writing = on => $('html-toggle').ariaExpanded = $('cropper').classList.toggle('writing', on);
 $('html-toggle').onclick = () => writing();
-$('redraw').onclick = () => setSrc($('layer'), svg($('markup').value, editing.ratio));
-// A prompt for an AI chat to write HTML for this page (its height: the card's shape), with the request typed after it:
+// The page as set in the pane, [width, ratio]: an HTML card's size (each side 100–2000 px); a photo's own, pageWidth
+// wide.
+function sizeSet() {
+  if (!editing.color) return [pageWidth, editing.ratio];
+  const [w, h] = ['html-w', 'html-h'].map(id => $(id).value = clamp(Math.round($(id).value), 100, 2000));
+  return [w, w / h];
+}
+$('redraw').onclick = () => {
+  const [width, ratio] = sizeSet();
+  if (editing.color) setSrc($('photo'), blank($('html-color').value, ratio));
+  setSrc($('layer'), svg($('markup').value, ratio, width));
+};
+// A prompt for an AI chat to write HTML for this page (its size: as set in the pane), with the request typed after it:
 // what the page does (as svg() makes it), then what to write. One name for each thing (the page, an element, a drawing,
 // a gap). It asks for what we'd write: no wrapper or position, nothing for the middle, auto margins for the top or
 // bottom with a gap from the edge, no background (the card shows through), words with a drawing in its <svg> (not
 // placed over it by hand), the least HTML, nothing taken from the examples (hence "for other requests"). Says so on
 // the button until the editor is next opened. The request: what's written after "Request:" in a comment (AI Prompt's).
 $('ai-prompt').onclick = async () => {
-  const h = Math.round(400 / editing.ratio);
+  const [w, ratio] = sizeSet(), h = Math.round(w / ratio);
   const request = $('markup').value.match(/Request:([^]*?)-->/)?.[1].trim() ?? '';
-  await navigator.clipboard.writeText(`Write HTML for a page 400 px wide and ${h} px tall. The page is shown as a still image over a photo or a plain colour.
+  await navigator.clipboard.writeText(`Write HTML for a page ${w} px wide and ${h} px tall. The page is shown as a still image over a photo or a plain colour.
 
 The page:
 - is a flex column: its elements are stacked and centred top to bottom, each as wide as the page, with its text centred.
@@ -1527,7 +1547,6 @@ Examples of the style, for other requests:
 Request: ${request}`);
   $('ai-prompt').textContent = 'Copied ✓';
 };
-$('html-color').oninput = () => $('photo').src = blank($('html-color').value, editing.ratio);
 function showBox() {
   const at = { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` };
   Object.assign($('box').style, at);
@@ -1548,8 +1567,9 @@ $('box').onpointerdown = e => {
 $('whole').onclick = () => { box = { x: 0, y: 0, w: 1, h: 1 }; showBox(); };
 $('cancel').onclick = () => $('cropper').close();
 $('done').onclick = () => {
+  const [width, ratio] = sizeSet();
   animate(recorded(() => {
-    Object.assign(editing, { html: $('markup').value }, editing.color && { color: $('html-color').value });
+    Object.assign(editing, { html: $('markup').value }, editing.color && { color: $('html-color').value, ratio, width });
     paint(editing);
     editing.crop = box;
     draw(editing);
