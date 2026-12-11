@@ -459,7 +459,7 @@ async def main():
         note = pg.locator(f'.card[title="./photo {gone}.jpg (missing)"]')
         check('…the new photo in the picker; the removed one gone from it, a note in its place, as big, and the notice says so; the edited one redrawn',
               [await pick(11).count(), await pick(gone).count(), await note.evaluate("card => card.html"), await where(note) == was,
-               '1 photo(s) are no longer in the folder' in await pg.text_content('#notice span'), await card(edited).evaluate("card => card.ratio")],
+               "1 photo(s) can't be found or read" in await pg.text_content('#notice span'), await card(edited).evaluate("card => card.ratio")],
               [1, 0, f'./photo {gone}.jpg\nis no longer in the folder', True, True, 0.5])
         k = (await in_tray())[-1]; was = await rows(); await note.scroll_into_view_if_needed(); box = await note.bounding_box()
         await drag(card(k), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)

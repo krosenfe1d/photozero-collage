@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 09:57 -->
+<!-- 2026-12-11 10:19 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -121,8 +121,9 @@
   .row > * { flex: none; width: calc(var(--h) * var(--a) + var(--b) * var(--o)); }
   @property --o { syntax: '<number>'; inherits: false; initial-value: 0; }   /* a stack's own: not its photos' */
 
-  /* ── Picker ── each folder read: its divider, then its photos, out of sight or dimmed once used (in the collage or the tray). Three columns at most,
-     fewer once they'd be under 80 px; its width (--picker) is set by dragging the divider on its left edge. */
+  /* ── Picker ── each folder read: its divider, then its photos, out of sight or dimmed once used (in the collage or
+     the tray). Three columns at most, fewer once they'd be under 80 px; its width (--picker) is set by dragging the
+     divider on its left edge. */
   #picker { position: relative; z-index: 2; grid-area: picker; display: flex; flex-direction: column; min-height: 0;
             border-left: 1px solid var(--line); background: var(--panel); view-transition-name: picker; }
   #divider { position: absolute; z-index: 1; left: -5px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
@@ -272,7 +273,7 @@
       <li>To <b>save</b> when you first save the collage layout.</li></ul>
   Zero install &mdash; runs locally in your browser<br>
   Zero cloud &mdash;  nothing is uploaded<br>
-  Zero copied &mdash; no alterations or copies made of your photos
+  Zero changes &mdash; none of your files are modified or copied
 </div><p id="size"></p><div id="space"><div id="collage" class="stack"></div></div></main>
 <aside id="picker"><div id="divider"></div><h2 id="count">The folder's photos</h2>
   <div id="show">Show: <label><input id="show-used" type="checkbox"> used</label>
@@ -288,8 +289,9 @@
     <i data-e="nw"></i><i data-e="n"></i><i data-e="ne"></i><i data-e="e"></i>
     <i data-e="se"></i><i data-e="s"></i><i data-e="sw"></i><i data-e="w"></i>
   </div></div>
-  <p><button id="html-toggle" title="Show or hide what's written on it, in HTML">◧ HTML</button><button id="whole">Whole photo</button>
-    <button id="cancel">Cancel</button><button id="done">Done</button></p></div></div>
+  <p><button id="html-toggle" title="Show or hide what's written on it, in HTML">◧ HTML</button><button id="whole" title="Set the crop box to the whole photo">Whole photo</button>
+    <button id="cancel" title="Close without changing the card">Cancel</button>
+    <button id="done" title="Apply the crop and what's written (⌘Z / Ctrl+Z undoes)">Done</button></p></div></div>
 </dialog>
 <dialog id="collages" closedby="any"><form method="dialog">
   <h2 id="collages-title" style="margin: 0; font-size: 15px"></h2>
@@ -417,11 +419,11 @@ function restore(plan) {
   setBorder(plan.border * 1000);
   setColor(plan.color);
   setSize(plan.size ?? { width: 3000 });
-  if (missing) notify(`${missing} photo(s) are no longer in the folder: a placeholder note substitutes where they were used.`);
+  if (missing) notify(`${missing} photo(s) can't be found or read: a note stands in for each.`);
 }
 // A photo's stand-in: an HTML card that says the photo is no longer in the folder (or can't be read), on a page the
-// shape the photo was shown, so nothing else moves. Named for the photo, with " (missing)": a photo dropped on it takes its
-// place, and it goes (swap).
+// shape the photo was shown, so nothing else moves. Named for the photo, with " (missing)": a photo dropped on it
+// takes its place, and it goes (swap).
 function standIn({ name, ratio = 1, crop }) {
   const why = [...picks.children].some(pick => pick.name === name) ? 'can’t be read' : 'is no longer in the folder';
   return { name: `${name} (missing)`, html: `${name}\n${why}`, color: '#ffffff', ratio: ratio * crop.w / crop.h, crop: { x: 0, y: 0, w: 1, h: 1 } };
@@ -586,7 +588,7 @@ $('refresh').onclick = async () => {
     card = await card;   // a promise while it's being made
     if (!card || card.color) return;   // unreadable, or an HTML card (no file)
     const file = await fileAt(name).catch(() => null);
-    if (!file) return made.delete(name), gone++;
+    if (!file) return free(card), made.delete(name), gone++;
     if (file.lastModified !== card.time) await screenCopy(card), redrawn++;
   });
   await forgetGone();   // first: restore makes `zapped` afresh
@@ -638,6 +640,7 @@ const busy = on => $('open-btn').disabled = $('tools').disabled = on;
 function empty() {
   collage.replaceChildren();
   tray.replaceChildren();
+  made.forEach(card => Promise.resolve(card).then(free));   // (a promise while it's being made)
   made = new Map();
   zapped = new Set();
   undos.length = redos.length = 0;
@@ -748,12 +751,15 @@ async function screenCopy(card) {
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const url = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
-  URL.revokeObjectURL(card.firstChild.src);
+  free(card);
   Object.assign(card, { ratio: canvas.width / canvas.height, time: file.lastModified });
   card.firstChild.src = url;
   draw(card);
 }
 
+// A card no longer needed: its photo's copy for the screen freed (an HTML card's is a data: URL, nothing to free). The
+// browser keeps a blob: URL's copy until the tab closes otherwise.
+const free = card => card && !card.color && URL.revokeObjectURL(card.firstChild.src);
 // A photo's card, with its copy for the screen.
 async function photoCard(name) {
   const card = newCard({ name, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: { x: 0, y: 0, w: 1, h: 1 } });
@@ -1074,13 +1080,6 @@ const newStack = rows => {
   return stack;
 };
 
-// The Tray menu. All to tray: the whole collage to the front of the tray, in its order. All to collage: the whole tray
-// to the end of the collage, in its order, in rows of about three (as when dropped there). Crops kept. Clear tray:
-// every photo out of it (back to unused). Each one undo step; choosing one closes the menu.
-$('all-to-tray').onclick = () => animate(recorded(() => place(cards(), { line: 'tray' })));
-$('all-to-collage').onclick = () => animate(recorded(() => place([...tray.children], { line: 'end' })));
-$('clear-tray').onclick = () => animate(recorded(() => tray.replaceChildren()));
-
 // Option/Alt held shows the move cursor over cards. Checked on mouse moves too, for a key pressed while another
 // window was in front; cleared when the window loses focus, which may swallow the key's release.
 const altCursor = e => document.body.classList.toggle('alt', e.altKey);
@@ -1378,7 +1377,15 @@ $('divider').onpointerdown = e => {
   track(e.target, e, (e, dx) => document.body.style.setProperty('--picker', `${clamp(width - dx, 110, innerWidth * 0.6)}px`), null, 'ew');
 };
 
-// The tray's top edge sets its photos' height (one row, from 90 px to 40% of the window).
+// ── Tray ── the shortlist along the bottom: one row of cards, selected as in the picker (see Picker), dragged as in
+// the collage (see Moving cards).
+// Its menu. All to tray: the whole collage to the front of the tray, in its order. All to collage: the whole tray to the
+// end of the collage, in its order, in rows of about three (as when dropped there). Crops kept. Clear tray: every photo
+// out of it (back to unused). Each one undo step.
+$('all-to-tray').onclick = () => animate(recorded(() => place(cards(), { line: 'tray' })));
+$('all-to-collage').onclick = () => animate(recorded(() => place([...tray.children], { line: 'end' })));
+$('clear-tray').onclick = () => animate(recorded(() => tray.replaceChildren()));
+// Its top edge sets its photos' height (one row, from 90 px to 40% of the window).
 $('tray-edge').onpointerdown = e => {
   const height = parseFloat(document.body.style.getPropertyValue('--tray')) || 90;
   track(e.target, e, (e, dx, dy) => document.body.style.setProperty('--tray', `${clamp(height - dy, 90, innerHeight * 0.4)}px`), null, 'ns');
