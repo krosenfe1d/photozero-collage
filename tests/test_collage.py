@@ -410,6 +410,9 @@ async def main():
         check('from the tray into a row, before 1', [next(row for row in await rows() if 1 in row), await in_tray()], [[5, 4, 1], []])
         await remove(1); await card(6).scroll_into_view_if_needed()
         check('a card dragged onto the tray lights it up; most recent first', [await to_tray(card(6)), await in_tray()], ['tray', [6, 1]])
+        before = await layout()
+        check('one dragged from the tray and let go over it: not lit, it stays put, nothing to undo',
+              [await to_tray(card(1)), await in_tray(), await layout() == before], ['', [6, 1], True])
         await remove(6)
         check('× in the tray clears a photo: no longer dimmed in the picker', [await in_tray(), await used()], [[1], 'uuuuu-uuuu'])
         await pick(1).click(); await pick(10).click(modifiers=['Shift'])
@@ -453,6 +456,12 @@ async def main():
         await press('ControlOrMeta+z'); undone = await layout()
         await press('ControlOrMeta+Shift+z')
         check('⌘Z undoes a move, ⇧⌘Z redoes it', [undone == before, await layout() == after], [True, True])
+        last = sum(await rows(), [])[-1]; await card(last).scroll_into_view_if_needed(); await remove(last)
+        await pg.evaluate("main.scrollTo(0, 0)"); await press('ControlOrMeta+z')
+        in_view = await card(last).evaluate("card => { const r = card.getBoundingClientRect(), m = main.getBoundingClientRect(); return r.top >= m.top - 1 && r.bottom <= m.bottom + 1 }")
+        check('scrolled to the top, ⌘Z of a change at the bottom: the view goes to it (not left at the top)',
+              [await pg.evaluate("main.scrollHeight > main.clientHeight * 1.5"), in_view, await layout() == after], [True, True, True])
+        await pg.evaluate("main.scrollTo(0, 0)")   # back where the checks below expect it
         box = await card(first).bounding_box(); await pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         await pg.keyboard.down('Alt'); await pg.mouse.wheel(0, -100); await pg.mouse.wheel(0, -100); await pg.keyboard.up('Alt'); await settle()
         await press('ControlOrMeta+z')

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 23:00 -->
+<!-- 2026-12-11 23:12 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -386,16 +386,18 @@ let made = new Map();   // name → its card (a promise while it's being made), 
                         // (an HTML card: when it's created or opened)
 let dragLimit = 50;   // most photos dragged from the picker at once (the tests lower it)
 
+// A card as saved (see layout), and as undo compares them (see step): its name, shape, HTML, colour and crops.
+const round = n => Math.round(n * 1e4) / 1e4;   // fractions to 4 places: enough for any size, short to save
+const fractions = crop => Object.fromEntries(Object.entries(crop).map(([k, v]) => [k, round(v)]));
+const entry = card => ({ name: card.name, ratio: round(card.ratio), width: card.width, html: card.html || undefined, color: card.color,
+                         crop: fractions(card.crop), frame: fractions(card.frame) });
+
 // The layout as saved in the folder, and as each undo step: border, colour, the rows of photos and the tray, by name
 // with their crops and shapes (`ratio`: a photo's, for a stand-in should it go, see restore; an HTML card's page's,
 // with its `width`),
 // and what's written on them; an HTML card with its colour too; and the photos zapped. Border and colour as set on
 // the collage (the controls run ahead while being dragged).
 function layout() {
-  const round = n => Math.round(n * 1e4) / 1e4;
-  const fractions = crop => Object.fromEntries(Object.entries(crop).map(([k, v]) => [k, round(v)]));
-  const entry = card => ({ name: card.name, ratio: round(card.ratio), width: card.width, html: card.html || undefined, color: card.color,
-                           crop: fractions(card.crop), frame: fractions(card.frame) });
   // A stack's rows for the plan (restore's fromPlan is the way back)
   const toPlan = stack => [...stack.children].map(row => [...row.children].map(item => item.matches('.stack') ? { stack: toPlan(item) } : entry(item)));
   return JSON.stringify({
@@ -969,7 +971,9 @@ function grab(card, e) {
                               : document.body.appendChild(Object.assign(card.cloneNode(true), { id: 'ghost', title: '' }));
     list.forEach(card => card.classList.add('dragging'));
     follow(e, ghost);
-    mark(target = dropTarget(e, list.length === 1));
+    target = dropTarget(e, list.length === 1);
+    if (inTray && target?.line === 'tray') target = null;   // back where they came from: they stay put
+    mark(target);
   }, e => {
     if (ghost === badge) badge.hidden = true;
     else ghost?.remove();
@@ -1645,10 +1649,24 @@ const recorded = change => () => {
   change();
   commit(before);
 };
-// Undo: step(undos, redos); redo: step(redos, undos). Each records the way back on the other stack.
+// Undo: step(undos, redos); redo: step(redos, undos). Each records the way back on the other stack. The view stays
+// where it was (emptied by restore, the collage and tray would scroll back to the start), and the first card whose
+// place or entry (crops, HTML…) changed is scrolled to, if it's out of sight.
 function step(from, to) {
   const back = from.pop();
-  if (back) animate(() => { to.push(layout()); restore(JSON.parse(back)); });
+  if (!back) return;
+  const allCards = () => [...collage.querySelectorAll('.card'), ...tray.children];
+  const where = card => {   // its place: collage or tray, then its row, stack… and place in each; its entry
+    const path = [];
+    for (let el = card; el !== collage && el !== tray; el = el.parentElement) path.unshift([...el.parentElement.children].indexOf(el));
+    return JSON.stringify([card.closest('#tray') ? 'tray' : 'collage', path, entry(card)]);
+  };
+  const was = new Map(allCards().map(card => [card, where(card)])), scrolled = [main.scrollTop, tray.scrollLeft];
+  animate(() => {
+    to.push(layout()); restore(JSON.parse(back));
+    [main.scrollTop, tray.scrollLeft] = scrolled;
+    allCards().find(card => was.get(card) !== where(card))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 }
 
 // ── Keyboard ── ⌘ on a Mac, Ctrl on Windows; not while a dialog is open (cropping or writing: ⌘Z there undoes
