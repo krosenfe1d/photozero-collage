@@ -18,26 +18,26 @@ URL = f'http://localhost:{server.server_address[1]}/photozero-collage.html'
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
 # Ten photos "photo 1.jpg" … "photo 10.jpg" (landscape, portrait, square and a panorama), and a subfolder "party/" with a
-# copy of photo 1. The picker is mocked and confirm() always says OK (its text kept in `asked`). Slide animations made
-# near-instant.
+# copy of photo 1. The folder picker is mocked and confirm() always says OK (its text kept in `asked`). Slide animations
+# made near-instant.
 SETUP = """async () => {
   const root = await navigator.storage.getDirectory();
   for await (const [n] of root.entries()) await root.removeEntry(n, {recursive:true});
-  const d = await root.getDirectoryHandle('trip', {create:true});
+  const dir = await root.getDirectoryHandle('trip', {create:true});
   const sizes = [[1200,800],[800,1200],[1200,900],[1600,600],[900,1200],[1200,800],[1000,1000],[1200,800],[800,1100],[1500,1000]];
   for (const [i,[w,h]] of sizes.entries()) {
-    const c = new OffscreenCanvas(w,h), x = c.getContext('2d'), g = x.createLinearGradient(0,0,w,h);
+    const c = new OffscreenCanvas(w,h), ctx = c.getContext('2d'), g = ctx.createLinearGradient(0,0,w,h);
     g.addColorStop(0, `hsl(${i*36},70%,45%)`); g.addColorStop(1, `hsl(${i*36+60},70%,75%)`);
-    x.fillStyle = g; x.fillRect(0,0,w,h); x.fillStyle = '#fff'; x.font = `bold ${h/3}px sans-serif`;
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i+1), w/2, h/2);
-    x.strokeStyle = '#000'; x.lineWidth = 8; x.strokeRect(4,4,w-8,h-8);
-    const f = await (await d.getFileHandle(`photo ${i+1}.jpg`,{create:true})).createWritable();
+    ctx.fillStyle = g; ctx.fillRect(0,0,w,h); ctx.fillStyle = '#fff'; ctx.font = `bold ${h/3}px sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i+1), w/2, h/2);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 8; ctx.strokeRect(4,4,w-8,h-8);
+    const f = await (await dir.getFileHandle(`photo ${i+1}.jpg`,{create:true})).createWritable();
     await f.write(await c.convertToBlob({type:'image/jpeg'})); await f.close();
   }
-  await (await (await d.getFileHandle('IMG_1.HEIC',{create:true})).createWritable()).close();   // a format Chrome can't show
-  const party = await (await (await d.getDirectoryHandle('party',{create:true})).getFileHandle('photo 21.jpg',{create:true})).createWritable();
-  await party.write(await (await d.getFileHandle('photo 1.jpg')).getFile()); await party.close();   // a subfolder, with a copy of photo 1
-  window.showDirectoryPicker = async () => d;
+  await (await (await dir.getFileHandle('IMG_1.HEIC',{create:true})).createWritable()).close();   // a format Chrome can't show
+  const party = await (await (await dir.getDirectoryHandle('party',{create:true})).getFileHandle('photo 21.jpg',{create:true})).createWritable();
+  await party.write(await (await dir.getFileHandle('photo 1.jpg')).getFile()); await party.close();   // a subfolder, with a copy of photo 1
+  window.showDirectoryPicker = async () => dir;
   window.confirm = m => (window.asked = m, true);
   document.head.insertAdjacentHTML('beforeend', '<style>::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 1ms !important; }</style>');
 }"""
@@ -56,40 +56,40 @@ async def main():
         pg = await browser.new_page(viewport={'width': 1200, 'height': 900}, accept_downloads=True)
         errors = []; pg.on('pageerror', lambda e: errors.append(str(e)))
 
-        # Photos by number, as in the code: a card in the collage or tray, a pick in the picker
+        # Photos by number, as in the code: a card in the collage or tray, a tile in the picker
         card = lambda n: pg.locator(f'.card:is([title="./photo {n}.jpg"], [title$="\\a ./photo {n}.jpg"])')   # after a hover: its size, then its name
-        pick = lambda n: pg.locator(f'.pick[title="./photo {n}.jpg"]')
+        tile = lambda n: pg.locator(f'.tile[title="./photo {n}.jpg"]')
         rows = lambda: pg.evaluate(f"""(() => {{ const items = row => [...row.children].map(item => item.matches('.stack')
             ? [...item.children].map(items) : ({NUMBER})(item)); return [...collage.children].map(items) }})()""")   # a stack: its rows
         in_tray = lambda: pg.evaluate(f"[...tray.children].map({NUMBER})")
-        used = lambda: pg.evaluate("[...picks.querySelectorAll('.pick')].map(pick => pick.classList.contains('used') ? 'u' : '-').join('')")
+        used = lambda: pg.evaluate("[...picks.querySelectorAll('.tile')].map(tile => tile.classList.contains('used') ? 'u' : '-').join('')")
         crop = lambda n: card(n).evaluate("card => card.crop")
         aspect = lambda n: card(n).evaluate("card => aspect(card)")
         own_crop = lambda n: card(n).evaluate("card => JSON.stringify(card.crop) === JSON.stringify(card.frame)")
         layout = lambda: pg.evaluate("layout()")
         unsaved = lambda: pg.evaluate("unsaved()")
-        name = lambda: pg.evaluate("[$('size').children[1].textContent, document.title]")   # the collage's name: above it, in the tab
+        name = lambda: pg.evaluate("[$('readout').children[1].textContent, document.title]")   # the collage's name: above it, in the tab
         async def open_folder(): await pg.click('#open-btn'); await pg.click('#open-folder')
-        async def open_collage_menu(): await pg.click('#open-btn'); await pg.click('#open-collage'); await pg.wait_for_selector('#collages[open]')
+        async def open_collage_menu(): await pg.click('#open-btn'); await pg.click('#open-collage'); await pg.wait_for_selector('#collage-dialog[open]')
         async def open_collage(file):   # chosen in the collages dialog (open already)
-            await pg.click(f'#collages button[value="{file}"]'); await pg.wait_for_function("$('size').dataset.said === 'Layout as saved'")
+            await pg.click(f'#collage-dialog button[value="{file}"]'); await pg.wait_for_function("$('readout').dataset.said === 'Layout as saved'")
         async def save_as(name):   # Save as…, the name typed, Enter
             await pg.click('#save-btn'); await pg.click('#save-as'); await pg.fill('#new-name', name); await pg.press('#new-name', 'Enter')
-            await pg.wait_for_function("name => $('size').children[1]?.textContent === name", arg=name)
-        border = lambda: pg.evaluate("+(parseFloat(getComputedStyle(collage.firstChild).columnGap) / collage.offsetWidth).toFixed(3)")
+            await pg.wait_for_function("name => $('readout').children[1]?.textContent === name", arg=name)
+        border_share = lambda: pg.evaluate("+(parseFloat(getComputedStyle(collage.firstChild).columnGap) / collage.offsetWidth).toFixed(3)")
         # The drop marker: 'tray' or 'main' lit up, 'ring', or a bar 'across' or 'down' (its length)
-        marker = lambda: pg.evaluate("""(() => { const lit = document.querySelector('[data-drop]'), bar = $('marker');
-            if (lit) return lit.id; if (bar.hidden) return ''; if (bar.className) return bar.className;
-            const r = bar.getBoundingClientRect(); return r.width > r.height ? `across ${Math.round(r.width)}` : `down ${Math.round(r.height)}` })()""")
+        marker = lambda: pg.evaluate("""(() => { const lit = document.querySelector('[data-drop]'), marker = $('marker');
+            if (lit) return lit.id; if (marker.hidden) return ''; if (marker.className) return marker.className;
+            const r = marker.getBoundingClientRect(); return r.width > r.height ? `across ${Math.round(r.width)}` : `down ${Math.round(r.height)}` })()""")
 
         async def settle(): await pg.wait_for_timeout(60)   # for a slide (view transitions made near-instant in SETUP) or a resize
         async def press(key): await pg.keyboard.press(key); await settle()
         async def drag(source, x, y, during=marker):
-            """Drag `source` (a card or a pick) to (x, y); returns `during()` as it was just before the drop."""
+            """Drag `source` (a card or a tile) to (x, y); returns `during()` as it was just before the drop."""
             box = await source.bounding_box()
             await pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); await pg.mouse.down()
             await pg.mouse.move(x, y, steps=8); seen = await during()
-            await pg.mouse.up(); await pg.wait_for_function("$('size').dataset.said !== 'Adding…'"); await settle()
+            await pg.mouse.up(); await pg.wait_for_function("$('readout').dataset.said !== 'Adding…'"); await settle()
             return seen
         async def drag_onto(n, onto, fx=0.9, fy=0.5, **kw):   # photo n onto photo `onto`, at fractions fx, fy of its card
             box = await card(onto).bounding_box()
@@ -97,7 +97,7 @@ async def main():
         async def to_tray(source):
             box = await pg.locator('#tray').bounding_box()
             return await drag(source, box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
-        async def remove(n): await card(n).hover(); await card(n).locator('.remove').click(); await settle()
+        async def remove(n): await card(n).hover(); await card(n).locator('.x-btn').click(); await settle()
         async def drag_by(x, y, dx, dy):   # press at (x, y), move by (dx, dy), let go
             await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x + dx, y + dy, steps=5); await pg.mouse.up(); await settle()
         async def row_edge(i):   # a point on the edge under row i
@@ -117,32 +117,32 @@ async def main():
         await pg.wait_for_function("!$('save-btn').matches(':disabled')")
         check('Open ⏷: Open collage… greyed until a folder is open; then the picker and tray',
               [first, await shown(), await pg.is_disabled('#open-collage')], [[False, True], [False, True, True], False])
-        check('no collages saved in it: no dialog, a new collage, Untitled', [await pg.is_visible('#collages'), await name()], [False, ['Untitled', 'Untitled – trip']])
+        check('no collages saved in it: no dialog, a new collage, Untitled', [await pg.is_visible('#collage-dialog'), await name()], [False, ['Untitled', 'Untitled – trip']])
         folders = lambda: pg.evaluate("[...document.querySelectorAll('.folder')].map(folder => [folder.textContent, folder.matches('.open')])")
         check('the folder’s own photos, open; its subfolder folded; HEIC left out, its folder says so and its tooltip how to convert, no notice',
               [await folders(), 'save them as JPEG' in await pg.get_attribute('.folder >> nth=0', 'title'), await pg.is_visible('#notice')],
               [[['trip · 1 HEIC not shown', True], ['trip/party', False]], True, False])
         check('the picker has the 10 photos; a new collage has just the Getting started card; tray empty',
-              [await pg.locator('.pick').count(), await pg.evaluate("cards().map(card => card.name)"), await in_tray(), await unsaved()],
+              [await pg.locator('.tile').count(), await pg.evaluate("collageCards().map(card => card.name)"), await in_tray(), await unsaved()],
               [10, ['Getting started'], [], False])
-        for _ in range(2): await pg.locator('.card.html').hover(); await pg.locator('.card.html .remove').click(); await settle()   # × to the tray, × out of it
-        await pg.wait_for_function("[...picks.querySelectorAll('.pick')].every(pick => pick.firstChild.width > 0)")   # thumbnails drawn
+        for _ in range(2): await pg.locator('.card.html-card').hover(); await pg.locator('.card.html-card .x-btn').click(); await settle()   # × to the tray, × out of it
+        await pg.wait_for_function("[...picks.querySelectorAll('.tile')].every(tile => tile.firstChild.width > 0)")   # thumbnails drawn
 
         # ── Picker ──
-        await pick(1).click(); await pick(10).click(modifiers=['Shift'])
+        await tile(1).click(); await tile(10).click(modifiers=['Shift'])
         check('Shift-click selects a range', await pg.text_content('#count'), '10 photos · 10 selected')
         box = await pg.locator('main').bounding_box(); middle = (box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         await pg.evaluate("dragLimit = 3")
-        badge = await drag(pick(1), *middle, during=lambda: pg.text_content('#badge'))
+        badge = await drag(tile(1), *middle, during=lambda: pg.text_content('#badge'))
         check('more than the limit: the count says so, nothing is dropped', [badge, await rows()], ['10 photos – select 3 or fewer', []])
         await pg.evaluate("dragLimit = 50")
-        await drag(pick(1), *middle)
+        await drag(tile(1), *middle)
         check('the selection dragged in: all 10 in rows, marked used in the picker', [sorted(sum(await rows(), [])), await used()], [list(range(1, 11)), 'u' * 10])
-        shown_picks = lambda: pg.evaluate("[...picks.querySelectorAll('.pick')].filter(pick => pick.checkVisibility()).length")
+        shown_tiles = lambda: pg.evaluate("[...picks.querySelectorAll('.tile')].filter(tile => tile.checkVisibility()).length")
         check('Show used (off to start): none shown, none left selected; the count says how many are used',
-              [await shown_picks(), await pg.text_content('#count')], [0, '10 photos · 10 used'])
+              [await shown_tiles(), await pg.text_content('#count')], [0, '10 photos · 10 used'])
         await pg.click('#show-used')
-        check('…on: all 10 shown', await shown_picks(), 10)
+        check('…on: all 10 shown', await shown_tiles(), 10)
         columns = lambda: pg.evaluate("getComputedStyle(picks).gridTemplateColumns.split(' ').map(parseFloat)")
         async def divider_by(dx, alt=False):
             box = await pg.locator('#divider').bounding_box()
@@ -175,7 +175,7 @@ async def main():
         widths = []
         for w in (1400, 2000):
             await pg.set_viewport_size({'width': w, 'height': 900}); await settle()
-            widths.append(await pg.evaluate("[collage.offsetWidth, +(collage.offsetWidth / space.clientWidth).toFixed(3)]"))
+            widths.append(await pg.evaluate("[collage.offsetWidth, +(collage.getBoundingClientRect().width / space.clientWidth).toFixed(3)]"))
         await pg.set_viewport_size({'width': 1200, 'height': 900}); await settle()
         check('collage width: 1000 px while the space is 1000–1200 px, then 1/1.2 of it', [widths[0][0], widths[1][1]], [1000, 0.833])
 
@@ -193,8 +193,8 @@ async def main():
 
         # ── Stacks: 4 dropped under 2 makes them a stack, and the rest of the row spans its two rows ──
         # Every row, at any depth: everything in it one height, from its left edge to its right
-        aligned = lambda: pg.evaluate("""[...collage.querySelectorAll('.row')].every(row => { const r = row.getBoundingClientRect(), k = [...row.children].map(el => el.getBoundingClientRect());
-            return k.every(b => Math.abs(b.top - r.top) < 1 && Math.abs(b.bottom - r.bottom) < 1) && Math.abs(k[0].left - r.left) < 1 && Math.abs(k.at(-1).right - r.right) < 1 })""")
+        aligned = lambda: pg.evaluate("""[...collage.querySelectorAll('.row')].every(row => { const r = row.getBoundingClientRect(), boxes = [...row.children].map(el => el.getBoundingClientRect());
+            return boxes.every(b => Math.abs(b.top - r.top) < 1 && Math.abs(b.bottom - r.bottom) < 1) && Math.abs(boxes[0].left - r.left) < 1 && Math.abs(boxes.at(-1).right - r.right) < 1 })""")
         plain = await layout(); box = await card(2).bounding_box()
         seen = await drag(card(4), box['x'] + box['width'] / 2, box['y'] + box['height'] - 40)
         check('40 px into the bottom of 2: a bar as wide as 2; then 2 and 4 stacked; the row’s photos as tall as the stack, all filling the width',
@@ -223,15 +223,15 @@ async def main():
         await drag_onto(5, 4, fx=0.9); await drag_onto(1, 5, fx=0.5, fy=0.1); nested = (await rows())[0]
         box1 = await card(1).bounding_box(); await drag_by(box1['x'] + box1['width'] / 2, box1['y'] + box1['height'] + 1, 0, 20)
         grew = round((await card(1).bounding_box())['height'] - box1['height']); lined_up = await aligned()
-        await drag_onto(6, n, fx=0.5, fy=0.9); columns = (await rows())[0]   # under the spanning photo
+        await drag_onto(6, n, fx=0.5, fy=0.9); two_stacks = (await rows())[0]   # under the spanning photo
         text = await layout(); await press('ControlOrMeta+z'); await press('ControlOrMeta+Shift+z'); redone = await layout() == text
         check('stacks in stacks: 1 on the top of 5 in a stack’s row stacks with just 5; the row under 1 resizes, all still lined up; '
               '6 under the spanning photo: two stacks side by side; undo/redo exact',
-              [nested, grew, lined_up, columns, await aligned(), redone],
+              [nested, grew, lined_up, two_stacks, await aligned(), redone],
               [[[[2], [4, [[1], [5]]]], n], 20, True, [[[2], [4, [[1], [5]]]], [[n], [6]]], True, True])
         for _ in range(4): await press('ControlOrMeta+z')
-        tall = await card(n).bounding_box(); line = await pg.locator('#collage .stack > .row').first.bounding_box()
-        await drag_by(x, tall['y'] + tall['height'] - 9, 0, line['y'] + line['height'] + 2 - (tall['y'] + tall['height'] - 9))
+        tall = await card(n).bounding_box(); above = await pg.locator('#collage .stack > .row').first.bounding_box()
+        await drag_by(x, tall['y'] + tall['height'] - 9, 0, above['y'] + above['height'] + 2 - (tall['y'] + tall['height'] - 9))
         await pg.evaluate("main.scrollTo(0, 0)")
         check('hover: 9 px up in the last photo of a row, its own edge lit; on the border, the whole row’s; '
               'its edge dragged to the next row’s edge: it spans both; back up to the line between them: the plain rows again',
@@ -242,8 +242,8 @@ async def main():
         box = await card(m).bounding_box(); x, y = box['x'] + box['width'] / 2, box['y'] + 9
         await pg.mouse.move(x, y); photo_edge = await marker(); above = await pg.locator('#collage > .row').nth(i - 1).bounding_box()
         await drag_by(x, y, 0, above['y'] - 2 - y); spanned = await rows()
-        tall = await card(m).bounding_box(); line = await pg.locator('#collage .stack > .row').last.bounding_box()
-        await drag_by(x, tall['y'] + 9, 0, line['y'] - 2 - (tall['y'] + 9))
+        tall = await card(m).bounding_box(); below = await pg.locator('#collage .stack > .row').last.bounding_box()
+        await drag_by(x, tall['y'] + 9, 0, below['y'] - 2 - (tall['y'] + 9))
         await pg.evaluate("main.scrollTo(0, 0)")
         check('its top edge too: 9 px down in the last photo of a row, lit; dragged to the top of the row above: '
               'it spans both; back down to the line between them: the plain rows again',
@@ -251,7 +251,7 @@ async def main():
 
         # ── Spanning in all four directions, from any depth: a photo's own left or right edge spans columns ──
         async def arrange(spec):   # the collage as rows of these photos (a list in a row: a stack of rows), as rows() gives it
-            await pg.evaluate("""spec => { const c = n => cards().find(card => card.name === `./photo ${n}.jpg`);
+            await pg.evaluate("""spec => { const c = n => collageCards().find(card => card.name === `./photo ${n}.jpg`);
                 const plan = rows => rows.map(row => row.map(item => Array.isArray(item) ? { stack: plan(item) } : entry(c(item))));
                 restore({ ...JSON.parse(layout()), rows: plan(spec) }); }""", spec); await settle()
         async def pull(n, side, to_n, to_side):   # photo n's own edge (9 px in) to photo to_n's edge
@@ -276,9 +276,9 @@ async def main():
         check('a photo as wide as the collage, its right edge pulled in to the line between the two under it: it spans just the first',
               await rows(), [[[[1], [2]], 3], [4, 5, 6], [7, 8, 9]])
         await arrange([[1, 2, 3], [[[4], [5]], [[6], [7]]], [8, 9]]); arranged = await layout()
-        lit = await pull(6, 'top', 1, 'top'); church = await rows(); await press('ControlOrMeta+z')
+        lit = await pull(6, 'top', 1, 'top'); pulled_up = await rows(); await press('ControlOrMeta+z')
         check('the top photo of a column beside a stack: its top edge lit ↕; pulled up a row: the whole column spans it; one ⌘Z undoes it',
-              [lit, church, await layout() == arranged], ['ns', [[[[1, 2, 3], [4], [5]], [[6], [7]]], [8, 9]], True])
+              [lit, pulled_up, await layout() == arranged], ['ns', [[[[1, 2, 3], [4], [5]], [[6], [7]]], [8, 9]], True])
         await pg.evaluate("text => restore(JSON.parse(text))", plain); await settle()
 
         # ── Zooming in a card ──
@@ -292,21 +292,21 @@ async def main():
         w = (await crop(3))['w']; await pg.mouse.wheel(0, 100); await settle()
         check('plain scrolling doesn’t zoom', (await crop(3))['w'], w)
 
-        # ── Cropping: square photo 7 to a 2.5:1 strip, with the bottom and top handles ──
+        # ── Cropping: square photo 7 to a 2.5:1 strip, with the bottom and top grips ──
         await card(7).dblclick(); await pg.wait_for_selector('#cropper[open]')
         for edge, dy in (('s', -0.3), ('n', 0.3)):
-            handle = await pg.locator(f'#box [data-e={edge}]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
-            x, y = handle['x'] + handle['width'] / 2, handle['y'] + handle['height'] / 2
+            grip = await pg.locator(f'#crop-box [data-grip={edge}]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
+            x, y = grip['x'] + grip['width'] / 2, grip['y'] + grip['height'] / 2
             await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x, y + dy * photo['height'], steps=5); await pg.mouse.up()
         await pg.click('#done'); await settle()
         check('the card takes the crop’s shape', round(await aspect(7), 1), 2.5)
         await card(7).dblclick(); await pg.click('#whole'); await pg.click('#cancel')
         check('Whole photo, then Cancel: the crop is kept', round(await aspect(7), 1), 2.5)
-        await pick(7).dblclick(); await pg.wait_for_selector('#cropper.preview[open]')
-        shown = [await pg.evaluate("$('photo').src") == await card(7).evaluate("card => card.firstChild.src"),
+        await tile(7).dblclick(); await pg.wait_for_selector('#cropper.preview[open]')
+        previewed = [await pg.evaluate("$('photo').src") == await card(7).evaluate("card => card.firstChild.src"),
                  await pg.evaluate("[...$('cropper').querySelectorAll('button')].some(b => b.checkVisibility())")]
         await pg.mouse.click(5, 5); await settle()
-        check('picker photo 7 double-clicked: its card’s copy, no buttons; a click outside closes it', [*shown, await pg.locator('#cropper[open]').count()], [True, False, 0])
+        check('picker photo 7 double-clicked: its card’s copy, no buttons; a click outside closes it', [*previewed, await pg.locator('#cropper[open]').count()], [True, False, 0])
         await card(7).dblclick(); await pg.wait_for_selector('#cropper[open]'); await pg.mouse.click(5, 5); await settle()
         check('the crop editor after it: buttons back; a click outside doesn’t close it', [await pg.locator('#done').is_visible(), await pg.locator('#cropper[open]').count()], [True, 1])
         await pg.click('#cancel')
@@ -314,7 +314,7 @@ async def main():
         # ── Border and colour, Tray, Export ──
         await pg.fill('#border', '20'); await pg.dispatch_event('#border', 'input')
         await pg.evaluate("$('color').value = '#cc2222'; $('color').dispatchEvent(new Event('input'))")
-        check('border 20 = 2% of the collage’s width', await border(), 0.02)
+        check('border 20 = 2% of the collage’s width', await border_share(), 0.02)
         await remove(4)
         check('× takes 4 out to the tray; its emptied row goes', [4 in sum(await rows(), []), len(await rows()), await in_tray()], [False, len(before) - 1, [4]])
         async with pg.expect_download() as download: await pg.click('#export')
@@ -322,7 +322,7 @@ async def main():
 
         # ── Saving ──
         check('changes to save', await unsaved(), True)
-        await pg.click('#save-btn'); await pg.click('#save'); await pg.wait_for_selector('#collages[open]'); asked = await pg.is_visible('#new-name')
+        await pg.click('#save-btn'); await pg.click('#save'); await pg.wait_for_selector('#collage-dialog[open]'); asked = await pg.is_visible('#new-name')
         await pg.fill('#new-name', 'Take 1'); await pg.press('#new-name', 'Enter'); await pg.wait_for_function("!unsaved()")
         check('Save on a new collage asks its name (Enter saves); then the readout and the tab show it', [asked, await name()], [True, ['Take 1', 'Take 1 – trip']])
         text = await pg.evaluate("async () => (await (await dir.getFileHandle('Take 1.pzc.json')).getFile()).text()")
@@ -344,7 +344,7 @@ async def main():
         check('Save as Take 2; Open collage… lists both; Take 1 opened: its layout, not Take 2’s',
               [listed, await layout() == text, take2 != text, await name()], [['Take 1', 'Take 2'], True, True, ['Take 1', 'Take 1 – trip']])
         await save_as('Take 3'); await open_collage_menu(); await open_collage('Take 1.pzc.json'); await open_collage_menu()
-        deletable = await pg.evaluate("[...$('collage-list').children].map(line => line.querySelector('.delete') ? '×' : '')")
+        deletable = await pg.evaluate("[...$('collage-list').children].map(choice => choice.querySelector('.delete') ? '×' : '')")
         await pg.hover('#collage-list > div:nth-child(3)'); await pg.click('#collage-list > div:nth-child(3) .delete')
         await pg.wait_for_function("$('collage-list').children.length === 2")
         files = await pg.evaluate("(async () => { const f = []; for await (const n of dir.keys()) if (n.endsWith('.pzc.json')) f.push(n); return f.sort(); })()")
@@ -352,7 +352,7 @@ async def main():
               [deletable, await pg.evaluate("[...$('collage-list').children].map(line => line.firstChild.textContent)"), files],
               [['', '×', '×'], ['Take 1', 'Take 2'], ['Take 1.pzc.json', 'Take 2.pzc.json']])
         await pg.keyboard.press('Escape')
-        await open_collage_menu(); await pg.click('#collages button[value="new"]'); await pg.wait_for_function("$('size').children[1]?.textContent === 'Untitled'")
+        await open_collage_menu(); await pg.click('#collage-dialog button[value="new"]'); await pg.wait_for_function("$('readout').children[1]?.textContent === 'Untitled'")
         new = json.loads(await layout())
         check('New collage: the Getting started card, the border, colour and size as at first, nothing in the tray',
               [[c['name'] for row in new['rows'] for c in row], new['border'], new['color'], new['size'], new['tray']],
@@ -416,10 +416,10 @@ async def main():
         check('double-click it: both show their own crops', [await own_crop(a), await own_crop(b)], [True, True])
 
         # ── Size: 2560 × 1440, then Fit height ──
-        await pg.fill('#width', '2560'); await pg.fill('#height', '1440'); await pg.dispatch_event('#height', 'change'); await settle()
-        readout = lambda: pg.evaluate("[...$('size').children].map(span => span.textContent)")
+        await pg.fill('#size-w', '2560'); await pg.fill('#size-h', '1440'); await pg.dispatch_event('#size-h', 'change'); await settle()
+        readout = lambda: pg.evaluate("[...$('readout').children].map(span => span.textContent)")
         off = await readout(); before = await layout()
-        await pg.click('#fit'); await settle()
+        await pg.click('#fit-height'); await settle()
         fitted = [await readout(), json.loads(await layout())['size']]
         await press('ControlOrMeta+z')
         n = await pg.locator('#collage .card').count()
@@ -447,15 +447,15 @@ async def main():
               [await to_tray(card(1)), await in_tray(), await layout() == before], ['', [6, 1], True])
         await remove(6)
         check('× in the tray clears a photo: no longer dimmed in the picker', [await in_tray(), await used()], [[1], 'uuuuu-uuuu'])
-        await pick(1).click(); await pick(10).click(modifiers=['Shift'])
-        check('Shift-click selects a range of the photos not in use', await pg.evaluate("selected().map(p => p.name)"), ['./photo 6.jpg'])
+        await tile(1).click(); await tile(10).click(modifiers=['Shift'])
+        check('Shift-click selects a range of the photos not in use', await pg.evaluate("selected().map(tile => tile.name)"), ['./photo 6.jpg'])
         await card(5).scroll_into_view_if_needed(); box = await card(5).bounding_box(); before = await layout()
-        seen = await drag(pick(6), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        seen = await drag(tile(6), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         replaced = [seen, next(row for row in await rows() if 6 in row), await in_tray()]
         await press('ControlOrMeta+z'); undone = await layout() == before; await press('ControlOrMeta+Shift+z')
         check('from the picker onto the middle of 5: a ring; 6 takes its place, 5 to the tray; one ⌘Z undoes it',
               [*replaced, undone], ['ring', [6, 4], [5, 1], True])
-        await to_tray(pick(6))
+        await to_tray(tile(6))
         check('from the picker to the tray', [await in_tray(), await used()], [[6, 5, 1], 'u' * 10])
         # The tray's photos: their heights, and their tops (all the same: one row)
         tray_sizes = lambda: pg.evaluate("['offsetHeight', 'offsetTop'].map(k => [...new Set([...tray.children].map(card => card[k]))])")
@@ -499,7 +499,7 @@ async def main():
         await press('ControlOrMeta+z')
         check('one ⌘Z undoes a whole zoom gesture', await layout() == after, True)
         await pg.fill('#border', '5'); await press('ControlOrMeta+z')
-        check('⌘Z undoes a border change', [await pg.input_value('#border'), await border()], ['20', 0.02])
+        check('⌘Z undoes a border change', [await pg.input_value('#border'), await border_share()], ['20', 0.02])
         placed = sum(await rows(), [])
         await pg.click('#tray-btn'); await pg.click('#all-to-tray'); await settle()
         check('Tray ▸ All to tray: the collage, in order, at the front of the tray; the item off',
@@ -536,11 +536,11 @@ async def main():
             await file.write(await canvas.convertToBlob({type:'image/jpeg'})); await file.close(); };
           await write('photo 11.jpg', 800, 600); await write(`photo ${edited}.jpg`, 600, 1200); await dir.removeEntry(`photo ${gone}.jpg`);
         }""", [edited, gone])
-        await pg.click('#refresh'); await pg.wait_for_function("$('size').dataset.said?.startsWith('Read')"); await settle()
-        check('↻ says what changed', await pg.evaluate("$('size').dataset.said"), 'Read the folder again: 1 new, 1 removed, 1 redrawn')
+        await pg.click('#refresh'); await pg.wait_for_function("$('readout').dataset.said?.startsWith('Read')"); await settle()
+        check('↻ says what changed', await pg.evaluate("$('readout').dataset.said"), 'Read the folder again: 1 new, 1 removed, 1 redrawn')
         note = pg.locator(f'.card[title="./photo {gone}.jpg (missing)"]')
         check('…the new photo in the picker; the removed one gone from it, a note in its place, as big, and the notice says so; the edited one redrawn',
-              [await pick(11).count(), await pick(gone).count(), await note.evaluate("card => card.html"), await where(note) == was,
+              [await tile(11).count(), await tile(gone).count(), await note.evaluate("card => card.html"), await where(note) == was,
                "1 photo(s) can't be found or read" in await pg.text_content('#notice span'), await card(edited).evaluate("card => card.ratio")],
               [1, 0, f'./photo {gone}.jpg\nis no longer in the folder', True, True, 0.5])
         k = (await in_tray())[-1]; was = await rows(); await note.scroll_into_view_if_needed(); box = await note.bounding_box()
@@ -548,46 +548,46 @@ async def main():
         check('a photo dropped on the note takes its place; the note goes, not to the tray',
               [await note.count(), await rows(), k in await in_tray()],
               [0, [[k if n == gone else n for n in row] for row in was], False])
-        check('…the new photo selected, and only it', await pg.evaluate("selected().map(p => p.name)"), ['./photo 11.jpg'])
+        check('…the new photo selected, and only it', await pg.evaluate("selected().map(tile => tile.name)"), ['./photo 11.jpg'])
 
         # ── × on a picker tile: it, or the selection's photos not in use, zapped (in the layout); Show: hidden, ↺ ──
         spare, taken = (await in_tray())[0], placed[2]; await remove(spare)   # out of the tray: no longer in use
-        for n in (spare, taken): await pick(n).click(modifiers=['ControlOrMeta'])
-        await pick(11).hover(); await pick(11).locator('.remove').click(); await settle()
-        zapped = [await pick(n).is_visible() for n in (11, spare, taken)]; in_layout = json.loads(await layout())['zapped']
-        await pg.click('#show-zapped'); await pick(11).hover(); await pick(11).locator('.remove').click(); await settle()
-        shown = [await pick(n).is_visible() for n in (11, spare)]
+        for n in (spare, taken): await tile(n).click(modifiers=['ControlOrMeta'])
+        await tile(11).hover(); await tile(11).locator('.x-btn').click(); await settle()
+        zapped = [await tile(n).is_visible() for n in (11, spare, taken)]; in_layout = json.loads(await layout())['zapped']
+        await pg.click('#show-zapped'); await tile(11).hover(); await tile(11).locator('.x-btn').click(); await settle()
+        visible = [await tile(n).is_visible() for n in (11, spare)]
         await press('ControlOrMeta+z'); undone = json.loads(await layout())['zapped']; await pg.click('#show-zapped')
         both = sorted(['./photo 11.jpg', f'./photo {spare}.jpg'])
         check('× on a selected photo in the picker: the selection’s photos not in use zapped, kept in the layout; one in '
               'use stays; Show: hidden, ↺: one shown again; ⌘Z zaps it again; the count says how many',
-              [zapped, in_layout, shown, undone, '· 2 hidden' in await pg.text_content('#count')],
+              [zapped, in_layout, visible, undone, '· 2 hidden' in await pg.text_content('#count')],
               [[False, False, True], both, [True, True], both, True])
 
-        # ── Folders: a subfolder read when opened; Shift-click passes over dividers; folded, its photos hidden and
+        # ── Folders: a subfolder read when opened; Shift-click passes over folder lines; folded, its photos hidden and
         # unselected; ↻ opens the folder of a photo in use ──
-        party, pick21 = pg.locator('.folder >> nth=1'), pg.locator('.pick[title="./party/photo 21.jpg"]')
-        unread = await pick21.count(); await party.click(); await settle(); opened = await pick21.is_visible()
-        await pick21.click(); await pick(taken).click(modifiers=['Shift'])
-        across = [await pg.locator('.folder.selected').count(), await pg.evaluate("selected().map(p => p.name)")]
+        party, tile21 = pg.locator('.folder >> nth=1'), pg.locator('.tile[title="./party/photo 21.jpg"]')
+        unread = await tile21.count(); await party.click(); await settle(); opened = await tile21.is_visible()
+        await tile21.click(); await tile(taken).click(modifiers=['Shift'])
+        across = [await pg.locator('.folder.selected').count(), await pg.evaluate("selected().map(tile => tile.name)")]
         await party.click(); await settle()
-        folded = [await pick21.is_visible(), await pg.evaluate("selected().map(p => p.name)")]
-        await party.click(); await settle(); await press('Escape'); await pick21.scroll_into_view_if_needed(); await to_tray(pick21); await party.click(); await settle()
-        await pg.click('#refresh'); await pg.wait_for_function("$('size').dataset.said?.startsWith('Read')"); await settle()
-        check('a subfolder: read when opened; Shift-click across its divider leaves the divider out; folded, its photo hidden '
+        folded = [await tile21.is_visible(), await pg.evaluate("selected().map(tile => tile.name)")]
+        await party.click(); await settle(); await press('Escape'); await tile21.scroll_into_view_if_needed(); await to_tray(tile21); await party.click(); await settle()
+        await pg.click('#refresh'); await pg.wait_for_function("$('readout').dataset.said?.startsWith('Read')"); await settle()
+        check('a subfolder: read when opened; Shift-click across its line leaves the line out; folded, its photo hidden '
               'and unselected; its photo in the tray by its key; ↻ opens its folder again',
               [unread, opened, across[0], './party/photo 21.jpg' in across[1], folded[0], './party/photo 21.jpg' in folded[1],
                '"./party/photo 21.jpg"' in await layout(), await party.evaluate("folder => folder.matches('.open')")],
               [0, True, 0, True, False, False, True, True])
 
         # ── HTML cards: one made, into the collage, stretched, written in and cropped; Export, Save, reopen, ↻ ──
-        html = pg.locator('.card.html:not([title$="(missing)"])'); before = await layout(); example = await pg.evaluate("examples.text")
-        await pg.click('#html-btn'); await pg.click('[data-example=text]'); await settle()
+        html = pg.locator('.card.html-card:not([title$="(missing)"])'); before = await layout(); example = await pg.evaluate("examples.text")
+        await pg.click('#html-card-btn'); await pg.click('[data-example=text]'); await settle()
         made_one = [await pg.evaluate("tray.firstChild.name"), await html.evaluate("card => [card.html, card.width, Math.round(card.ratio * 100) / 100]")]
         await press('ControlOrMeta+z'); undone = await layout() == before; await press('ControlOrMeta+Shift+z')
         check('HTML Card ▸ Eg: Text: a card at the front of the tray, with that HTML on a 400 × 300 page; one ⌘Z undoes it',
               [*made_one, undone], ['HTML 1', [example, 400, 1.33], True])
-        k = await pg.evaluate(f"({NUMBER})(cards()[0])"); await pg.evaluate("main.scrollTo(0, 0)")
+        k = await pg.evaluate(f"({NUMBER})(collageCards()[0])"); await pg.evaluate("main.scrollTo(0, 0)")
         box = await card(k).bounding_box(); await drag(html, box['x'] + box['width'] * 0.9, box['y'] + box['height'] / 2)
         box = await html.bounding_box()
         await drag_by(box['x'] + box['width'] / 2, box['y'] + box['height'] + 3, 0, 300)
@@ -605,8 +605,8 @@ async def main():
         await pg.fill('#markup', '<p style="font-size: 60px">Merry Christmas</p>'); typed = await drawn()
         await pg.click('#redraw'); refreshed = await drawn()
         await pg.evaluate("$('html-color').value = '#f6efe0'")
-        handle = await pg.locator('#box [data-e=e]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
-        await drag_by(handle['x'] + handle['width'] / 2, handle['y'] + handle['height'] / 2, -0.2 * photo['width'], 0)
+        grip = await pg.locator('#crop-box [data-grip=e]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
+        await drag_by(grip['x'] + grip['width'] / 2, grip['y'] + grip['height'] / 2, -0.2 * photo['width'], 0)
         await pg.click('#done'); await settle()
         written = lambda: html.evaluate("card => [card.html, card.color, card.crop.w]")
         done = await written(); await press('ControlOrMeta+z'); undone = await written(); await press('ControlOrMeta+Shift+z')
@@ -628,20 +628,20 @@ async def main():
         check('a photo: its editor with the HTML pane closed, the HTML button opens it; written on, its text over it, and the '
               'pane open next time; one ⌘Z takes it off', [closed, opened, written_on, open_again, undone],
               [False, True, ['Summer', True], True, [None, False]])
-        check('the readout counts it apart', (await pg.evaluate("$('size').firstChild.textContent")).endswith(', 1 HTML card'), True)
+        check('the readout counts it apart', (await pg.evaluate("$('readout').firstChild.textContent")).endswith(', 1 HTML card'), True)
         async with pg.expect_download() as download: await pg.click('#export')
-        await pg.wait_for_function("$('size').dataset.said?.startsWith('Exported')")
+        await pg.wait_for_function("$('readout').dataset.said?.startsWith('Exported')")
         await press('ControlOrMeta+s'); await pg.wait_for_function("!unsaved()"); text = await layout()
-        no_dialog = not await pg.is_visible('#collages')
+        no_dialog = not await pg.is_visible('#collage-dialog')
         await open_folder(); await open_collage('Take 1.pzc.json')
         reopened = await layout() == text
-        await pg.click('#refresh'); await pg.wait_for_function("$('size').dataset.said?.startsWith('Read')"); await settle()
+        await pg.click('#refresh'); await pg.wait_for_function("$('readout').dataset.said?.startsWith('Read')"); await settle()
         check('Export works with it, named for the collage; ⌘S saves it (no dialog); reopened, and ↻: just as it was',
               [(await download.value).suggested_filename, no_dialog, reopened, await layout() == text], ['Take 1.jpg', True, True, True])
-        for example in ('pattern', 'shapes'): await pg.click('#html-btn'); await pg.click(f'[data-example={example}]'); await settle()
+        for example in ('pattern', 'shapes'): await pg.click('#html-card-btn'); await pg.click(f'[data-example={example}]'); await settle()
         check('HTML Card ▸ Eg: Pattern, Eg: Shapes: stripes on deep red, balls in SVG', await pg.evaluate(
               "[...tray.children].slice(0, 2).map(card => [card.html.slice(0, 4), card.color])"), [['<svg', '#ffffff'], ['<div', '#9b1c1c']])
-        await pg.click('#html-btn'); await pg.click('[data-example=prompt]'); await settle()
+        await pg.click('#html-card-btn'); await pg.click('[data-example=prompt]'); await settle()
         await pg.dblclick('#tray > .card >> nth=0'); await pg.wait_for_selector('#cropper[open]'); opened = await pane()
         await pg.click('#ai-prompt'); copied = await pg.evaluate("copied"); await pg.click('#cancel')
         check('HTML Card ▸ AI Prompt: the pane open with what to do; the request under "Request:" ends the copied prompt',
@@ -651,8 +651,8 @@ async def main():
         # ── An HTML card's size: set in the crop editor ──
         first = pg.locator('#tray > .card >> nth=0')
         await first.dblclick(); await pg.wait_for_selector('#cropper[open]')
-        handle = await pg.locator('#box [data-e=e]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
-        await drag_by(handle['x'] + handle['width'] / 2, handle['y'] + handle['height'] / 2, -0.2 * photo['width'], 0)
+        grip = await pg.locator('#crop-box [data-grip=e]').bounding_box(); photo = await pg.locator('#photo').bounding_box()
+        await drag_by(grip['x'] + grip['width'] / 2, grip['y'] + grip['height'] / 2, -0.2 * photo['width'], 0)
         await pg.fill('#html-w', '800'); await pg.fill('#html-h', '200'); await pg.click('#ai-prompt'); copied = await pg.evaluate("copied")
         await pg.click('#done'); await settle()
         check("Size 800 × 200 in the crop editor: Copy AI prompt says so; Done: the card that shape, its crop kept (20% narrower), saved",

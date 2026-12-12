@@ -1,22 +1,22 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-12 00:51 -->
+<!-- 2026-12-12 08:53 -->
 <html>
 <head>
 <meta charset="utf-8">
 <title>PhotoZero Collage 0.1</title>
 <style>
   /* ── Colours ── Dark, as photo tools are: a dark surround shows photos best. color-scheme makes Chrome's own parts
-     match (slider, scrollbars, dialogs, text). Page: the background; panel: buttons, picker, tray, help;
-     line: borders and dividers. */
-  :root { color-scheme: dark; --page: #1c1c1e; --panel: #2c2c2e; --line: #3a3a3c; --accent: #1e88e5; --red: #e5675a;
+     match (slider, scrollbars, dialogs, text). bg: the background; panel: buttons, picker, tray, help;
+     hairline: borders and dividers. */
+  :root { color-scheme: dark; --bg: #1c1c1e; --panel: #2c2c2e; --hairline: #3a3a3c; --accent: #1e88e5; --red: #e5675a;
           --muted: #aaa;   /* secondary text */
           --drop: #1d3349;   /* the collage's space or the tray, with photos dragged over it */
           --marker-edge: 0 0 0 2px #fff, 0 0 6px 2px #0007;   /* drop markers: a white edge and a soft shadow */
           --tile: 100px; }   /* the picker's photos' smallest size (see Picker) */
   /* The window: toolbar on top, collage (scrolls) with the folder's photos beside it, tray along the bottom */
   body { display: grid; grid-template: "header header" auto "main picker" 1fr "tray tray" auto / 1fr var(--picker, 240px);
-         height: 100vh; margin: 0; font: 14px system-ui, sans-serif; background: var(--page); }
+         height: 100vh; margin: 0; font: 14px system-ui, sans-serif; background: var(--bg); }
   /* While cards slide (view transitions), the toolbar, picker and tray stay on top: sliding cards aren't clipped to the
      collage's area, and a card new to the page (from the picker) would otherwise be drawn above everything. The tray's
      own cards (where they end up) stay above the tray. */
@@ -26,7 +26,7 @@
 
   /* ── Toolbar ── */
   header { grid-area: header; z-index: 2; display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
-           padding: 10px 16px; background: var(--page); border-bottom: 1px solid var(--line);
+           padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--hairline);
            view-transition-name: header; }
   label { display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--muted); }
   #tools { display: contents; }   /* (only to grey them all at once: no box of its own) */
@@ -39,13 +39,13 @@
     &::-webkit-inner-spin-button { appearance: none; } }
   .icon { width: 30px; padding: 0; font-size: 16px; }
   #help-btn { margin-left: auto; font-weight: 600; font-size: 14px; }
-  .sep { width: 1px; height: 22px; background: var(--line); }   /* between groups: files · Tray · border · Export */
+  .sep { width: 1px; height: 22px; background: var(--hairline); }   /* between groups: files · Tray · border · Export */
   /* The Open, Save, Tray and HTML Card menus: their actions as a list under the button (the collages dialog's list too) */
-  .menu { position-area: bottom span-right; margin: 6px 0; padding: 4px; border: 1px solid var(--line);
+  .menu { position-area: bottom span-right; margin: 6px 0; padding: 4px; border: 1px solid var(--hairline);
           border-radius: 8px; background: var(--panel); }
   :is(.menu, #collage-list) button { display: block; width: 100%; text-align: left; border: 0; background: none;
     &:hover:not(:disabled) { background: #8883; filter: none; } }
-  #help { position-area: bottom span-left; margin: 6px 0; width: 460px; padding: 4px 16px; border: 1px solid var(--line);
+  #help { position-area: bottom span-left; margin: 6px 0; width: 460px; padding: 4px 16px; border: 1px solid var(--hairline);
           border-radius: 8px; background: var(--panel); color: var(--muted); line-height: 1.45; }
   #help b { color: CanvasText; }
   /* Things to act on (photos left out, files that can't be read): on their own line, until closed or the folder is read again */
@@ -73,24 +73,25 @@
      Border = the gaps and the padding. */
   /* Width: the space beside the picker up to 1000 px; then 1000 px until the space is 1200; then 1/1.2 of the space.
      The space is measured on #space, inside main's scrollbar (container units on main itself ignore its scrollbar, so
-     the collage overflowed by the scrollbar's width). The border is a share of the width (--t thousandths, from the
-     slider), so the collage only scales: the same layout looks, and exports, the same at any size. */
+     the collage overflowed by the scrollbar's width). The border is a share of the width (--border-permille
+     thousandths, from the slider), so the collage only scales: the same layout looks, and exports, the same at any
+     size. */
   main { grid-area: main; min-height: 0; overflow: auto; padding: 24px; }
   #space { container-type: inline-size; }
   /* The collage's photo count, its name in the middle, its size in the JPEG: at the top, over the collage as it scrolls
      (no height of its own, so nothing moves; white with a shadow, as on any photo; passed through by drags). A message
      (say) takes the place of all three for a while. */
-  #size { position: sticky; top: -20px; z-index: 3; height: 0; margin: -20px 0 20px; display: grid; grid-template-columns: 1fr auto 1fr;
-          gap: 3em; white-space: nowrap; > :first-child { justify-self: end; }
-          > :nth-child(2) { max-width: 300px; overflow: hidden; text-overflow: ellipsis; } }
-  #size[data-said] { opacity: 1; > * { display: none; }   /* a message at full strength: news, unlike the readout */
+  #readout { position: sticky; top: -20px; z-index: 3; height: 0; margin: -20px 0 20px; display: grid; grid-template-columns: 1fr auto 1fr;
+             gap: 3em; white-space: nowrap; > :first-child { justify-self: end; }
+             > :nth-child(2) { max-width: 300px; overflow: hidden; text-overflow: ellipsis; } }
+  #readout[data-said] { opacity: 1; > * { display: none; }   /* a message at full strength: news, unlike the readout */
     &::before { content: attr(data-said); grid-column: 1 / -1; justify-self: center; } }
-  #size, .card[data-size]::after { font-size: 12px; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000c; opacity: .8; pointer-events: none; }
+  #readout, .card[data-size]::after { font-size: 12px; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000c; opacity: .8; pointer-events: none; }
   main[data-drop] { background: var(--drop); }   /* photos dragged below the collage go at its end */
-  /* Zoomed out (--zoom: pinch or Option/Alt + scroll outside the photos): a share of that width, down to the whole collage in view */
-  #collage { --w: calc(max(min(100cqw, 1000px), 100cqw / 1.2) * var(--zoom, 1)); --b: calc(var(--w) * var(--t) / 1000);
+  /* Zoomed out (--view-zoom: pinch or Option/Alt + scroll outside the photos): a share of that width, down to the whole collage in view */
+  #collage { --w: calc(max(min(100cqw, 1000px), 100cqw / 1.2) * var(--view-zoom, 1)); --b: calc(var(--w) * var(--border-permille) / 1000);
              box-sizing: border-box; width: var(--w); margin: 0 auto; padding: var(--b);   /* a stack: see Stacks */
-             background: var(--c); user-select: none; }
+             background: var(--collage-color); user-select: none; }
   #collage:empty { display: none; }
   .row { display: flex; gap: var(--b); align-items: flex-start; }
   .card { position: relative; aspect-ratio: var(--a); overflow: hidden;
@@ -98,7 +99,7 @@
   .card img { position: absolute; max-width: none; pointer-events: none; }
   img:not([src]) { visibility: hidden; }   /* an empty layer (nothing written): not a broken image */
   .card.dragging { opacity: .35; cursor: default; }
-  /* While an edge is dragged, each card it changes: its size in the JPEG at its top, as #size gives the collage's */
+  /* While an edge is dragged, each card it changes: its size in the JPEG at its top, as #readout gives the collage's */
   .card[data-size]::after { content: attr(data-size); position: absolute; top: 4px; left: 0; right: 0; text-align: center; }
   /* While dragging, the pointer is followed by a small copy of the card (same image, same crop) or the photos' count */
   #ghost, #badge { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; }
@@ -109,10 +110,10 @@
      collage is. */
   #marker { position: fixed; z-index: 1; pointer-events: none; background: var(--accent); box-shadow: var(--marker-edge); }
   #marker.ring { background: none; box-shadow: inset 0 0 0 6px var(--accent), inset 0 0 0 8px #fff, inset 0 0 8px 8px #0007; }
-  .remove { position: absolute; top: 6px; right: 6px; z-index: 1; display: none; width: 24px; height: 24px;
-            padding: 0; border: 0; border-radius: 50%; background: #000a; color: #fff; font-size: 16px; }
-  .card:hover .remove, .pick:not(.used):hover .remove { display: block; }
-  .card.dragging .remove { display: none; }
+  .x-btn { position: absolute; top: 6px; right: 6px; z-index: 1; display: none; width: 24px; height: 24px;
+           padding: 0; border: 0; border-radius: 50%; background: #000a; color: #fff; font-size: 16px; }
+  .card:hover .x-btn, .tile:not(.used):hover .x-btn { display: block; }
+  .card.dragging .x-btn { display: none; }
   body.ns, body.ns * { cursor: ns-resize !important; }
   body.ew, body.ew * { cursor: ew-resize !important; }
   /* Stacks: a stack is a collage within the collage (a column of rows), and #collage is the outermost one. A row can
@@ -122,20 +123,20 @@
   .row > * { flex: none; width: calc(var(--h) * var(--a) + var(--b) * var(--o)); }
   @property --o { syntax: '<number>'; inherits: false; initial-value: 0; }   /* a stack's own: not its photos' */
 
-  /* ── Picker ── each folder read: its divider, then its photos, out of sight or dimmed once used (in the collage or
+  /* ── Picker ── each folder read: its line, then its photos, out of sight or dimmed once used (in the collage or
      the tray). Three columns at most, fewer once they'd be under --tile, the smallest size (100 px to start: two at
      the picker's first width); its width (--picker) is set by dragging the divider on its left edge, --tile by
      Option/Alt-dragging it. A steady scrollbar gutter, so a scrollbar coming doesn't cut off a photo at the narrowest. */
   #picker { position: relative; z-index: 2; grid-area: picker; display: flex; flex-direction: column; min-height: 0;
-            border-left: 1px solid var(--line); background: var(--panel); view-transition-name: picker; }
+            border-left: 1px solid var(--hairline); background: var(--panel); view-transition-name: picker; }
   #divider { position: absolute; z-index: 1; left: -5px; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
   #count { margin: 0; padding: 8px 12px 2px; font-size: 13px; font-weight: normal; color: var(--muted); }
-  #show { padding: 0 12px 6px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted);
+  #show { padding: 0 12px 6px; border-bottom: 1px solid var(--hairline); font-size: 13px; color: var(--muted);
     label { display: inline; } input { vertical-align: middle; } }
   #count.over { color: var(--red); }   /* more selected than can be dragged */
   #picks { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(var(--tile), (100% - 12px) / 3), 1fr)); gap: 6px;
            align-content: start; padding: 0 8px 8px; overflow-y: auto; scrollbar-gutter: stable; user-select: none; }   /* none on top: a folder line starts there */
-  /* A folder's divider: across the picker, its path wrapping after a "/" (a folder's name only if it's too long for a line), and
+  /* A folder's line: across the picker, its path wrapping after a "/" (a folder's name only if it's too long for a line), and
      its HEIC note kept on one line (spans); ⏵ folded, ⏷ open.
      Pinned to the top where it starts (#picks has no top padding) while its photos scroll under it (the next folder's
      covers it), above the photos (positioned too). */
@@ -144,14 +145,14 @@
   .folder span { display: inline-block; }
   .folder::before { content: '⏵ '; }
   .folder.open::before { content: '⏷ '; }
-  .pick { position: relative; aspect-ratio: 1; background: #8882; cursor: grab; touch-action: none; }
-  .pick canvas { display: block; width: 100%; height: 100%; object-fit: cover; }   /* square crops, as in Photos */
-  .pick.selected, #tray .selected::after { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .tile { position: relative; aspect-ratio: 1; background: #8882; cursor: grab; touch-action: none; }
+  .tile canvas { display: block; width: 100%; height: 100%; object-fit: cover; }   /* square crops, as in Photos */
+  .tile.selected, #tray .selected::after { outline: 3px solid var(--accent); outline-offset: -3px; }
   #tray .selected::after { content: ''; position: absolute; inset: 0; }   /* over the card's image */
-  .pick.used canvas, .pick.zapped canvas { opacity: .35; }
-  #picker:not(:has(#show-used:checked)) .pick.used, #picker:not(:has(#show-zapped:checked)) .pick.zapped { display: none; }
-  .pick .remove::before { content: '×'; }
-  .pick.zapped .remove::before { content: '↺'; }   /* show it again */
+  .tile.used canvas, .tile.zapped canvas { opacity: .35; }
+  #picker:not(:has(#show-used:checked)) .tile.used, #picker:not(:has(#show-zapped:checked)) .tile.zapped { display: none; }
+  .tile .x-btn::before { content: '×'; }
+  .tile.zapped .x-btn::before { content: '↺'; }   /* show it again */
   #badge { padding: 2px 8px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; }
   #badge.over { background: var(--red); }
 
@@ -159,10 +160,10 @@
      One row of cards, as tall as --tray, set by dragging the tray's top edge (#tray-edge: beside the tray, not in it,
      so it doesn't scroll sideways with the cards). */
   #tray { position: relative; z-index: 2; grid-area: tray; display: flex; gap: 6px; min-height: var(--tray, 90px); overflow-x: auto;
-          padding: 10px 16px; border-top: 1px solid var(--line); background: var(--panel);
+          padding: 10px 16px; border-top: 1px solid var(--hairline); background: var(--panel);
           view-transition-name: tray; }
   #tray:empty::before { content: 'Tray'; position: absolute; inset: 0; display: grid; place-items: center;
-                  color: var(--muted); pointer-events: none; }
+                        color: var(--muted); pointer-events: none; }
   #tray[data-drop] { background: var(--drop); }   /* photos dragged over it */
   /* As tall as the tray, but no wider than twice that: a wider one (a banner) is shorter instead, its shape kept */
   #tray .card { flex: none; align-self: center; width: min(var(--tray, 90px) * var(--a), var(--tray, 90px) * 2); }
@@ -181,33 +182,33 @@
   #panes { display: flex; align-items: flex-start; }
   #markup { width: 56ch; min-width: 20ch; height: 60vh; padding: 8px; font: 13px ui-monospace, monospace; resize: horizontal; }
   /* The size, colour and ↻ above the text box. Slides open and shut, to and from its own size; never narrower than the text box. */
-  #source { display: grid; gap: 8px; margin-right: 12px; flex: none; overflow: hidden; interpolate-size: allow-keywords;
-            transition: width .2s, height .2s, margin-right .2s, visibility .2s; } #source p { margin: 0; }
-  #cropper:not(.html-card) #source label { display: none; }   /* a photo: no size or colour */
-  #cropper:not(.writing) #source { width: 0; height: 0; margin-right: 0; visibility: hidden; }   /* HTML closed: just the image */
+  #html-pane { display: grid; gap: 8px; margin-right: 12px; flex: none; overflow: hidden; interpolate-size: allow-keywords;
+               transition: width .2s, height .2s, margin-right .2s, visibility .2s; } #html-pane p { margin: 0; }
+  #cropper:not(.html-card) #html-pane label { display: none; }   /* a photo: no size or colour */
+  #cropper:not(.html-open) #html-pane { width: 0; height: 0; margin-right: 0; visibility: hidden; }   /* HTML closed: just the image */
   #layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* what's written, over the photo */
-  #cropper.preview :is(#layer, #shade, #box, #source, #crop-buttons) { display: none; }   /* a picker photo: just the photo */
-  #shade { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the handles */
+  #cropper.preview :is(#layer, #shade, #crop-box, #html-pane, #crop-buttons) { display: none; }   /* a picker photo: just the photo */
+  #shade { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the grips */
   #hole { position: absolute; box-shadow: 0 0 0 100vmax #000a; }
-  #box { position: absolute; box-sizing: border-box; border: 1px solid #fff; cursor: move; }
-  #box i { position: absolute; width: 14px; height: 14px; margin: -8px; border: 1px solid #000; background: #fff; }
-  #box [data-e*=n] { top: 0; } #box [data-e*=s] { top: 100%; } #box [data-e*=w] { left: 0; } #box [data-e*=e] { left: 100%; }
-  #box [data-e=n], #box [data-e=s] { left: 50%; cursor: ns-resize; }
-  #box [data-e=e], #box [data-e=w] { top: 50%; cursor: ew-resize; }
-  #box [data-e=nw], #box [data-e=se] { cursor: nwse-resize; }
-  #box [data-e=ne], #box [data-e=sw] { cursor: nesw-resize; }
+  #crop-box { position: absolute; box-sizing: border-box; border: 1px solid #fff; cursor: move; }
+  #crop-box i { position: absolute; width: 14px; height: 14px; margin: -8px; border: 1px solid #000; background: #fff; }
+  #crop-box [data-grip*=n] { top: 0; } #crop-box [data-grip*=s] { top: 100%; } #crop-box [data-grip*=w] { left: 0; } #crop-box [data-grip*=e] { left: 100%; }
+  #crop-box [data-grip=n], #crop-box [data-grip=s] { left: 50%; cursor: ns-resize; }
+  #crop-box [data-grip=e], #crop-box [data-grip=w] { top: 50%; cursor: ew-resize; }
+  #crop-box [data-grip=nw], #crop-box [data-grip=se] { cursor: nwse-resize; }
+  #crop-box [data-grip=ne], #crop-box [data-grip=sw] { cursor: nesw-resize; }
   dialog p { display: flex; gap: 8px; margin: 12px 0 0; }
   #crop-buttons { margin: 0 0 8px; }   /* above the image, level with the size and colour */
   #cancel { margin-left: auto; }
 
   /* ── Collages dialog ── open one or start a new one; or Save as: a name box above the list */
-  #collages { min-width: 320px; }
+  #collage-dialog { min-width: 320px; }
   #new-name { flex: 1; }
   #collage-list { max-height: 50vh; overflow: auto; margin-top: 8px;
     > div { display: flex; }   /* a collage: its name, then × (shown on hover) to delete it */
     .delete { display: none; width: auto; }
     > div:hover .delete { display: block; } }
-  #collages:not(.saving) #save-as-row, #collages.saving #new-row { display: none; }
+  #collage-dialog:not(.saving) #save-as-fields, #collage-dialog.saving #new-collage { display: none; }
 </style>
 </head>
 <body>
@@ -219,14 +220,14 @@
   <button id="save-btn" popovertarget="save-menu" title="Save the collage in the folder, or under a new name">Save ⏷</button>
   <span class="sep"></span>
   <button id="tray-btn" popovertarget="tray-menu" title="Tray: move the collage into it, or the tray into the collage, or clear it">Tray ⏷</button>
-  <button id="html-btn" popovertarget="html-menu" title="A card for a message or a coloured spacer, in HTML on a page 400 × 300 to start, at the front of the tray, from an example: double-click it to write in it, size it and crop it">HTML Card ⏷</button>
+  <button id="html-card-btn" popovertarget="html-card-menu" title="A card for a message or a coloured spacer, in HTML on a page 400 × 300 to start, at the front of the tray, from an example: double-click it to write in it, size it and crop it">HTML Card ⏷</button>
   <span class="sep"></span>
   <label>Border <input id="border" type="range" min="0" max="30" value="6"></label>
   <label>Colour <input id="color" type="color" value="#ffffff"></label>
   <span class="sep"></span>
   <label title="The JPEG's size in pixels: its width, and the height to fit the collage to (blank: as tall as its rows make it)">Size
-    <input id="width" type="number" min="100" max="30000" value="3000"> × <input id="height" type="number" min="100" max="30000" placeholder="any"></label>
-  <button id="fit" title="Make every row taller or shorter by the same amount, so the collage is exactly the height set">Fit height</button>
+    <input id="size-w" type="number" min="100" max="30000" value="3000"> × <input id="size-h" type="number" min="100" max="30000" placeholder="any"></label>
+  <button id="fit-height" title="Make every row taller or shorter by the same amount, so the collage is exactly the height set">Fit height</button>
   <button id="export" title="Save the collage as a JPEG, at the size set, to the browser's downloads">Export JPEG…</button>
   </fieldset>
   <button class="icon" id="help-btn" popovertarget="help" title="Help">?</button>
@@ -240,7 +241,7 @@
   <button id="save" title="Save the collage in the folder (⌘S / Ctrl+S); a new one asks for its name first">Save</button>
   <button id="save-as" title="Save the collage under a new name, or over another of this folder's">Save as…</button>
 </div>
-<div id="html-menu" class="menu" popover>
+<div id="html-card-menu" class="menu" popover>
   <button data-example="text" title="Text on a colour (double-click the card to edit)">Eg: Text</button>
   <button data-example="pattern" title="A colour with stripes, for a spacer: set its colour (double-click the card to edit)">Eg: Pattern</button>
   <button data-example="shapes" title="A line of balls, drawn in SVG (double-click the card to edit)">Eg: Shapes</button>
@@ -286,7 +287,7 @@
   Zero install &mdash; runs locally in your browser<br>
   Zero cloud &mdash;  nothing is uploaded<br>
   Zero changes &mdash; none of your files are modified or copied
-</div><p id="size"></p><div id="space"><div id="collage" class="stack"></div></div></main>
+</div><p id="readout"></p><div id="space"><div id="collage" class="stack"></div></div></main>
 <aside id="picker"><div id="divider"></div><h2 id="count">The folder's photos</h2>
   <div id="show">Show: <label><input id="show-used" type="checkbox"> used</label>
     <label><input id="show-zapped" type="checkbox"> hidden</label></div><div id="picks"></div></aside>
@@ -294,7 +295,7 @@
 <div id="badge" hidden></div>
 <div id="marker" hidden></div>
 <dialog id="cropper" closedby="closerequest">
-  <div id="panes"><div id="source"><p><label title="The card's size in px: what's written is laid out on a page this size">Size
+  <div id="panes"><div id="html-pane"><p><label title="The card's size in px: what's written is laid out on a page this size">Size
     <input id="html-w" type="number" min="100" max="2000"> × <input id="html-h" type="number" min="100" max="2000"></label>
     <label>Colour <input id="html-color" type="color"></label>
     <button class="icon" id="redraw" title="Draw the image again from what's written, and an HTML card's size and colour">↻</button>
@@ -304,19 +305,19 @@
     <p id="crop-buttons"><button id="html-toggle" title="Show or hide what's written on it, in HTML">◧ HTML</button><button id="whole" title="Set the crop box to the whole photo">Whole photo</button>
       <button id="cancel" title="Close without changing the card">Cancel</button>
       <button id="done" title="Apply the crop, what's written, and an HTML card's size and colour (⌘Z / Ctrl+Z undoes)">Done</button></p>
-    <div id="stage"><img id="photo"><img id="layer"><div id="shade"><div id="hole"></div></div><div id="box">
-      <i data-e="nw"></i><i data-e="n"></i><i data-e="ne"></i><i data-e="e"></i>
-      <i data-e="se"></i><i data-e="s"></i><i data-e="sw"></i><i data-e="w"></i>
+    <div id="stage"><img id="photo"><img id="layer"><div id="shade"><div id="hole"></div></div><div id="crop-box">
+      <i data-grip="nw"></i><i data-grip="n"></i><i data-grip="ne"></i><i data-grip="e"></i>
+      <i data-grip="se"></i><i data-grip="s"></i><i data-grip="sw"></i><i data-grip="w"></i>
     </div></div>
   </div></div>
 </dialog>
-<dialog id="collages" closedby="any"><form method="dialog">
-  <h2 id="collages-title" style="margin: 0; font-size: 15px"></h2>
+<dialog id="collage-dialog" closedby="any"><form method="dialog">
+  <h2 id="collage-dialog-title" style="margin: 0; font-size: 15px"></h2>
   <!-- The name box first: Enter in it presses the form's first button, which must be Save, not a collage -->
-  <p id="save-as-row"><input id="new-name" placeholder="Name" autocomplete="off" spellcheck="false">
+  <p id="save-as-fields"><input id="new-name" placeholder="Name" autocomplete="off" spellcheck="false">
     <button value="save" title="Save the collage under this name, in the folder">Save</button></p>
   <div id="collage-list"></div>
-  <p id="new-row"><button value="new" title="Start a new collage of this folder">New collage</button></p>
+  <p id="new-collage"><button value="new" title="Start a new collage of this folder">New collage</button></p>
 </form></dialog>
 <p id="unsupported">
   <span style="font-size: 48pt;">&#x2639;</span>
@@ -326,14 +327,14 @@
 <script>
 const $ = id => document.getElementById(id);
 const main = $('main'), collage = $('collage'), tray = $('tray'), picks = $('picks');
-const cards = () => [...collage.querySelectorAll('.card')];
+const collageCards = () => [...collage.querySelectorAll('.card')];
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const border = () => parseFloat(getComputedStyle(collage).paddingTop);   // the border's width on screen, px
+const borderPx = () => parseFloat(getComputedStyle(collage).paddingTop);   // the border's width on screen, px
 const minCrop = 0.03;   // the smallest crop: 3% of the photo's width or height (zoom, crop box, resizing, Fit height)
-const minSize = 0.03;   // the lowest or narrowest a photo in the collage can be: 3% of the collage's width (resizing, Fit height)
+const minExtent = 0.03;   // the lowest or narrowest a photo in the collage can be: 3% of the collage's width (resizing, Fit height)
 // Slide cards to their new places. A change made while one is still sliding skips the rest of that slide: fine, so
 // the skip (reported as an error) is ignored.
-const animate = change => document.startViewTransition(change).ready.catch(() => {});
+const slide = change => document.startViewTransition(change).ready.catch(() => {});
 // A press on `el`, followed until the button is let go: `move(e, dx, dy)` on each move (dx, dy: px from the press),
 // then `up` (with a 'pointercancel' event if Chrome took the pointer away). `cursor`: a class on the body meanwhile
 // ('ns' or 'ew': that resize cursor everywhere, so it doesn't flicker as the pointer runs ahead).
@@ -363,11 +364,11 @@ async function inParallel(items, n, work) {
 
 // ── State ── DOM only: #collage is the layout, a stack: a column of rows, each of cards and stacks (collages within
 // the collage, to any depth); cards in #tray are the shortlist. Each card carries its `name` (a photo's: its key, see
-// at), its photo's shape `ratio` (width / height; an HTML card: its page's, and its `width` too, see HTML cards),
+// handleOf), its photo's shape `ratio` (width / height; an HTML card: its page's, and its `width` too, see HTML cards),
 // `crop`: the part of the photo it shows, {x, y, w, h} as fractions of the photo, and `frame`: the photo's own crop,
 // as last set on it (zoom, pan, crop editor). Resizing changes only `crop`; double-clicking an edge sets `crop` back
 // to `frame`. Any card can have `html` too: written on the photo (see HTML cards). The picker (#picks) has a `.folder`
-// divider for each folder and a small `.pick` for each photo in the folders read, in key order, marked where its card
+// line for each folder and a small `.tile` for each photo in the folders read, in key order, marked where its card
 // is.
 let dir, saved;   // the folder, and the collage's layout as last saved or read (to tell whether there are changes to save)
 let collageFile = '';   // the collage's file in the folder ("Holiday.pzc.json"); none: a new collage, not saved yet
@@ -375,34 +376,33 @@ let zapped = new Set();   // the keys of the photos zapped by × in the picker (
                           // attribute, which is for what's folded away)
 // A key: a photo's path in the folder, "./birthday/IMG_1.jpg" (as in S3: a folder is just a prefix, "./birthday/").
 // Its handle, found from the folder one name at a time: a folder's for a key ending "/".
-async function at(key) {
+async function handleOf(key) {
   const names = key.slice(2).split('/'), file = names.pop();
   let handle = dir;
   for (const name of names) handle = await handle.getDirectoryHandle(name);
   return file ? handle.getFileHandle(file) : handle;
 }
-const fileAt = async key => (await at(key)).getFile();
+const fileOf = async key => (await handleOf(key)).getFile();
 let made = new Map();   // name → its card (a promise while it's being made), made the first time the photo is used
                         // (an HTML card: when it's created or opened)
 let dragLimit = 50;   // most photos dragged from the picker at once (the tests lower it)
 
 // A card as saved (see layout), and as undo compares them (see step): its name, shape, HTML, colour and crops.
 const round = n => Math.round(n * 1e4) / 1e4;   // fractions to 4 places: enough for any size, short to save
-const fractions = crop => Object.fromEntries(Object.entries(crop).map(([k, v]) => [k, round(v)]));
+const rounded = crop => Object.fromEntries(Object.entries(crop).map(([k, v]) => [k, round(v)]));
 const entry = card => ({ name: card.name, ratio: round(card.ratio), width: card.width, html: card.html || undefined, color: card.color,
-                         crop: fractions(card.crop), frame: fractions(card.frame) });
+                         crop: rounded(card.crop), frame: rounded(card.frame) });
 
 // The layout as saved in the folder, and as each undo step: border, colour, the rows of photos and the tray, by name
 // with their crops and shapes (`ratio`: a photo's, for a stand-in should it go, see restore; an HTML card's page's,
-// with its `width`),
-// and what's written on them; an HTML card with its colour too; and the photos zapped. Border and colour as set on
-// the collage (the controls run ahead while being dragged).
+// with its `width`), and what's written on them; an HTML card with its colour too; and the photos zapped. Border and
+// colour as set on the collage (the controls run ahead while being dragged).
 function layout() {
   // A stack's rows for the plan (restore's fromPlan is the way back)
   const toPlan = stack => [...stack.children].map(row => [...row.children].map(item => item.matches('.stack') ? { stack: toPlan(item) } : entry(item)));
   return JSON.stringify({
-    border: collage.style.getPropertyValue('--t') / 1000,   // a share of the width
-    color: collage.style.getPropertyValue('--c'),
+    border: collage.style.getPropertyValue('--border-permille') / 1000,   // a share of the width
+    color: collage.style.getPropertyValue('--collage-color'),
     size,   // {width, height}; no height: as tall as the rows make it
     rows: toPlan(collage),   // the collage is the outermost stack
     tray: [...tray.children].map(entry),
@@ -418,18 +418,18 @@ onbeforeunload = e => { if (unsaved()) e.preventDefault(); };
 function restore(plan) {
   collage.replaceChildren();   // first: the cards are drawn out of it, and it's fitted once, by tidy()
   let missing = 0;
-  const these = list => list.map(item => item.color || made.has(item.name) ? item : standIn(item)).map(({ name, ratio = 1, width = pageWidth, html, color, crop, frame = { ...crop } }) => {
+  const toCards = list => list.map(item => item.color || made.has(item.name) ? item : standIn(item)).map(({ name, ratio = 1, width = pageWidth, html, color, crop, frame = { ...crop } }) => {
     let card = made.get(name);
-    if (!card) card = htmlCard(name, html, color, ratio, width), missing += isStandIn(name);
+    if (!card) card = newHtmlCard(name, html, color, ratio, width), missing += isStandIn(name);
     Object.assign(card, { html, crop, frame }, color && { color, ratio, width });   // an HTML card: its colour and size too
-    paint(card);
-    draw(card);
+    makeImages(card);
+    applyCrop(card);
     return card;
   });
   // A stack's rows from the plan (layout's toPlan is the way there)
-  const fromPlan = rows => rows.map(list => newRow(list.flatMap(item => item.stack ? [newStack(fromPlan(item.stack))] : these([item]))));
+  const fromPlan = rows => rows.map(list => newRow(list.flatMap(item => item.stack ? [newStack(fromPlan(item.stack))] : toCards([item]))));
   collage.append(...fromPlan(plan.rows));
-  tray.replaceChildren(...these(plan.tray ?? []));
+  tray.replaceChildren(...toCards(plan.tray ?? []));
   zapped = new Set(plan.zapped);
   update();   // the picker: with nothing in the collage or tray to move, no change sets it off
   tidy();
@@ -442,7 +442,7 @@ function restore(plan) {
 // shape the photo was shown, so nothing else moves. Named for the photo, with " (missing)": a photo dropped on it
 // takes its place, and it goes (swap).
 function standIn({ name, ratio = 1, crop }) {
-  const why = [...picks.children].some(pick => pick.name === name) ? 'can’t be read' : 'is no longer in the folder';
+  const why = [...picks.children].some(tile => tile.name === name) ? 'can’t be read' : 'is no longer in the folder';
   return { name: `${name} (missing)`, html: `${name}\n${why}`, color: '#ffffff', ratio: ratio * crop.w / crop.h, crop: { x: 0, y: 0, w: 1, h: 1 } };
 }
 const isStandIn = name => name.endsWith(' (missing)');
@@ -450,9 +450,9 @@ const isStandIn = name => name.endsWith(' (missing)');
 // What a photo shows now becomes its own crop: after anything done to the photo itself.
 const setFrame = card => card.frame = { ...card.crop };
 const aspect = (card, crop = card.crop) => crop.w / crop.h * card.ratio;
-// Show cards' crops: each card's shape is its crop's, and the photo (and its layer) sized and shifted so only the crop
-// shows. Then the collage's widths are worked out again, once (if any of them is in it).
-function draw(...list) {
+// Each card takes on its crop: its shape is the crop's, and the photo (and its layer) sized and shifted so only the
+// crop shows. Then the collage's widths are worked out again, once (if any of them is in it).
+function applyCrop(...list) {
   for (const card of list) {
     const { x, y, w, h } = card.crop;
     card.style.setProperty('--a', aspect(card));
@@ -467,10 +467,10 @@ function draw(...list) {
 // leaves the selection, so a drag can't take it without it being seen; a card that leaves the tray (into the
 // collage, or out of both) leaves the tray's, so it doesn't come back selected.
 function update() {
-  const inCollage = cards(), showUsed = $('show-used').checked;
+  const inCollage = collageCards(), showUsed = $('show-used').checked;
   const used = new Set([...inCollage, ...tray.children].map(card => card.name));
   let usedCount = 0, zappedCount = 0, folded = null;   // the prefix of a folded folder: everything in it is folded away
-                                                      // (its subfolders too), by the `hidden` attribute
+                                                       // (its subfolders too), by the `hidden` attribute
   for (const el of picks.children) {
     el.hidden = folded !== null && el.name.startsWith(folded);
     if (el.matches('.folder')) {
@@ -487,7 +487,7 @@ function update() {
   }
   for (const card of made.values()) if (card.parentElement !== tray) card.classList?.remove('selected');   // (a promise: still being made)
   const n = selected().length;
-  $('count').textContent = `${picks.querySelectorAll('.pick').length} photos`
+  $('count').textContent = `${picks.querySelectorAll('.tile').length} photos`
                          + (usedCount ? ` · ${usedCount} used` : '') + (zappedCount ? ` · ${zappedCount} hidden` : '')
                          + (n ? ` · ${n} selected` : '')
                          + (n > dragLimit ? ` – drag ${dragLimit} or fewer at a time` : '');
@@ -495,7 +495,7 @@ function update() {
   $('export').disabled = $('all-to-tray').disabled = !inCollage.length;
   $('all-to-collage').disabled = $('clear-tray').disabled = !tray.children.length;
   $('tray-btn').disabled = !inCollage.length && !tray.children.length;
-  showSize();   // the photo count
+  showReadout();   // the photo count
 }
 const changes = new MutationObserver(update);
 $('show').onchange = update;
@@ -506,13 +506,13 @@ changes.observe(picks, { childList: true });
 // ── Folder ── its own photos into the picker, its subfolders folded; then a collage of it (see Collage files): one
 // saved in it, chosen if there are any, or else a new one.
 $('open-folder').onclick = async () => {
-  const picked = await showDirectoryPicker();   // asked after the picker: Chrome opens it only straight after a click
-  if (!discard()) return;
+  const picked = await showDirectoryPicker();   // asked after the folder picker: Chrome opens it only straight after a click
+  if (!okToDiscard()) return;
   dir = picked;
   $('open-collage').disabled = false;
   busy(true);
   try {
-    empty();   // first: the picker marks what the collage uses
+    closeCollage();   // first: the picker marks what the collage uses
     await fillPicker();
     const files = await collageFiles(), chosen = files.length ? await chooseCollage(files) : '';
     await openCollage(chosen === 'new' ? '' : chosen);   // closed: a new one too
@@ -522,27 +522,27 @@ $('open-folder').onclick = async () => {
 };
 $('start-open').onclick = () => $('open-folder').onclick();   // the first screen's button: the same
 
-// The picker made afresh (the old one no longer watched or waiting to be drawn): the folder's own divider, open.
+// The picker made afresh (the old one no longer watched or waiting to be drawn): the folder's own line, open.
 async function fillPicker() {
   near.disconnect();
-  waiting.length = 0;
+  tilesWaiting.length = 0;
   clearNotice();
-  picks.replaceChildren(newFolder('./'));
-  await openFolder(picks.firstChild);
+  picks.replaceChildren(newFolderLine('./'));
+  await setOpen(picks.firstChild);
   if (picks.children.length === 1) notify('No photos in this folder (JPEG, PNG, WebP, AVIF or GIF).');
 }
 // A folder's line: its path from the folder's name ("./" means nothing to most), a span for each folder, so it wraps
 // only after a "/".
-function newFolder(name) {
+function newFolderLine(name) {
   const folder = Object.assign(document.createElement('div'), { className: 'folder', name });
   const path = dir.name + name.slice(1, -1);   // "./birthday/" → "holiday/birthday"
   folder.append(...path.split(/(?<=\/)/).map(part => Object.assign(document.createElement('span'), { textContent: part })));
   return folder;
 }
 const inPicker = name => [...picks.children].find(el => el.name === name);
-// A folder opened (read the first time: `read` is that reading, so a second click waits for it rather than reading
+// A folder's line opened (read the first time: `read` is that reading, so a second click waits for it rather than reading
 // it again), or with `open` false, folded.
-async function openFolder(folder, open = true) {
+async function setOpen(folder, open = true) {
   await (folder.read ??= readFolder(folder));
   folder.classList.toggle('open', open);
   update();
@@ -552,20 +552,20 @@ async function openFolder(folder, open = true) {
 const photosIn = plan => [...plan.rows, plan.tray ?? []].flatMap(function keys(list) {
   return list.flatMap(item => item.stack ? item.stack.flatMap(keys) : item.color ? [] : [item.name]);
 });
-async function openFoldersOf(plan) {
+async function unfoldFoldersOf(plan) {
   const prefixes = new Set(photosIn(plan).flatMap(key => [...key.matchAll(/\//g)].map(slash => key.slice(0, slash.index + 1))));
   for (const prefix of prefixes) {
     const folder = inPicker(prefix);   // none: the folder's gone
-    if (folder) await openFolder(folder);
+    if (folder) await setOpen(folder);
   }
 }
 
-// A folder read into the picker after its divider: its photos in name order (as Finder and File Explorer sort), then
-// a folded divider for each subfolder. Formats Chrome can't display (iPhone HEIC, TIFF, camera RAW) are left out: the
-// divider says how many, its tooltip how to convert them.
+// A folder read into the picker after its line: its photos in name order (as Finder and File Explorer sort), then
+// a folded line for each subfolder. Formats Chrome can't display (iPhone HEIC, TIFF, camera RAW) are left out: the
+// line says how many, its tooltip how to convert them.
 async function readFolder(folder) {
   const photos = [], folders = [], skipped = [];
-  for await (const handle of (await at(folder.name)).values()) {
+  for await (const handle of (await handleOf(folder.name)).values()) {
     const name = handle.name;
     if (name.startsWith('.')) continue;   // names starting ".": macOS's own files, and "._" copies (on USB or SD drives)
     if (handle.kind === 'directory') folders.push(name + '/');
@@ -573,7 +573,7 @@ async function readFolder(folder) {
     else if (/\.(heic|heif|tiff?|dng|cr[23]|nef|arw|raf|orf|rw2)$/i.test(name)) skipped.push(name.split('.').pop().toUpperCase());
   }
   const keys = list => list.sort(byName).map(name => folder.name + name);
-  folder.after(...keys(photos).map(newPick), ...keys(folders).map(newFolder));
+  folder.after(...keys(photos).map(newTile), ...keys(folders).map(newFolderLine));
   if (!skipped.length) return;
   const note = `· ${skipped.length} ${[...new Set(skipped)].sort().join(', ')} not shown`;
   folder.append(' ', Object.assign(document.createElement('span'), { textContent: note }));   // a span: kept on one line
@@ -583,7 +583,7 @@ On an iPhone, Settings › Camera › Formats › Most Compatible takes new phot
 
 // A zapped photo no longer in the folder is forgotten (one in use would get a stand-in).
 async function forgetGone() {
-  for (const key of zapped) if (!await fileAt(key).catch(() => null)) zapped.delete(key);
+  for (const key of zapped) if (!await fileOf(key).catch(() => null)) zapped.delete(key);
 }
 
 // ↻: the folder read again, the collage and tray kept. The picker is made afresh: the folders read before read again
@@ -591,28 +591,28 @@ async function forgetGone() {
 // photos in use opened. A photo edited since its card was made is redrawn, its crop kept; one no longer in the folder
 // is replaced by its stand-in (see restore), where it was.
 $('refresh').onclick = async () => {
-  const known = [...picks.querySelectorAll('.pick')].map(pick => pick.name);
+  const known = [...picks.querySelectorAll('.tile')].map(tile => tile.name);
   const read = [...picks.querySelectorAll('.folder')].filter(folder => folder.read), scrolled = picks.scrollTop;
   await fillPicker();
   for (const old of read) {   // outermost first, so each is in the picker by the time it's reached
     const folder = inPicker(old.name);
-    if (folder) await openFolder(folder, old.matches('.open'));
+    if (folder) await setOpen(folder, old.matches('.open'));
   }
-  await openFoldersOf(JSON.parse(layout()));
+  await unfoldFoldersOf(JSON.parse(layout()));
   picks.scrollTop = scrolled;   // where it was (made afresh, it emptied for a moment)
   let gone = 0, redrawn = 0;
   await inParallel([...made], 6, async ([name, card]) => {
     card = await card;   // a promise while it's being made
     if (!card || card.color) return;   // unreadable, or an HTML card (no file)
-    const file = await fileAt(name).catch(() => null);
-    if (!file) return free(card), made.delete(name), gone++;
-    if (file.lastModified !== card.time) await screenCopy(card), redrawn++;
+    const file = await fileOf(name).catch(() => null);
+    if (!file) return freeScreenCopy(card), made.delete(name), gone++;
+    if (file.lastModified !== card.modified) await makeScreenCopy(card), redrawn++;
   });
   await forgetGone();   // first: restore makes `zapped` afresh
-  if (gone) animate(() => restore(JSON.parse(layout())));
-  const names = new Set([...picks.querySelectorAll('.pick')].map(pick => pick.name));
-  const fresh = [...picks.querySelectorAll('.pick')].filter(pick => !known.includes(pick.name)), added = fresh.length;
-  fresh.forEach(pick => pick.classList.add('selected'));   // selected, to find them and drag them in together
+  if (gone) slide(() => restore(JSON.parse(layout())));
+  const names = new Set([...picks.querySelectorAll('.tile')].map(tile => tile.name));
+  const fresh = [...picks.querySelectorAll('.tile')].filter(tile => !known.includes(tile.name)), added = fresh.length;
+  fresh.forEach(tile => tile.classList.add('selected'));   // selected, to find them and drag them in together
   fresh[0]?.scrollIntoView({ block: 'center' });   // with what's around it, clear of the pinned folder line
   update();
   const removed = known.filter(name => !names.has(name)).length;
@@ -622,18 +622,18 @@ $('refresh').onclick = async () => {
 
 // ── Messages ── what just happened, in place of the readout above the collage for 3 s; work in progress ("…")
 // until it's done. Nothing: the readout.
-let quiet;
+let sayTimer;
 function say(text) {
-  clearTimeout(quiet);
-  if (text) $('size').dataset.said = text; else delete $('size').dataset.said;
-  if (text && !text.endsWith('…')) quiet = setTimeout(() => say(''), 3000);
+  clearTimeout(sayTimer);
+  if (text) $('readout').dataset.said = text; else delete $('readout').dataset.said;
+  if (text && !text.endsWith('…')) sayTimer = setTimeout(() => say(''), 3000);
 }
 
 // ── Notice ── things to act on (photos left out, files that can't be read), under the toolbar until closed (×) or
 // the folder is read again.
 function notify(text) {
-  const span = $('notice').firstChild;
-  span.textContent += (span.textContent && '\n') + text;
+  const noticeText = $('notice').firstChild;
+  noticeText.textContent += (noticeText.textContent && '\n') + text;
   $('notice').hidden = false;
 }
 function clearNotice() {
@@ -644,24 +644,24 @@ $('notice').lastChild.onclick = clearNotice;
 
 // ── Collage files ── each collage of the folder is saved in it as "Holiday.pzc.json", the only files ever written or deleted.
 // A collage opened (saved or new): everything about the last one goes (its cards, with their crops; hidden photos;
-// undo steps; zoom). A new collage's plan: the Getting started card, the border, colour and size as at first.
-const shown = file => file.replace(/\.pzc\.json$/, '');   // its name on screen: "Holiday"
-const collageName = () => shown(collageFile) || 'Untitled';
+// undo steps; the view's zoom). A new collage's plan: the Getting started card, the border, colour and size as at first.
+const nameOf = file => file.replace(/\.pzc\.json$/, '');   // its name on screen: "Holiday"
+const collageName = () => nameOf(collageFile) || 'Untitled';
 const newPlan = () => ({ border: 0.006, color: '#ffffff', size: { width: 3000 }, tray: [], zapped: [],
-  rows: [[{ name: 'Getting started', html: hello, color: '#4f5359', ratio: 2, crop: { x: 0, y: 0, w: 1, h: 1 } }]] });
+  rows: [[{ name: 'Getting started', html: gettingStarted, color: '#4f5359', ratio: 2, crop: { x: 0, y: 0, w: 1, h: 1 } }]] });
 // Changes not saved: carry on only if the user says so.
-const discard = () => !unsaved() || confirm('The layout has changes that aren’t saved. Continue anyway?');
+const okToDiscard = () => !unsaved() || confirm('The layout has changes that aren’t saved. Continue anyway?');
 // While a collage loads: Open and the whole toolbar greyed, so nothing's done that the load would undo (or saved before
 // it's done).
 const busy = on => $('open-btn').disabled = $('tools').disabled = on;
-function empty() {
+function closeCollage() {
   collage.replaceChildren();
   tray.replaceChildren();
-  made.forEach(card => Promise.resolve(card).then(free));   // (a promise while it's being made)
+  made.forEach(card => Promise.resolve(card).then(freeScreenCopy));   // (a promise while it's being made; null if it couldn't be read)
   made = new Map();
   zapped = new Set();
   undos.length = redos.length = 0;
-  setZoom(1);
+  setViewZoom(1);
   collageFile = '';
   showName();
   saved = layout();   // nothing to save meanwhile
@@ -670,16 +670,16 @@ function empty() {
 // name, never its path).
 function showName() {
   document.title = `${collageName()} – ${dir.name}`;
-  showSize();
+  showReadout();
 }
 // The collage in `file`: a card for every photo it names that's in the folder (one no longer there gets its stand-in).
-// No file, or one that can't be read: a new collage. Each caller empties the last one when it's ready to, and is
+// No file, or one that can't be read: a new collage. Each caller closes the last one when it's ready to, and is
 // busy meanwhile.
 async function openCollage(file) {
   const plan = file && await readCollage(file);
   if (plan) {
     say('Reading the saved layout…');
-    await openFoldersOf(plan);
+    await unfoldFoldersOf(plan);
     await inParallel(photosIn(plan).filter(inPicker), 6, cardFor);
   }
   restore(plan || newPlan());
@@ -700,24 +700,24 @@ async function readCollage(file) {
 async function collageFiles() {
   const files = [];
   for await (const name of dir.keys()) if (name.endsWith('.pzc.json') && !name.startsWith('.')) files.push(name);
-  return files.sort((a, b) => byName(shown(a), shown(b)));
+  return files.sort((a, b) => byName(nameOf(a), nameOf(b)));
 }
 // The collages dialog, listing `files`: the one chosen (its file), or 'new'. Saving: the name typed (as its file), or
 // one chosen, to save over. Nothing if it's closed (Esc, or a click outside). Opening, each but the open one has × to
 // delete it.
 async function chooseCollage(files, saving = false) {
-  const dialog = $('collages');
-  $('collages-title').textContent = saving ? 'Save as' : `Folder ${dir.name}:`;
+  const dialog = $('collage-dialog');
+  $('collage-dialog-title').textContent = saving ? 'Save as' : `Folder ${dir.name}:`;
   $('collage-list').replaceChildren(...files.map(file => {
-    const line = document.createElement('div');
-    line.append(Object.assign(document.createElement('button'),
-      { value: file, textContent: shown(file), title: saving ? 'Save over this collage' : 'Open this collage' }));
-    if (!saving && file !== collageFile) line.append(Object.assign(document.createElement('button'), { type: 'button',
+    const choice = document.createElement('div');
+    choice.append(Object.assign(document.createElement('button'),
+      { value: file, textContent: nameOf(file), title: saving ? 'Save over this collage' : 'Open this collage' }));
+    if (!saving && file !== collageFile) choice.append(Object.assign(document.createElement('button'), { type: 'button',
       className: 'delete', textContent: '×', title: 'Delete this collage (its file in the folder)',
-      onclick: () => deleteCollage(file, line) }));
-    return line;
+      onclick: () => deleteCollage(file, choice) }));
+    return choice;
   }));
-  $('new-name').value = shown(collageFile);
+  $('new-name').value = nameOf(collageFile);
   dialog.classList.toggle('saving', saving);
   dialog.returnValue = '';
   dialog.showModal();
@@ -726,20 +726,20 @@ async function chooseCollage(files, saving = false) {
   const name = $('new-name').value.trim();
   return dialog.returnValue === 'save' ? name && `${name}.pzc.json` : dialog.returnValue;
 }
-// Its file deleted from the folder (a browser can't move it to the Trash), and its line from the list.
-async function deleteCollage(file, line) {
-  if (!confirm(`Delete ${shown(file)}? Its file ${file} is removed from the folder. This can't be undone.`)
+// Its file deleted from the folder (a browser can't move it to the Trash), and its choice in the list.
+async function deleteCollage(file, choice) {
+  if (!confirm(`Delete ${nameOf(file)}? Its file ${file} is removed from the folder. This can't be undone.`)
     || await dir.requestPermission({ mode: 'readwrite' }) !== 'granted') return;
   await dir.removeEntry(file);
-  line.remove();
-  say(`Deleted ${shown(file)}`);
+  choice.remove();
+  say(`Deleted ${nameOf(file)}`);
 }
 $('open-collage').onclick = async () => {
   const chosen = await chooseCollage(await collageFiles());
-  if (!chosen || !discard()) return;
+  if (!chosen || !okToDiscard()) return;
   busy(true);
   try {
-    empty();
+    closeCollage();
     await openCollage(chosen === 'new' ? '' : chosen);
   } finally {
     busy(false);
@@ -765,7 +765,7 @@ $('save-as').onclick = () => save(true);
 // ── Cards ── A photo's card for the collage or tray: made once, then the same card wherever it goes (keeping its
 // crop). Nothing if the file can't be read (the notice says why).
 function cardFor(name) {
-  if (!made.has(name)) made.set(name, photoCard(name).then(card => (made.set(name, card), card), error => {
+  if (!made.has(name)) made.set(name, newPhotoCard(name).then(card => (made.set(name, card), card), error => {
     made.delete(name);
     notify(`${name} couldn't be read: ${error.message}`);
     return null;
@@ -773,10 +773,10 @@ function cardFor(name) {
   return made.get(name);
 }
 
-// The card's copy of its photo, at most 2000 px, for the screen (Export reads the full file again), and `time`, the
+// The card's copy of its photo, at most 2000 px, for the screen (Export reads the full file again), and `modified`, the
 // file's date then: ↻ makes a new copy if the file has changed since.
-async function screenCopy(card) {
-  const file = await fileAt(card.name), bitmap = await createImageBitmap(file);
+async function makeScreenCopy(card) {
+  const file = await fileOf(card.name), bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
   const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
   const ctx = canvas.getContext('2d');
@@ -784,34 +784,34 @@ async function screenCopy(card) {
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const url = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
-  free(card);
-  Object.assign(card, { ratio: canvas.width / canvas.height, time: file.lastModified });
+  freeScreenCopy(card);
+  Object.assign(card, { ratio: canvas.width / canvas.height, modified: file.lastModified });
   card.firstChild.src = url;
-  draw(card);
+  applyCrop(card);
 }
 
-// A card no longer needed: its photo's copy for the screen freed (an HTML card's is a data: URL, nothing to free). The
-// browser keeps a blob: URL's copy until the tab closes otherwise.
-const free = card => card && !card.color && URL.revokeObjectURL(card.firstChild.src);
+// A card's copy of its photo for the screen freed, when it's replaced or the card's gone (an HTML card's is a
+// data: URL, nothing to free). The browser keeps a blob: URL's copy until the tab closes otherwise.
+const freeScreenCopy = card => card && !card.color && URL.revokeObjectURL(card.firstChild.src);
 // A photo's card, with its copy for the screen.
-async function photoCard(name) {
+async function newPhotoCard(name) {
   const card = newCard({ name, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: { x: 0, y: 0, w: 1, h: 1 } });
-  await screenCopy(card);
+  await makeScreenCopy(card);
   return card;
 }
 // A card with `props`, a photo's or an HTML card's: moved by dragging, its × takes it out (in the tray, if it's
 // selected, the tray's selection). Its tooltip: its size in the JPEG (in the collage), then its name.
 function newCard(props) {
   const card = Object.assign(document.createElement('div'), {
-    className: 'card', title: props.name, innerHTML: '<img><img><button class="remove">×</button>' }, props);
-  card.layer = card.children[1];   // what's written on the photo (see paint)
+    className: 'card', title: props.name, innerHTML: '<img><img><button class="x-btn">×</button>' }, props);
+  card.layer = card.children[1];   // what's written on the photo (see makeImages)
   card.onpointerenter = () => card.title = card.closest('#collage') ? `${jpegSize(card)}\n${card.name}` : card.name;
   card.onpointerdown = e => grab(card, e);
-  card.onwheel = e => wheel(card, e);
-  const remove = card.lastChild;
-  remove.onpointerdown = e => e.stopPropagation();
-  remove.onpointerenter = () => remove.title = card.closest('#tray') ? 'Remove from the tray' : 'Take out (to the tray)';
-  remove.onclick = () => animate(recorded(() => !card.closest('#tray') ? place([card], { line: 'tray' })
+  card.onwheel = e => zoomPhoto(card, e);
+  const xBtn = card.lastChild;
+  xBtn.onpointerdown = e => e.stopPropagation();
+  xBtn.onpointerenter = () => xBtn.title = card.closest('#tray') ? 'Remove from the tray' : 'Take out (to the tray)';
+  xBtn.onclick = () => slide(undoable(() => !card.closest('#tray') ? place([card], { how: 'tray' })
     : (card.classList.contains('selected') ? selected(tray) : [card]).forEach(card => card.remove())));
   return card;
 }
@@ -821,16 +821,16 @@ function newCard(props) {
 // without a "<") is laid out on the page (on a photo: pageWidth wide, the photo's shape), and shown as an SVG image
 // (<foreignObject>) in the card's layer, over its photo: on any card, so a photo can have it too. From then on it's
 // part of the photo: cropped, zoomed, panned and resized with it. Named "HTML 1", "HTML 2", … (or "Getting started":
-// see `hello`, or "… (missing)": see standIn): never a photo's name, which ends with its extension. Kept in `made`, as
-// photos' cards are.
+// see `gettingStarted`, or "… (missing)": see standIn): never a photo's name, which ends with its extension. Kept in
+// `made`, as photos' cards are.
 const pageWidth = 400;   // a page's width, but for an HTML card whose size is set otherwise
-function htmlCard(name, html, color = '#ffffff', ratio = 4 / 3, width = pageWidth) {
+function newHtmlCard(name, html, color = '#ffffff', ratio = 4 / 3, width = pageWidth) {
   const whole = { x: 0, y: 0, w: 1, h: 1 };
   const card = newCard({ name, html, color, ratio, width, crop: { ...whole }, frame: whole });
-  card.classList.add('html');   // (the tests find them by it)
+  card.classList.add('html-card');   // (the tests find them by it)
   made.set(name, card);
-  paint(card);
-  draw(card);
+  makeImages(card);
+  applyCrop(card);
   return card;
 }
 // The HTML Card menu: a new card from one of these, at the front of the tray. One undo step. Pattern: stripes a darker
@@ -863,17 +863,17 @@ const examples = {
 
 -->`,
 };
-const colors = { pattern: '#9b1c1c' };   // an example's colour, if not white
-$('html-menu').onclick = e => {
+const exampleColors = { pattern: '#9b1c1c' };   // an example's colour, if not white
+$('html-card-menu').onclick = e => {
   const example = e.target.closest('button')?.dataset.example;
   if (!example) return;
   let n = 1;
   while (made.has(`HTML ${n}`)) n++;
-  const card = htmlCard(`HTML ${n}`, examples[example], colors[example]);
-  animate(recorded(() => place([card], { line: 'tray' })));
+  const card = newHtmlCard(`HTML ${n}`, examples[example], exampleColors[example]);
+  slide(undoable(() => place([card], { how: 'tray' })));
 };
 // A new collage's first card: how to start, on a 400 × 200 page, written 900 wide (its viewBox scales it to the page).
-const hello = `<svg viewBox="0 0 900 450">
+const gettingStarted = `<svg viewBox="0 0 900 450">
   <foreignObject width="900" height="450">
     <style>
       .page { height: 100%; box-sizing: border-box; padding: 34px 40px 22px; display: flex; flex-direction: column;
@@ -926,21 +926,21 @@ const hello = `<svg viewBox="0 0 900 450">
 </svg>`;
 // A card's images drawn again from what it has, if that's changed (undo and redo restore every card): an HTML card's
 // photo from its colour, and any card's layer from its HTML (none: no layer).
-function paint(card) {
-  if (card.color) setSrc(card.firstChild, blank(card.color, card.ratio));
-  setSrc(card.layer, card.html && svg(card.html, card.ratio, card.width));
+function makeImages(card) {
+  if (card.color) setSrc(card.firstChild, colorImage(card.color, card.ratio));
+  setSrc(card.layer, card.html && htmlImage(card.html, card.ratio, card.width));
 }
 const setSrc = (img, src) => !src ? img.removeAttribute('src') : img.getAttribute('src') !== src && (img.src = src);
-const blank = (color, ratio) => page(`<rect width="100%" height="100%" fill="${color}"/>`, ratio);
+const colorImage = (color, ratio) => svgImage(`<rect width="100%" height="100%" fill="${color}"/>`, ratio);
 // An SVG image (a data: URL, not a blob: URL, which would stop Export): a page `width` wide and `ratio` in shape, the
 // image 2000 wide, as a photo's screen copy is at most (as SVG, it's sharp at any size anyway).
-const page = (content, ratio, width = pageWidth) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+const svgImage = (content, ratio, width = pageWidth) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="${2000 / ratio}" viewBox="0 0 ${width} ${width / ratio}">${content}</svg>`);
 // The HTML on a clear page (sizes in it are px on the page). Centred, top to bottom too, in Georgia 24 px unless the
 // HTML says otherwise; plain text with its lines as typed. No element has a margin it isn't given. Cut off if there's
 // too little room. Read as HTML, so it needn't be well-formed XML, then written out as XHTML, which SVG needs. Nothing
 // in it runs: an image's scripts never do.
-function svg(html, ratio, width = pageWidth) {
+function htmlImage(html, ratio, width = pageWidth) {
   const div = new DOMParser().parseFromString('<div></div>', 'text/html').body.firstChild, plain = !html.includes('<');
   if (plain) div.textContent = html; else div.innerHTML = html;
   div.style.cssText = `width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column;
@@ -948,7 +948,7 @@ function svg(html, ratio, width = pageWidth) {
   // Too little room: a drawing scales down to leave room for the rest (its viewBox keeps its shape); anything else is
   // cut off, not squashed.
   for (const el of div.children) el.style.cssText += el.localName === 'svg' ? '; min-height: 0' : '; flex-shrink: 0';
-  return page(`<style>* { margin: 0 }</style><foreignObject width="${width}" height="${width / ratio}">${new XMLSerializer().serializeToString(div)}</foreignObject>`, ratio, width);
+  return svgImage(`<style>* { margin: 0 }</style><foreignObject width="${width}" height="${width / ratio}">${new XMLSerializer().serializeToString(div)}</foreignObject>`, ratio, width);
 }
 
 // ── Moving cards ── drag; Option/Alt-drag pans the photo inside its card instead. In the tray, select as in the
@@ -960,23 +960,23 @@ function grab(card, e) {
   if (inTray) select(card, e);
   const list = inTray ? selected(tray) : [card], badge = $('badge');
   if (!list.includes(card)) return;   // ⌘-clicked out of the selection
-  let target = null, ghost;
+  let target = null, follower;
   track(card, e, (e, dx, dy) => {
-    if (!ghost && Math.hypot(dx, dy) < 5) return;
-    ghost ??= list.length > 1 ? Object.assign(badge, { hidden: false, className: '', textContent: `${list.length} photos` })
-                              : document.body.appendChild(Object.assign(card.cloneNode(true), { id: 'ghost', title: '' }));
+    if (!follower && Math.hypot(dx, dy) < 5) return;
+    follower ??= list.length > 1 ? Object.assign(badge, { hidden: false, className: '', textContent: `${list.length} photos` })
+                                 : document.body.appendChild(Object.assign(card.cloneNode(true), { id: 'ghost', title: '' }));
     list.forEach(card => card.classList.add('dragging'));
-    follow(e, ghost);
+    follow(e, follower);
     target = dropTarget(e, list.length === 1);
-    if (inTray && target?.line === 'tray') target = null;   // back where they came from: they stay put
+    if (inTray && target?.how === 'tray') target = null;   // back where they came from: they stay put
     mark(target);
   }, e => {
-    if (ghost === badge) badge.hidden = true;
-    else ghost?.remove();
+    if (follower === badge) badge.hidden = true;
+    else follower?.remove();
     list.forEach(card => card.classList.remove('dragging'));
     mark(null);
-    if (!ghost && inTray && !e.shiftKey && !e.metaKey && !e.ctrlKey) return selectOnly(card);   // a click
-    if (ghost && target && e.type === 'pointerup') animate(recorded(() => place(list, target)));
+    if (!follower && inTray && !e.shiftKey && !e.metaKey && !e.ctrlKey) return selectOnly(card);   // a click
+    if (follower && target && e.type === 'pointerup') slide(undoable(() => place(list, target)));
   });
 }
 
@@ -987,9 +987,9 @@ function pan(card, e) {
     const c = card.crop;
     c.x = clamp(start.x - dx / card.clientWidth * c.w, 0, 1 - c.w);
     c.y = clamp(start.y - dy / card.clientHeight * c.h, 0, 1 - c.h);
-    draw(card);
+    applyCrop(card);
     setFrame(card);
-  }, () => commit(before));
+  }, () => pushUndo(before));
 }
 
 // While dragging (a card, or photos from the picker): `el` (the card's small copy, or the count) follows the pointer,
@@ -1007,9 +1007,9 @@ function autoScroll(e) {
   else if (e.clientY < r.bottom && e.clientY > r.bottom - 40) main.scrollBy(0, 20);
 }
 
-// Where a drop at the pointer goes: the tray; the space around the collage (a new row at its end); or a line in the
-// collage the photos go in at, beside `at` (before it, or `after`). There are three kinds of line, at any depth of
-// stacks:
+// Where a drop at the pointer goes, and `how`: 'tray'; 'end', the space around the collage (a new row at its end);
+// 'replace', a photo (`at`); or a line in the collage the photos go in at, beside `at` (before it, or `after`), one
+// of three, at any depth of stacks:
 //   A  a new row above or below a row, in the collage or in a stack (at: the row)
 //   C  under or over a photo: it and the new rows become a stack (at: the photo)
 //   D  beside a photo or a stack, as tall as its row (at: it)
@@ -1019,17 +1019,17 @@ function autoScroll(e) {
 // says which photo decided (`card`) and how far in from that edge the pointer is (`distance`; on the border, < 0).
 // The edges lit up under the pointer (Edges) go by the same lines and sizes.
 const outerEdge = 5, ownEdge = 8;   // px in from a photo's edge: the whole row's or stack's line; then this photo's
-function dropTarget(e, one) {
+function dropTarget(e, canReplace) {
   const x = e.clientX, y = e.clientY, under = document.elementFromPoint(x, y);
-  if (under?.closest('#tray, #tray-edge')) return { line: 'tray' };
-  if (under === main || under === $('space')) return { line: 'end' };
-  const all = cards();
+  if (under?.closest('#tray, #tray-edge')) return { how: 'tray' };
+  if (under === main || under === $('space')) return { how: 'end' };
+  const all = collageCards();
   if (!under?.closest('#collage') || !all.length) return null;
   const away = r => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   const [card, r] = all.map(card => [card, card.getBoundingClientRect()])
     .reduce((nearest, next) => away(next[1]) < away(nearest[1]) ? next : nearest);
   const fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
-  if (one && fx > 0.25 && fx < 0.75 && fy > 0.25 && fy < 0.75) return { line: 'replace', at: card };
+  if (canReplace && fx > 0.25 && fx < 0.75 && fy > 0.25 && fy < 0.75) return { how: 'replace', at: card };
   // Distances in from each edge (on the border, the edge facing the pointer is the one below 0)
   const [side, distance] = Object.entries({ left: x - r.left, right: r.right - x, top: y - r.top, bottom: r.bottom - y })
     .reduce((nearest, edge) => edge[1] < nearest[1] ? edge : nearest);
@@ -1037,11 +1037,11 @@ function dropTarget(e, one) {
 }
 function dropLine(card, side, outer) {
   const after = side === 'right' || side === 'bottom', wide = !/top|bottom/.test(side);
-  if (!outer) return { line: wide ? 'D' : 'C', at: card, after };
+  if (!outer) return { how: wide ? 'D' : 'C', at: card, after };
   // On the border: by the outermost thing whose edge it is, of those in a line along it (beside one in a row, D; by a
   // row in a stack, A)
   const at = outward(card, after, wide).filter(el => el.parentElement.matches(wide ? '.row' : '.stack')).at(-1);
-  return { line: wide ? 'D' : 'A', at, after };
+  return { how: wide ? 'D' : 'A', at, after };
 }
 // The photo and what holds it, from the inside out, while its edge (top or bottom, `after`: bottom; `wide`: left or
 // right) is theirs too: its row, that row's stack, that stack's row… up to the collage. Drops go by the outermost of
@@ -1057,43 +1057,43 @@ function outward(card, after, wide) {
 }
 
 // The drop place's marker: a bar on the line, in the middle of the border, as long as what the photos go beside; a
-// ring round a photo to replace (or `box`: round what's spanning, as it would be); the tray or the space around the
-// collage lit up.
+// ring round a photo to replace, or (`how` 'span') round what's spanning, as it would be (`box`); the tray or the
+// space around the collage lit up.
 function mark(target) {
   document.querySelector('[data-drop]')?.removeAttribute('data-drop');
-  const bar = $('marker');
-  bar.hidden = !target?.at;
+  const marker = $('marker');
+  marker.hidden = !target?.at;
   if (!target) return;
-  if (!target.at) return { tray, end: main }[target.line].dataset.drop = '';
-  const { line, at, after } = target, half = border() / 2;
+  if (!target.at) return { tray, end: main }[target.how].dataset.drop = '';
+  const { how, at, after } = target, half = borderPx() / 2, ring = how === 'replace' || how === 'span';
   let box = target.box ?? boxOf(at);
-  if (line !== 'replace') {   // a bar in the middle of the border, worked out for a row (A, C); turned for D
-    const down = line === 'D' ? turned : box => box, b = down(boxOf(at));
-    box = down({ x: b.x, w: b.w, y: (after ? b.y + b.h + half : b.y - half) - 3, h: 6 });
+  if (!ring) {   // a bar in the middle of the border, worked out for a row (A, C); turned for D
+    const orient = how === 'D' ? turned : box => box, b = orient(boxOf(at));
+    box = orient({ x: b.x, w: b.w, y: (after ? b.y + b.h + half : b.y - half) - 3, h: 6 });
   }
-  bar.className = line === 'replace' ? 'ring' : '';
-  Object.assign(bar.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+  marker.className = ring ? 'ring' : '';
+  Object.assign(marker.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
 }
 
 // Cards dropped at `target` (see dropTarget). New rows (A, C) are rows of about three; beside something (D) they go
 // in side by side. Into the tray, at its front (most recent first). One replacing a card swaps places with
 // it (a card new from the picker had none: the replaced one goes to the tray's front); a stand-in just goes.
-function place(list, { line, at, after }) {
-  if (line === 'replace') swap(list[0], at);
-  else if (line === 'tray') tray.prepend(...list);
-  else if (line === 'end') collage.append(...inRows(list));
+function place(list, { how, at, after }) {
+  if (how === 'replace') swap(list[0], at);
+  else if (how === 'tray') tray.prepend(...list);
+  else if (how === 'end') collage.append(...inRows(list));
   else {
-    if (line === 'C') at = wrap([at]);   // the photo in a stack of its own: the new rows go by its row (A)
-    at[after ? 'after' : 'before'](...(line === 'D' ? list : inRows(list)));
+    if (how === 'C') at = wrap([at]);   // the photo in a stack of its own: the new rows go by its row (A)
+    at[after ? 'after' : 'before'](...(how === 'D' ? list : inRows(list)));
   }
   tidy();
 }
-function swap(card, to) {
-  if (isStandIn(to.name)) return to.replaceWith(card);
+function swap(card, other) {
+  if (isStandIn(other.name)) return other.replaceWith(card);
   const spot = document.createComment('');
   card.isConnected ? card.replaceWith(spot) : tray.prepend(spot);
-  to.replaceWith(card);
-  spot.replaceWith(to);
+  other.replaceWith(card);
+  spot.replaceWith(other);
 }
 // At any depth, until none is left: an emptied row or stack goes; a stack of one row is just what's in that row, and a
 // row of one stack just that stack's rows. (Never the collage itself: querySelector only looks inside it.) Then every
@@ -1124,8 +1124,8 @@ const newRow = newLine('row'), newStack = newLine('stack');
 // Things side by side in a line (a row's photos and stacks, or a stack's rows) put in a line of the same kind, in one
 // of the other kind, where they were. Returns the new line.
 function wrap(items) {
-  const row = items[0].parentElement.matches('.row'), line = (row ? newRow : newStack)();
-  items[0].before((row ? newStack : newRow)([line]));
+  const inRow = items[0].parentElement.matches('.row'), line = (inRow ? newRow : newStack)();
+  items[0].before((inRow ? newStack : newRow)([line]));
   line.append(...items);
   return line;
 }
@@ -1143,8 +1143,8 @@ addEventListener('blur', () => document.body.classList.remove('alt'));
 // photo is a × H wide (A = a, O = 0); a row adds up its items' A and O, plus a border between each two; a stack of
 // rows i (each A_i, O_i, all as wide as the stack) is H·A + b·O with A = 1/S, O = C/S, S = Σ 1/A_i and
 // C = Σ O_i/A_i − (rows − 1). fit() and fitRow() work these out from the inside out: each stack gets --a and --o,
-// each row H as a calc() of its width and the border (--h), so nothing is measured. They return the stack's or
-// row's A and O.
+// each row's H (--h) as a calc() of its width and the border (--b), so nothing is measured. They return the stack's
+// or row's A and O.
 function fit(stack) {
   const rows = [...stack.children].map(fitRow);
   const S = rows.reduce((t, r) => t + 1 / r.A, 0), C = rows.reduce((t, r) => t + r.O / r.A, 0) - (rows.length - 1);
@@ -1170,13 +1170,13 @@ function fitRow(row) {
 // pressing it does that instead of moving the photo.
 let lit = null;   // the edge lit up under the pointer
 function edgeAt(e) {
-  const target = dropTarget(e, false), { line, at, after, card, distance } = target ?? {}, wide = line === 'D';
+  const target = dropTarget(e, false), { how, at, after, card, distance } = target ?? {}, wide = how === 'D';
   if (distance >= outerEdge)   // a photo's own edge: lit if it can span somewhere (not just its own line)
-    return distance < outerEdge + ownEdge && reach(card, after, wide).some(([piece, l]) => l !== piece.parentElement) ? { ...target, wide } : null;
-  if (line !== 'A' && !wide) return null;
+    return distance < outerEdge + ownEdge && reach(card, after, wide).some(([piece, line]) => line !== piece.parentElement) ? { ...target, wide } : null;
+  if (how !== 'A' && !wide) return null;
   const first = after ? at : at.previousSibling, second = first?.nextSibling;   // either side of the line
   if (!first || !second && wide) return null;   // the collage's own edges: nothing to resize
-  return { ...target, sides: line === 'A' && at.parentElement === collage ? [first] : [first, second], wide };
+  return { ...target, sides: how === 'A' && at.parentElement === collage ? [first] : [first, second], wide };
 }
 function light(edge) {
   mark(lit = edge);
@@ -1191,7 +1191,7 @@ main.addEventListener('wheel', unlight);
 addEventListener('keydown', e => e.key === 'Alt' || unlight());   // a key can move the photos; Option/Alt alone doesn't
 collage.addEventListener('pointerdown', e => {   // before the card's own (moving it)
   const edge = edgeAt(e);
-  if (!edge || e.button !== 0 || e.target.closest('.remove')) return;
+  if (!edge || e.button !== 0 || e.target.closest('.x-btn')) return;
   e.stopPropagation();
   lit = null;   // the drag has it now: scrolling doesn't put it out
   edge.sides ? resize(edge, e) : spanDrag(edge.at, e, edge.after, edge.wide);
@@ -1200,14 +1200,14 @@ collage.addEventListener('pointerdown', e => {   // before the card's own (movin
 // photo's own edge, nothing; elsewhere on a photo (in the collage or the tray), the crop editor; on a picker photo, a
 // preview.
 ondblclick = e => {
-  const edge = edgeAt(e), card = e.target.closest('.card'), pick = e.target.closest('.pick');
-  if (edge?.sides) animate(recorded(() => {
+  const edge = edgeAt(e), card = e.target.closest('.card'), tile = e.target.closest('.tile');
+  if (edge?.sides) slide(undoable(() => {
     const list = edge.sides.flatMap(item => item.matches('.card') ? [item] : [...item.querySelectorAll('.card')]);
     for (const card of list) card.crop = { ...card.frame };
-    draw(...list);
+    applyCrop(...list);
   }));
   else if (!edge && card) openCrop(card);
-  else if (pick && !e.target.closest('.remove')) preview(pick);
+  else if (tile && !e.target.closest('.x-btn')) preview(tile);
 };
 
 // An edge dragged by d: of its `sides`, the first d taller (`wide`: wider), the second, if any, d shorter (narrower),
@@ -1215,27 +1215,26 @@ ondblclick = e => {
 // and the other way round for `wide` (see shares). Each crop stretches steadily, never jumping (a double-click on the
 // edge shows the photos' own crops). The edge slides over the photos: each keeps its side away from the edge where it
 // was (its top or left, the second its bottom or right); with Option/Alt held (pressed before or during), their centres
-// instead. While it's dragged, every card it changes gives its size in the JPEG at its top
-// (`data-size`).
+// instead. While it's dragged, every card it changes gives its size in the JPEG at its top (`data-size`).
 function resize(edge, e) {
   const { wide } = edge, before = layout();
   const sides = edge.sides.map((item, i) => ({ parts: shares(item, wide), sign: i ? -1 : 1 }));
   const parts = sides.flatMap(side => side.parts);   // every card it changes
-  const label = () => parts.forEach(({ card }) => {   // each one's size, unless it's too small to show it whole
+  const labelSizes = () => parts.forEach(({ card }) => {   // each one's size, unless it's too small to show it whole
     const r = card.getBoundingClientRect();
     if (r.width >= 90 && r.height >= 20) card.dataset.size = jpegSize(card); else delete card.dataset.size;
   });
-  label();
+  labelSizes();
   track(edge.sides[0].closest('.row'), e, (e, dx, dy) => {
     const d = wide ? dx : dy, crops = sides.map((side, i) => grown(side.parts, side.sign * d, wide, e.altKey ? 0.5 : i));   // i 0: top or left kept, 1: bottom or right
     if (crops.includes(null)) return;   // as far as it goes
-    show(parts, crops.flat());
-    label();
+    setCrops(parts, crops.flat());
+    labelSizes();
     mark(edge);
   }, () => {
     mark(null);
     parts.forEach(({ card }) => delete card.dataset.size);
-    commit(before);
+    pushUndo(before);
   }, wide ? 'ew' : 'ns');
 }
 
@@ -1252,7 +1251,7 @@ function linesOf(piece, after) {
                                 : [...line.children].filter(item => item !== piece);
   const lines = rest.length === 1 && !rest[0].matches('.card') && rest[0].children.length > 1 ? [...rest[0].children] : line === collage ? [] : [line];
   if (!after) lines.reverse();
-  for (let l = line[next]; l; l = l[next]) lines.push(l);   // (none beyond the collage: it's alone in #space)
+  for (let beyond = line[next]; beyond; beyond = beyond[next]) lines.push(beyond);   // (none beyond the collage: it's alone in #space)
   return lines;
 }
 // Every piece's lines, from the photo outwards, as [piece, line] pairs.
@@ -1261,34 +1260,34 @@ function reach(card, after, wide) {
     const line = el.parentElement;   // runs across the pull, and it's at one end of it
     return line.matches(wide ? '.stack' : '.row') && (el === line.firstChild || el === line.lastChild);
   });
-  return pieces.flatMap(piece => linesOf(piece, after).map(l => [piece, l]));
+  return pieces.flatMap(piece => linesOf(piece, after).map(line => [piece, line]));
 }
 // Drag the photo's edge: a ring round the piece as it would be, from its far side to the line edge nearest the
 // pointer. Let go and it spans to there. One undo step.
 function spanDrag(card, e, after, wide) {
-  const pairs = reach(card, after, wide), down = wide ? turned : box => box;   // worked out up or down; turned for across
-  const edgeOf = el => { const b = down(boxOf(el)); return after ? b.y + b.h : b.y; };
-  let to = -1;
+  const pairs = reach(card, after, wide), orient = wide ? turned : box => box;   // worked out up or down; turned for across
+  const edgeOf = el => { const b = orient(boxOf(el)); return after ? b.y + b.h : b.y; };
+  let snap = -1;
   track(card, e, e => {
     autoScroll(e);
-    const pointer = down({ x: e.clientX, y: e.clientY, w: 0, h: 0 }).y, edges = pairs.map(([, line]) => edgeOf(line));
+    const pointer = orient({ x: e.clientX, y: e.clientY, w: 0, h: 0 }).y, edges = pairs.map(([, line]) => edgeOf(line));
     const gaps = edges.map(y => Math.abs(y - pointer));
-    to = gaps.indexOf(Math.min(...gaps));
-    const piece = pairs[to][0], b = down(boxOf(piece)), far = after ? b.y : b.y + b.h;
-    mark({ line: 'replace', at: piece, box: down({ x: b.x, w: b.w, y: Math.min(far, edges[to]), h: Math.abs(edges[to] - far) }) });
+    snap = gaps.indexOf(Math.min(...gaps));
+    const piece = pairs[snap][0], b = orient(boxOf(piece)), far = after ? b.y : b.y + b.h;
+    mark({ how: 'span', at: piece, box: orient({ x: b.x, w: b.w, y: Math.min(far, edges[snap]), h: Math.abs(edges[snap] - far) }) });
   }, () => {
     mark(null);
-    if (to < 0) return;
-    const [piece, line] = pairs[to];
-    animate(recorded(() => span(piece, line, after)));
+    if (snap < 0) return;
+    const [piece, line] = pairs[snap];
+    slide(undoable(() => span(piece, line, after)));
   }, wide ? 'ew' : 'ns');
 }
-// The piece spans its lines up to `to`: they're in one row or stack beside it (if there wasn't one, the rest of its
-// own line is the nearest); any after those are lines beyond its own.
-function span(piece, to, after) {
+// The piece spans its lines up to `farLine`: they're in one row or stack beside it (if there wasn't one, the rest of
+// its own line is the nearest); any after those are lines beyond its own.
+function span(piece, farLine, after) {
   if (piece.parentElement === collage)   // one of the collage's own rows: it and the row next to it in a column of their own
     wrap(piece === collage.firstChild ? [piece, piece.nextSibling] : [piece.previousSibling, piece]);
-  const line = piece.parentElement, lines = linesOf(piece, after), n = lines.indexOf(to) + 1;
+  const line = piece.parentElement, lines = linesOf(piece, after), n = lines.indexOf(farLine) + 1;
   if (lines[0] === line) lines[0] = wrap([...line.children].filter(item => item !== piece));
   const kept = lines.slice(0, n), out = lines.slice(n);   // nearest first
   if (!after) kept.reverse(), out.reverse();   // in order
@@ -1297,123 +1296,123 @@ function span(piece, to, after) {
   tidy();
 }
 
-const sizeOf = (el, wide) => el.getBoundingClientRect()[wide ? 'width' : 'height'];   // its height (width) on screen
+const extentOf = (el, wide) => el.getBoundingClientRect()[wide ? 'width' : 'height'];   // its height (width) on screen
 // The photos in `item` (a photo, row or stack) when it gets d px taller, each keeping its width: each gets
-// d × `share` (size: its height now). Everything in a row gets the row's share; a stack shares it among its rows by
+// d × `share` (extent: its height now). Everything in a row gets the row's share; a stack shares it among its rows by
 // their heights. `wide`: d px wider, each keeping its height, the other way round: everything in a stack gets the
 // stack's share; a row shares it among its items by their widths.
 function shares(item, wide = false, share = 1) {
-  if (item.matches('.card')) return [{ card: item, crop: { ...item.crop }, size: sizeOf(item, wide), share }];
+  if (item.matches('.card')) return [{ card: item, crop: { ...item.crop }, extent: extentOf(item, wide), share }];
   const inside = [...item.children];
   if (item.matches('.row') !== wide) return inside.flatMap(el => shares(el, wide, share));
-  const sizes = inside.map(el => sizeOf(el, wide)), sum = sizes.reduce((a, b) => a + b);
-  return inside.flatMap((el, i) => shares(el, wide, share * sizes[i] / sum));
+  const extents = inside.map(el => extentOf(el, wide)), sum = extents.reduce((a, b) => a + b);
+  return inside.flatMap((el, i) => shares(el, wide, share * extents[i] / sum));
 }
 
 // The crops for `parts` (from shares) once their item is d px taller (`wide`: wider); nothing if that would take a
-// photo under minSize or minCrop (the limits for every change of size: a row's edge, the line between two side by
-// side, Fit height). As shares of the collage's width, the same at any window size or zoom. `at`: see stretch.
-function grown(parts, d, wide = false, at = 0.5) {
-  const crops = parts.map(({ crop, size, share }) => stretch(crop, 1 + d * share / size, wide, at)), least = minSize * collage.offsetWidth;
-  const fine = parts.every(({ size, share }) => size + d * share >= least) && crops.every(c => c.w >= minCrop && c.h >= minCrop);
+// photo under minExtent or minCrop (the limits for every change of size: a row's edge, the line between two side by
+// side, Fit height). As shares of the collage's width, the same at any window size or view zoom. `stay`: see stretch.
+function grown(parts, d, wide = false, stay = 0.5) {
+  const crops = parts.map(({ crop, extent, share }) => stretch(crop, 1 + d * share / extent, wide, stay)), least = minExtent * collage.offsetWidth;
+  const fine = parts.every(({ extent, share }) => extent + d * share >= least) && crops.every(c => c.w >= minCrop && c.h >= minCrop);
   return fine ? crops : null;
 }
 
-// Each photo in `parts` (from shares) shows its crop in `crops`.
-function show(parts, crops) {
+// Each photo in `parts` (from shares) given its crop in `crops`.
+function setCrops(parts, crops) {
   parts.forEach(({ card }, i) => card.crop = crops[i]);
-  draw(...parts.map(({ card }) => card));
+  applyCrop(...parts.map(({ card }) => card));
 }
 
 // A crop for its card made k times as tall at the same width. The card is a window on the photo at the same zoom:
-// taller shows more of it; once the photo has no more, it zooms in to fill the width. `at` is where it
+// taller shows more of it; once the photo has no more, it zooms in to fill the width. `stay` says what
 // stays put: 0 its top (it changes at the bottom), 1 its bottom, 0.5 its centre (more or less above and below alike).
 // `wide`: k times as wide at the same height, the same sideways (0: its left).
-function stretch(crop, k, wide = false, at = 0.5) {
-  if (wide) return turned(stretch(turned(crop), k, false, at));
+function stretch(crop, k, wide = false, stay = 0.5) {
+  if (wide) return turned(stretch(turned(crop), k, false, stay));
   const { x, y, w, h } = crop;
   let w2 = w, h2 = h * k;
   if (h2 > 1) w2 = w / h2, h2 = 1;
-  return { x: clamp(x + (w - w2) / 2, 0, 1 - w2), y: clamp(y + (h - h2) * at, 0, 1 - h2), w: w2, h: h2 };
+  return { x: clamp(x + (w - w2) / 2, 0, 1 - w2), y: clamp(y + (h - h2) * stay, 0, 1 - h2), w: w2, h: h2 };
 }
 const turned = ({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w });   // across for down (a crop, or a box on screen)
 const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };   // as a crop is written
 
 // ── Picker ── a small copy of each photo, drawn when scrolled near (most recent first, 6 at a time).
 const near = new IntersectionObserver(entries => {
-  for (const { target, isIntersecting } of entries) if (isIntersecting) near.unobserve(target), waiting.push(target);
-  drawPicks();
+  for (const { target, isIntersecting } of entries) if (isIntersecting) near.unobserve(target), tilesWaiting.push(target);
+  drawTiles();
 }, { root: picks, rootMargin: '300px' });
-const waiting = [];
-let drawing = 0;
-function drawPicks() {
-  while (drawing < 6 && waiting.length) {
-    const pick = waiting.pop();
-    drawing++;
-    thumbnail(pick).finally(() => { drawing--; drawPicks(); });
+const tilesWaiting = [];
+let tilesDrawing = 0;
+function drawTiles() {
+  while (tilesDrawing < 6 && tilesWaiting.length) {
+    const tile = tilesWaiting.pop();
+    tilesDrawing++;
+    drawThumbnail(tile).finally(() => { tilesDrawing--; drawTiles(); });
   }
 }
-async function thumbnail(pick) {
+async function drawThumbnail(tile) {
   try {
-    const bitmap = await createImageBitmap(await fileAt(pick.name), { resizeWidth: 320, resizeQuality: 'medium' });
-    Object.assign(pick.firstChild, { width: bitmap.width, height: bitmap.height });
-    pick.firstChild.getContext('2d').drawImage(bitmap, 0, 0);   // not 'bitmaprenderer': a windowed Chromium (Edge too) lost the EXIF rotation
+    const bitmap = await createImageBitmap(await fileOf(tile.name), { resizeWidth: 320, resizeQuality: 'medium' });
+    Object.assign(tile.firstChild, { width: bitmap.width, height: bitmap.height });
+    tile.firstChild.getContext('2d').drawImage(bitmap, 0, 0);   // not 'bitmaprenderer': a windowed Chromium (Edge too) lost the EXIF rotation
   } catch {}   // can't be read: stays grey
 }
 
-function newPick(name) {
-  const pick = Object.assign(document.createElement('div'), { className: 'pick', name, title: name, innerHTML: '<canvas></canvas><button class="remove"></button>' });
-  near.observe(pick);
-  return pick;
+function newTile(name) {
+  const tile = Object.assign(document.createElement('div'), { className: 'tile', name, title: name, innerHTML: '<canvas></canvas><button class="x-btn"></button>' });
+  near.observe(tile);
+  return tile;
 }
-picks.onpointerdown = e => { const pick = e.target.closest('.pick:not(.zapped)'); if (pick && !e.target.closest('.remove')) pickUp(pick, e); };
+picks.onpointerdown = e => { const tile = e.target.closest('.tile:not(.zapped)'); if (tile && !e.target.closest('.x-btn')) pickUp(tile, e); };
 
-// A click on a folder's divider folds or opens it. × on a photo not in use zaps it, or if it's selected, the
+// A click on a folder's line folds or opens it. × on a photo not in use zaps it, or if it's selected, the
 // selection's photos not in use: kept in the layout (`zapped`), so the folder itself is never changed. ↺ on a zapped
 // one (Show: hidden) shows it again. Each one undo step.
 picks.onclick = e => {
   const folder = e.target.closest('.folder');
-  if (folder) return openFolder(folder, !folder.matches('.open'));
-  const pick = e.target.closest('.remove')?.parentElement;
-  if (!pick) return;
+  if (folder) return setOpen(folder, !folder.matches('.open'));
+  const tile = e.target.closest('.x-btn')?.parentElement;
+  if (!tile) return;
   const before = layout();
-  if (pick.classList.contains('zapped')) zapped.delete(pick.name);
+  if (tile.classList.contains('zapped')) zapped.delete(tile.name);
   else {
-    const chosen = (pick.classList.contains('selected') ? selected() : [pick]).filter(p => !p.classList.contains('used'));
-    chosen.forEach(p => zapped.add(p.name));
+    const chosen = (tile.classList.contains('selected') ? selected() : [tile]).filter(tile => !tile.classList.contains('used'));
+    chosen.forEach(tile => zapped.add(tile.name));
     say(`Hid ${chosen.length} photo${chosen.length > 1 ? 's' : ''}`);
   }
-  commit(before);
+  pushUndo(before);
   update();
 };
 
 // The picker's selection, or the tray's: each kept as in Finder, the same way (see pickUp and grab).
 const selected = (from = picks) => [...from.querySelectorAll('.selected')];
 const selectOnly = item => { for (const el of item.parentElement.children) el.classList.toggle('selected', el === item); };
-let anchor;   // where a Shift-click range starts: the last photo clicked without Shift
+let rangeStart;   // where a Shift-click range starts: the last photo clicked without Shift
 function select(item, e) {
   const all = [...item.parentElement.children];
-  if (e.shiftKey && anchor?.parentElement === item.parentElement) {
-    const [from, to] = [all.indexOf(anchor), all.indexOf(item)].sort((a, b) => a - b);
+  if (e.shiftKey && rangeStart?.parentElement === item.parentElement) {
+    const [from, to] = [all.indexOf(rangeStart), all.indexOf(item)].sort((a, b) => a - b);
     all.forEach((el, i) => el.classList.toggle('selected', i >= from && i <= to && !el.matches('.used, .zapped, .folder')));   // unused photos only
   } else if (e.metaKey || e.ctrlKey) {
     item.classList.toggle('selected');
-    anchor = item;
+    rangeStart = item;
   } else if (!item.classList.contains('selected')) {
     selectOnly(item);
-    anchor = item;
+    rangeStart = item;
   }
   update();
 }
 
 // Select (as in Finder), then drag the selection into the collage or tray. A plain click on a photo already in the
 // selection selects only it. More than dragLimit photos: nothing is dropped, the count says why.
-function pickUp(pick, e) {
+function pickUp(tile, e) {
   if (e.button !== 0) return;
-  select(pick, e);
+  select(tile, e);
   const selection = selected(), badge = $('badge'), over = selection.length > dragLimit;
   let dragging = false, target = null;
-  track(pick, e, (e, dx, dy) => {
+  track(tile, e, (e, dx, dy) => {
     if (!dragging && Math.hypot(dx, dy) < 5) return;
     dragging = true;
     badge.hidden = false;
@@ -1425,12 +1424,12 @@ function pickUp(pick, e) {
   }, async e => {
     badge.hidden = true;
     mark(null);
-    if (!dragging && !e.shiftKey && !e.metaKey && !e.ctrlKey) return selectOnly(pick), update();   // a click
+    if (!dragging && !e.shiftKey && !e.metaKey && !e.ctrlKey) return selectOnly(tile), update();   // a click
     if (!target || e.type !== 'pointerup') return;
     say('Adding…');
-    const ready = (await Promise.all(selection.map(p => cardFor(p.name)))).filter(Boolean);
+    const ready = (await Promise.all(selection.map(tile => cardFor(tile.name)))).filter(Boolean);
     say('');
-    animate(recorded(() => place(ready, target)));
+    slide(undoable(() => place(ready, target)));
   });
 }
 
@@ -1444,7 +1443,7 @@ const keepSizes = () => localStorage.sizes = document.body.style.cssText;
 // line and sizes them instead; let go of the key or the drag, and their size is the new --tile, the smallest.
 $('divider').onpointerdown = e => {
   const width = $('picker').offsetWidth, columns = () => getComputedStyle(picks).gridTemplateColumns;   // "135px 135px"
-  const edges = width - picks.clientWidth + 16;   // the picker's width that isn't photos: border, scrollbar, padding
+  const extra = width - picks.clientWidth + 16;   // the picker's width beyond its photos: border, scrollbar, padding
   const sizing = alt => {
     if (alt === !!picks.style.gridTemplateColumns) return;   // no change
     if (alt) picks.style.gridTemplateColumns = `repeat(${columns().split(' ').length}, 1fr)`;
@@ -1453,7 +1452,7 @@ $('divider').onpointerdown = e => {
   sizing(e.altKey);
   track(e.target, e, (e, dx) => {
     sizing(e.altKey);
-    const least = e.altKey ? 110 : edges + parseFloat(getComputedStyle(document.body).getPropertyValue('--tile'));
+    const least = e.altKey ? 110 : extra + parseFloat(getComputedStyle(document.body).getPropertyValue('--tile'));
     document.body.style.setProperty('--picker', `${clamp(width - dx, least, innerWidth * 0.6)}px`);
   }, () => (sizing(false), keepSizes()), 'ew');
 };
@@ -1465,9 +1464,9 @@ $('divider').ondblclick = () => (document.body.style.removeProperty('--picker'),
 // Its menu. All to tray: the whole collage to the front of the tray, in its order. All to collage: the whole tray to the
 // end of the collage, in its order, in rows of about three (as when dropped there). Crops kept. Clear tray: every photo
 // out of it (back to unused). Each one undo step.
-$('all-to-tray').onclick = () => animate(recorded(() => place(cards(), { line: 'tray' })));
-$('all-to-collage').onclick = () => animate(recorded(() => place([...tray.children], { line: 'end' })));
-$('clear-tray').onclick = () => animate(recorded(() => tray.replaceChildren()));
+$('all-to-tray').onclick = () => slide(undoable(() => place(collageCards(), { how: 'tray' })));
+$('all-to-collage').onclick = () => slide(undoable(() => place([...tray.children], { how: 'end' })));
+$('clear-tray').onclick = () => slide(undoable(() => tray.replaceChildren()));
 // Its top edge sets its photos' height (one row, from 90 px to 40% of the window); double-clicked, back to 90 px.
 $('tray-edge').onpointerdown = e => {
   const height = parseFloat(document.body.style.getPropertyValue('--tray')) || 90;
@@ -1477,13 +1476,13 @@ $('tray-edge').ondblclick = () => (document.body.style.removeProperty('--tray'),
 
 // ── Zooming in a card ── pinch (Chrome sends it as Ctrl + wheel) or Option/Alt + scroll, about the pointer.
 // Plain scrolling still scrolls the page. One undo step per gesture: wheel events on one card less than 0.5 s apart.
-let zoomStart, zoomCard, zoomAt = 0;
-function wheel(card, e) {
+let zoomBefore, zoomCard, zoomTime = 0;
+function zoomPhoto(card, e) {
   if (!e.ctrlKey && !e.altKey) return;
   e.preventDefault();
-  if (card !== zoomCard || e.timeStamp - zoomAt > 500) zoomStart = layout();
+  if (card !== zoomCard || e.timeStamp - zoomTime > 500) zoomBefore = layout();
   zoomCard = card;
-  zoomAt = e.timeStamp;
+  zoomTime = e.timeStamp;
   const c = card.crop, r = card.getBoundingClientRect();
   const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;   // pointer, as fractions of the card
   const f = Math.min(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), 1 / c.w, 1 / c.h);   // out only to the whole photo
@@ -1492,91 +1491,91 @@ function wheel(card, e) {
   c.w *= f, c.h *= f;
   c.x = clamp(ix - px * c.w, 0, 1 - c.w);
   c.y = clamp(iy - py * c.h, 0, 1 - c.h);
-  draw(card);
+  applyCrop(card);
   setFrame(card);
-  if (commit(zoomStart)) zoomStart = null;
+  if (pushUndo(zoomBefore)) zoomBefore = null;
 }
 
 // ── Zooming the collage ── the same gestures outside the photos (on the collage's outside border or beyond): smaller,
 // down to the whole collage in view, or back up to its full width. Only the view: not saved, not an undo step.
-let zoom = 1;
-function setZoom(to) {
+let viewZoom = 1;
+function setViewZoom(to) {
   const room = main.clientHeight - 2 * parseFloat(getComputedStyle(main).paddingTop);
-  const full = collage.getBoundingClientRect().height / zoom;   // the collage's height at full width
+  const full = collage.getBoundingClientRect().height / viewZoom;   // the collage's height at full width
   to = clamp(to, Math.min(1, room / full), 1);
-  if (Math.abs(to - zoom) > 1e-4) collage.style.setProperty('--zoom', zoom = to);
+  if (Math.abs(to - viewZoom) > 1e-4) collage.style.setProperty('--view-zoom', viewZoom = to);
 }
-const fitting = new ResizeObserver(() => setZoom(zoom));   // a shorter collage or a taller window: no smaller than needed
-fitting.observe(main);
-fitting.observe(collage);
+const zoomLimiter = new ResizeObserver(() => setViewZoom(viewZoom));   // a shorter collage or a taller window: no smaller than needed
+zoomLimiter.observe(main);
+zoomLimiter.observe(collage);
 main.onwheel = e => {
   if (!e.ctrlKey && !e.altKey) return;
   e.preventDefault();   // inside the collage too: a pinch on the borders between photos would zoom the whole page
-  const r = collage.getBoundingClientRect(), b = border();
+  const r = collage.getBoundingClientRect(), b = borderPx();
   if (e.clientX > r.left + b && e.clientX < r.right - b && e.clientY > r.top + b && e.clientY < r.bottom - b) return;
-  const at = clamp((e.clientY - r.top) / r.height, 0, 1);   // the collage's point level with the pointer stays there
-  setZoom(zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)));
+  const stay = clamp((e.clientY - r.top) / r.height, 0, 1);   // the collage's point level with the pointer stays there
+  setViewZoom(viewZoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)));
   const now = collage.getBoundingClientRect();
-  main.scrollTop += now.top + at * now.height - e.clientY;
+  main.scrollTop += now.top + stay * now.height - e.clientY;
 };
 
-// ── Cropping ── the whole photo with a box: drag inside it to move, its handles to resize. The card takes its shape.
+// ── Cropping ── the whole photo with a box: drag inside it to move, its grips to resize. The card takes its shape.
 // What's written on it (and an HTML card's size and colour) in a pane beside it, which the HTML button opens and
 // closes: open to start if something's written. Drawn again with ↻, not as it's typed (half-typed HTML would show), the
 // size and colour too; the crop box is kept (it's fractions of the page). A click outside doesn't close it: what's been
 // typed would be lost. Done: one undo step. The same dialog previews a picker photo.
-let editing, box;   // the card being cropped, and the crop box as edited ({x, y, w, h} fractions)
+let editing, cropBox;   // the card being cropped, and the crop box as edited ({x, y, w, h} fractions)
 function openCrop(card) {
   editing = card;
-  box = { ...card.crop };
+  cropBox = { ...card.crop };
   $('cropper').classList.toggle('html-card', !!card.color);
-  writing(!!card.html);
+  toggleHtmlPane(!!card.html);
   $('markup').value = card.html ?? '';
   $('html-color').value = card.color ?? '#ffffff';
   $('html-w').value = card.width;
   $('html-h').value = Math.round(card.width / card.ratio);
   $('ai-prompt').textContent = 'Copy AI prompt';
   setSrc($('layer'), card.layer.getAttribute('src'));
-  showBox();
-  view(card.firstChild.src, true);
+  showCropBox();
+  showCropper(card.firstChild.src, true);
 }
 // A picker photo (double-clicked) in the same dialog, at the same size: its card's copy for the screen, made as when
 // it's first used.
-async function preview(pick) {
-  const card = await cardFor(pick.name);
-  if (card) view(card.firstChild.src);
+async function preview(tile) {
+  const card = await cardFor(tile.name);
+  if (card) showCropper(card.firstChild.src);
 }
-// The photo in the dialog: to crop it (crop: true, with the box, HTML pane and buttons, and a click outside doesn't
+// The photo in the dialog: to crop it (cropping: true, with the box, HTML pane and buttons, and a click outside doesn't
 // close it), or just to look at it (a click outside or Esc closes it).
-function view(src, crop) {
-  $('cropper').classList.toggle('preview', !crop);
-  $('cropper').closedBy = crop ? 'closerequest' : 'any';
+function showCropper(src, cropping) {
+  $('cropper').classList.toggle('preview', !cropping);
+  $('cropper').closedBy = cropping ? 'closerequest' : 'any';
   $('photo').src = src;
   $('cropper').showModal();
 }
 // The HTML pane open (on: true), shut (false), or the other way (none). The button says which, for screen readers.
-const writing = on => $('html-toggle').ariaExpanded = $('cropper').classList.toggle('writing', on);
-$('html-toggle').onclick = () => writing();
+const toggleHtmlPane = on => $('html-toggle').ariaExpanded = $('cropper').classList.toggle('html-open', on);
+$('html-toggle').onclick = () => toggleHtmlPane();
 // The page as set in the pane, [width, ratio]: an HTML card's size (each side 100–2000 px); a photo's own, pageWidth
 // wide.
-function sizeSet() {
+function pageSize() {
   if (!editing.color) return [pageWidth, editing.ratio];
   const [w, h] = ['html-w', 'html-h'].map(id => $(id).value = clamp(Math.round($(id).value), 100, 2000));
   return [w, w / h];
 }
 $('redraw').onclick = () => {
-  const [width, ratio] = sizeSet();
-  if (editing.color) setSrc($('photo'), blank($('html-color').value, ratio));
-  setSrc($('layer'), svg($('markup').value, ratio, width));
+  const [width, ratio] = pageSize();
+  if (editing.color) setSrc($('photo'), colorImage($('html-color').value, ratio));
+  setSrc($('layer'), htmlImage($('markup').value, ratio, width));
 };
 // A prompt for an AI chat to write HTML for this page (its size: as set in the pane), with the request typed after it:
-// what the page does (as svg() makes it), then what to write. One name for each thing (the page, an element, a drawing,
-// a gap). It asks for what we'd write: no wrapper or position, nothing for the middle, auto margins for the top or
-// bottom with a gap from the edge, no background (the card shows through), words with a drawing in its <svg> (not
-// placed over it by hand), the least HTML, nothing taken from the examples (hence "for other requests"). Says so on
-// the button until the editor is next opened. The request: what's written after "Request:" in a comment (AI Prompt's).
+// what the page does (as htmlImage() makes it), then what to write. One name for each thing (the page, an element, a
+// drawing, a gap). It asks for what we'd write: no wrapper or position, nothing for the middle, auto margins for the
+// top or bottom with a gap from the edge, no background (the card shows through), words with a drawing in its <svg>
+// (not placed over it by hand), the least HTML, nothing taken from the examples (hence "for other requests"). Says so
+// on the button until the editor is next opened. The request: what's written after "Request:" in a comment (AI Prompt's).
 $('ai-prompt').onclick = async () => {
-  const [w, ratio] = sizeSet(), h = Math.round(w / ratio);
+  const [w, ratio] = pageSize(), h = Math.round(w / ratio);
   const request = $('markup').value.match(/Request:([^]*?)-->/)?.[1].trim() ?? '';
   await navigator.clipboard.writeText(`Write HTML for a page ${w} px wide and ${h} px tall. The page is shown as a still image over a photo or a plain colour.
 
@@ -1605,69 +1604,70 @@ Examples of the style, for other requests:
 Request: ${request}`);
   $('ai-prompt').textContent = 'Copied ✓';
 };
-function showBox() {
-  const at = { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` };
-  Object.assign($('box').style, at);
-  Object.assign($('hole').style, at);
+function showCropBox() {
+  const bounds = { left: `${cropBox.x * 100}%`, top: `${cropBox.y * 100}%`, width: `${cropBox.w * 100}%`, height: `${cropBox.h * 100}%` };
+  Object.assign($('crop-box').style, bounds);
+  Object.assign($('hole').style, bounds);
 }
-$('box').onpointerdown = e => {
-  const edges = e.target.dataset.e ?? '', s = { ...box };
-  track($('box'), e, (e, dx, dy) => {
+$('crop-box').onpointerdown = e => {
+  const grip = e.target.dataset.grip ?? '', s = { ...cropBox };
+  track($('crop-box'), e, (e, dx, dy) => {
     dx /= $('photo').clientWidth, dy /= $('photo').clientHeight;   // as fractions of the photo
-    if (!edges) box.x = clamp(s.x + dx, 0, 1 - s.w), box.y = clamp(s.y + dy, 0, 1 - s.h);
-    if (edges.includes('w')) box.x = clamp(s.x + dx, 0, s.x + s.w - minCrop), box.w = s.x + s.w - box.x;
-    if (edges.includes('e')) box.w = clamp(s.w + dx, minCrop, 1 - s.x);
-    if (edges.includes('n')) box.y = clamp(s.y + dy, 0, s.y + s.h - minCrop), box.h = s.y + s.h - box.y;
-    if (edges.includes('s')) box.h = clamp(s.h + dy, minCrop, 1 - s.y);
-    showBox();
+    if (!grip) cropBox.x = clamp(s.x + dx, 0, 1 - s.w), cropBox.y = clamp(s.y + dy, 0, 1 - s.h);
+    if (grip.includes('w')) cropBox.x = clamp(s.x + dx, 0, s.x + s.w - minCrop), cropBox.w = s.x + s.w - cropBox.x;
+    if (grip.includes('e')) cropBox.w = clamp(s.w + dx, minCrop, 1 - s.x);
+    if (grip.includes('n')) cropBox.y = clamp(s.y + dy, 0, s.y + s.h - minCrop), cropBox.h = s.y + s.h - cropBox.y;
+    if (grip.includes('s')) cropBox.h = clamp(s.h + dy, minCrop, 1 - s.y);
+    showCropBox();
   });
 };
-$('whole').onclick = () => { box = { x: 0, y: 0, w: 1, h: 1 }; showBox(); };
+$('whole').onclick = () => { cropBox = { x: 0, y: 0, w: 1, h: 1 }; showCropBox(); };
 $('cancel').onclick = () => $('cropper').close();
 $('done').onclick = () => {
-  const [width, ratio] = sizeSet();
-  animate(recorded(() => {
+  const [width, ratio] = pageSize();
+  slide(undoable(() => {
     Object.assign(editing, { html: $('markup').value }, editing.color && { color: $('html-color').value, ratio, width });
-    paint(editing);
-    editing.crop = box;
-    draw(editing);
+    makeImages(editing);
+    editing.crop = cropBox;
+    applyCrop(editing);
     setFrame(editing);
   }));
   $('cropper').close();
 };
 
-// ── Border and colour ── as set on the collage (--t, --c), where layout() and Export read them: the controls run
-// ahead while being dragged. Each control's own value is used (the slider's is a whole number, 30 at most).
-function setBorder(t) {
-  $('border').value = t;
-  collage.style.setProperty('--t', $('border').value);
+// ── Border and colour ── as set on the collage (--border-permille, --collage-color), where layout() and Export read
+// them: the controls run ahead while being dragged. Each control's own value is used (the slider's is a whole number,
+// 30 at most).
+function setBorder(value) {
+  $('border').value = value;
+  collage.style.setProperty('--border-permille', $('border').value);
 }
 function setColor(color) {
   $('color').value = color;
-  collage.style.setProperty('--c', $('color').value);
+  collage.style.setProperty('--collage-color', $('color').value);
 }
 setBorder($('border').value);
 setColor($('color').value);
-let adjusting;   // the layout before a slider or colour-picker drag: one undo step when it ends
-$('border').oninput = () => { adjusting ??= layout(); setBorder($('border').value); };
-$('color').oninput = () => { adjusting ??= layout(); setColor($('color').value); };
-$('border').onchange = $('color').onchange = () => { commit(adjusting); adjusting = undefined; };
+let adjustBefore;   // the layout before a slider or colour-picker drag: one undo step when it ends
+$('border').oninput = () => { adjustBefore ??= layout(); setBorder($('border').value); };
+$('color').oninput = () => { adjustBefore ??= layout(); setColor($('color').value); };
+$('border').onchange = $('color').onchange = () => { pushUndo(adjustBefore); adjustBefore = undefined; };
 
 // ── Undo and redo ── a step is the layout() from before a change. Cards are kept (`made`), so going back just puts
 // them back.
 const undos = [], redos = [];
 // Keep `before` as an undo step if the layout has changed since; says whether it did.
-function commit(before) {
+function pushUndo(before) {
   if (!before || before === layout()) return false;
   undos.push(before);
   redos.length = 0;
   return true;
 }
-// `change` as one step, for animate (which runs it a moment later).
-const recorded = change => () => {
+// `change` as one step, for slide (which runs it a moment later).
+const undoable = change => () => {
   const before = layout();
   change();
-  commit(before);
+  pushUndo(before);
 };
 // Undo: step(undos, redos); redo: step(redos, undos). Each records the way back on the other stack. The view stays
 // where it was (emptied by restore, the collage and tray would scroll back to the start), and the first card whose
@@ -1682,7 +1682,7 @@ function step(from, to) {
     return JSON.stringify([card.closest('#tray') ? 'tray' : 'collage', path, entry(card)]);
   };
   const was = new Map(allCards().map(card => [card, where(card)])), scrolled = [main.scrollTop, tray.scrollLeft];
-  animate(() => {
+  slide(() => {
     to.push(layout()); restore(JSON.parse(back));
     [main.scrollTop, tray.scrollLeft] = scrolled;
     allCards().find(card => was.get(card) !== where(card))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1693,12 +1693,12 @@ function step(from, to) {
 // typing). Esc clears the picker's selection and the tray's.
 addEventListener('keydown', e => {
   const dialog = document.querySelector('dialog[open]');
-  if (e.key === 'Escape' && !dialog) [...selected(), ...selected(tray)].forEach(p => p.classList.remove('selected')), update();
+  if (e.key === 'Escape' && !dialog) [...selected(), ...selected(tray)].forEach(el => el.classList.remove('selected')), update();
   if (!(e.metaKey || e.ctrlKey) || dialog) return;
-  const key = e.key.toLowerCase();
-  if (key === 'z') e.shiftKey ? step(redos, undos) : step(undos, redos);
-  else if (key === 'y') step(redos, undos);
-  else if (key === 's') $('save-btn').matches(':disabled') || save();   // greyed by the fieldset too
+  const letter = e.key.toLowerCase();
+  if (letter === 'z') e.shiftKey ? step(redos, undos) : step(undos, redos);
+  else if (letter === 'y') step(redos, undos);
+  else if (letter === 's') $('save-btn').matches(':disabled') || save();   // greyed by the fieldset too
   else return;
   e.preventDefault();
 });
@@ -1709,38 +1709,38 @@ addEventListener('keydown', e => {
 let size = { width: 3000 };
 function setSize(to) {
   size = to;
-  $('width').value = size.width;
-  $('height').value = size.height ?? '';
-  showSize();
+  $('size-w').value = size.width;
+  $('size-h').value = size.height ?? '';
+  showReadout();
 }
-function showSize() {
+function showReadout() {
   const r = collage.getBoundingClientRect(), height = Math.round(r.height * size.width / r.width);
-  const off = height - size.height, list = cards(), photos = list.filter(card => !card.color).length, htmls = list.length - photos;
+  const off = height - size.height, list = collageCards(), photos = list.filter(card => !card.color).length, htmls = list.length - photos;
   const count = `${photos} photo${photos !== 1 ? 's' : ''}` + (htmls ? `, ${htmls} HTML card${htmls > 1 ? 's' : ''}` : '');
   const jpeg = `${size.width} × ${height} px` + (!size.height ? '' : Math.abs(off) <= 1 ? ' ✓' : `: ${Math.abs(off)} too ${off > 0 ? 'tall' : 'short'}`);
-  const parts = !dir ? [] : !list.length ? ['', collageName(), ''] : [count, collageName(), jpeg];
-  $('size').replaceChildren(...parts.map(text => Object.assign(document.createElement('span'), { textContent: text })));
-  $('fit').disabled = !list.length || !size.height;
+  const texts = !dir ? [] : !list.length ? ['', collageName(), ''] : [count, collageName(), jpeg];
+  $('readout').replaceChildren(...texts.map(text => Object.assign(document.createElement('span'), { textContent: text })));
+  $('fit-height').disabled = !list.length || !size.height;
 }
-new ResizeObserver(showSize).observe(collage);
+new ResizeObserver(showReadout).observe(collage);
 // A card's size in the JPEG, "W × H px"
 function jpegSize(card) {
-  const k = size.width / collage.getBoundingClientRect().width, r = card.getBoundingClientRect();
-  return `${Math.round(r.width * k)} × ${Math.round(r.height * k)} px`;
+  const scale = size.width / collage.getBoundingClientRect().width, r = card.getBoundingClientRect();
+  return `${Math.round(r.width * scale)} × ${Math.round(r.height * scale)} px`;
 }
-$('width').onchange = $('height').onchange = () => {
-  const read = input => input.value ? clamp(Math.round(input.value), 100, 30000) : undefined, before = layout();
-  setSize({ width: read($('width')) ?? 3000, height: read($('height')) });
-  commit(before);
+$('size-w').onchange = $('size-h').onchange = () => {
+  const pxOf = input => input.value ? clamp(Math.round(input.value), 100, 30000) : undefined, before = layout();
+  setSize({ width: pxOf($('size-w')) ?? 3000, height: pxOf($('size-h')) });
+  pushUndo(before);
 };
 // Fit height: the collage made as much taller or shorter as it's off the height set, like any stack (shares): its
 // rows share the change by their heights, the borders between them as they are. Each photo changes as when its row's
 // edge is dragged.
-$('fit').onclick = () => {
+$('fit-height').onclick = () => {
   const r = collage.getBoundingClientRect(), d = size.height * r.width / size.width - r.height;
   const parts = shares(collage), crops = grown(parts, d);
   if (!crops) return say('Too far to fit: change the rows first');
-  animate(recorded(() => show(parts, crops)));
+  slide(undoable(() => setCrops(parts, crops)));
 };
 
 // ── Export ── the collage as on screen, at the size set, drawn from the full-size photos. With a height set, that's the
@@ -1751,18 +1751,18 @@ $('export').onclick = async () => {
   try {
     // Every photo's place and crop as at the click: the collage may change while the files are read
     const origin = collage.getBoundingClientRect(), scale = size.width / origin.width;
-    const parts = cards().map(card => [card, card.getBoundingClientRect(), { ...card.crop }]);
+    const toDraw = collageCards().map(card => [card, card.getBoundingClientRect(), { ...card.crop }]);
     const canvas = new OffscreenCanvas(size.width, size.height ?? Math.round(origin.height * scale));
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = collage.style.getPropertyValue('--c');
+    ctx.fillStyle = collage.style.getPropertyValue('--collage-color');
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (const [card, r, { x, y, w, h }] of parts) {
+    for (const [card, r, { x, y, w, h }] of toDraw) {
       const to = [(r.left - origin.left) * scale, (r.top - origin.top) * scale, r.width * scale, r.height * scale];
       // A photo from its file (an HTML card's: its <img>), then what's written on it (its layer), the same part of each.
       // SVG <img>s straight, sharp at any size: through createImageBitmap they'd mark the canvas as unsafe (tainted),
       // and the JPEG couldn't be made.
-      const photo = card.color ? card.firstChild : await createImageBitmap(await fileAt(card.name));
+      const photo = card.color ? card.firstChild : await createImageBitmap(await fileOf(card.name));
       for (const image of [photo, card.layer.getAttribute('src') && card.layer]) if (image) {
         const W = image.naturalWidth ?? image.width, H = image.naturalHeight ?? image.height;
         ctx.drawImage(image, x * W, y * H, w * W, h * H, ...to);
