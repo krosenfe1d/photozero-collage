@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 18:57 -->
+<!-- 2026-12-11 22:58 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1177,7 +1177,7 @@ collage.onpointermove = e => e.buttons || light(edgeAt(e));
 collage.onpointerleave = e => e.buttons || unlight();
 main.addEventListener('scroll', unlight);   // the photos move away from it
 main.addEventListener('wheel', unlight);
-addEventListener('keydown', unlight);
+addEventListener('keydown', e => e.key === 'Alt' || unlight());   // a key can move the photos; Option/Alt alone doesn't
 collage.addEventListener('pointerdown', e => {   // before the card's own (moving it)
   const edge = edgeAt(e);
   if (!edge || e.button !== 0 || e.target.closest('.remove')) return;
@@ -1202,7 +1202,9 @@ ondblclick = e => {
 // An edge dragged by d: of its `sides`, the first d taller (`wide`: wider), the second, if any, d shorter (narrower),
 // each photo keeping its width (height); everything in a row gets it all, a stack's rows share it by their heights,
 // and the other way round for `wide` (see shares). Each crop stretches steadily, never jumping (a double-click on the
-// edge shows the photos' own crops). While it's dragged, every card it changes gives its size in the JPEG at its top
+// edge shows the photos' own crops). The edge slides over the photos: each keeps its side away from the edge where it
+// was (its top or left, the second its bottom or right); with Option/Alt held (pressed before or during), their centres
+// instead. While it's dragged, every card it changes gives its size in the JPEG at its top
 // (`data-size`).
 function resize(edge, e) {
   const { wide } = edge, before = layout();
@@ -1214,7 +1216,7 @@ function resize(edge, e) {
   });
   label();
   track(edge.sides[0].closest('.row'), e, (e, dx, dy) => {
-    const d = wide ? dx : dy, crops = sides.map(side => grown(side.parts, side.sign * d, wide));
+    const d = wide ? dx : dy, crops = sides.map((side, i) => grown(side.parts, side.sign * d, wide, e.altKey ? 0.5 : i));
     if (crops.includes(null)) return;   // as far as it goes
     show(parts, crops.flat());
     label();
@@ -1287,9 +1289,9 @@ function shares(item, wide = false, share = 1) {
 
 // The crops for `parts` (from shares) once their item is d px taller (`wide`: wider); nothing if that would take a
 // photo under minSize or minCrop (the limits for every change of size: a row's edge, the line between two side by
-// side, Fit height). As shares of the collage's width, the same at any window size or zoom.
-function grown(parts, d, wide = false) {
-  const crops = parts.map(({ crop, size, share }) => stretch(crop, 1 + d * share / size, wide)), least = minSize * collage.offsetWidth;
+// side, Fit height). As shares of the collage's width, the same at any window size or zoom. `at`: see stretch.
+function grown(parts, d, wide = false, at = 0.5) {
+  const crops = parts.map(({ crop, size, share }) => stretch(crop, 1 + d * share / size, wide, at)), least = minSize * collage.offsetWidth;
   const fine = parts.every(({ size, share }) => size + d * share >= least) && crops.every(c => c.w >= minCrop && c.h >= minCrop);
   return fine ? crops : null;
 }
@@ -1301,14 +1303,15 @@ function show(parts, crops) {
 }
 
 // A crop for its card made k times as tall at the same width. The card is a window on the photo at the same zoom:
-// taller shows more above and below; once the photo has no more, it zooms in to fill the width. Centre kept.
-// `wide`: k times as wide at the same height, the same sideways.
-function stretch(crop, k, wide = false) {
-  if (wide) return turned(stretch(turned(crop), k));
+// taller shows more above and below; once the photo has no more, it zooms in to fill the width. `at` is where it
+// stays put: 0 its top (it changes at the bottom), 1 its bottom, 0.5 its centre (more or less above and below alike).
+// `wide`: k times as wide at the same height, the same sideways (0: its left).
+function stretch(crop, k, wide = false, at = 0.5) {
+  if (wide) return turned(stretch(turned(crop), k, false, at));
   const { x, y, w, h } = crop;
   let w2 = w, h2 = h * k;
   if (h2 > 1) w2 = w / h2, h2 = 1;
-  return { x: clamp(x + (w - w2) / 2, 0, 1 - w2), y: clamp(y + (h - h2) / 2, 0, 1 - h2), w: w2, h: h2 };
+  return { x: clamp(x + (w - w2) / 2, 0, 1 - w2), y: clamp(y + (h - h2) * at, 0, 1 - h2), w: w2, h: h2 };
 }
 const turned = ({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w });   // across for down
 
@@ -1430,6 +1433,8 @@ $('divider').onpointerdown = e => {
     document.body.style.setProperty('--picker', `${clamp(width - dx, least, innerWidth * 0.6)}px`);
   }, () => (sizing(false), keepSizes()), 'ew');
 };
+// Double-clicked, it goes back to how it opens: its width and its photos' smallest size as in the stylesheet.
+$('divider').ondblclick = () => (document.body.style.removeProperty('--picker'), document.body.style.removeProperty('--tile'), keepSizes());
 
 // ── Tray ── the shortlist along the bottom: one row of cards, selected as in the picker (see Picker), dragged as in
 // the collage (see Moving cards).
@@ -1439,11 +1444,12 @@ $('divider').onpointerdown = e => {
 $('all-to-tray').onclick = () => animate(recorded(() => place(cards(), { line: 'tray' })));
 $('all-to-collage').onclick = () => animate(recorded(() => place([...tray.children], { line: 'end' })));
 $('clear-tray').onclick = () => animate(recorded(() => tray.replaceChildren()));
-// Its top edge sets its photos' height (one row, from 90 px to 40% of the window).
+// Its top edge sets its photos' height (one row, from 90 px to 40% of the window); double-clicked, back to 90 px.
 $('tray-edge').onpointerdown = e => {
   const height = parseFloat(document.body.style.getPropertyValue('--tray')) || 90;
   track(e.target, e, (e, dx, dy) => document.body.style.setProperty('--tray', `${clamp(height - dy, 90, innerHeight * 0.4)}px`), keepSizes, 'ns');
 };
+$('tray-edge').ondblclick = () => (document.body.style.removeProperty('--tray'), keepSizes());
 
 // ── Zooming in a card ── pinch (Chrome sends it as Ctrl + wheel) or Option/Alt + scroll, about the pointer.
 // Plain scrolling still scrolls the page. One undo step per gesture: wheel events on one card less than 0.5 s apart.

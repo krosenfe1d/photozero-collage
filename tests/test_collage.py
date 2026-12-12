@@ -7,7 +7,7 @@ with headless Chromium.
     pip install playwright && playwright install chromium
     python tests/test_collage.py
 """
-import asyncio, functools, http.server, json, os, socketserver, sys, threading
+import asyncio, functools, http.server, json, os, socketserver, subprocess, sys, threading, time
 from playwright.async_api import async_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,9 +42,10 @@ SETUP = """async () => {
   document.head.insertAdjacentHTML('beforeend', '<style>::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 1ms !important; }</style>');
 }"""
 
-ok = []
+ok, failed, START = [], [], time.time()
 def check(name, got, want):
     ok.append(got == want)
+    if got != want: failed.append(name)
     print(('PASS ' if got == want else 'FAIL ') + name, '' if got == want else f'got {got!r} want {want!r}')
 
 NUMBER = "card => parseInt(card.name.slice(8))"   # "./photo 5.jpg" → 5
@@ -162,7 +163,9 @@ async def main():
         least = await divider_by(1000)
         check('dragged far narrower: 1 on a line, no smaller than Option set it, not cut off',
               [len(least), round(least[0]) >= round(mid[0]), await pg.evaluate("picks.scrollWidth <= picks.clientWidth")], [1, True, True])
-        await pg.evaluate("document.body.style.removeProperty('--picker'); document.body.style.removeProperty('--tile')")
+        await pg.locator('#divider').dblclick(); await settle()
+        check('double-click the divider: back to 2 on a line at 100 px, as it opens, and kept so',
+              [len(await columns()), await pg.evaluate("[document.body.style.cssText, localStorage.sizes]")], [2, ['', '']])
 
         # ── The collage: rows fill the width, all cards in a row one height; its width ──
         even = await pg.evaluate("""[...collage.children].every(row => { const cards = [...row.children].map(card => card.getBoundingClientRect());
@@ -347,10 +350,11 @@ async def main():
         check('the edge under a row, dragged down: every card 80 px taller, same widths',
               [round(taller[k]['h'] - start[k]['h']) for k in start] + [all(abs(taller[k]['w'] - start[k]['w']) < 1 for k in start)], [80] * len(start) + [True])
         strip, taller_strip, whole = start['7']['crop'], taller['7']['crop'], taller['6']['crop']
-        check('…the strip shows more above and below; the whole photo zooms in to fill',
-              [taller_strip['h'] > strip['h'], round(taller_strip['w'], 4) == round(strip['w'], 4), whole['h'], whole['w'] < 1], [True, True, 1, True])
+        check('…the strip shows more below, its top kept; the whole photo zooms in to fill',
+              [taller_strip['h'] > strip['h'], round(taller_strip['y'], 4) == round(strip['y'], 4), round(taller_strip['w'], 4) == round(strip['w'], 4),
+               whole['h'], whole['w'] < 1], [True, True, True, 1, True])
         await resize_row(i, -160); shorter = (await sizes())['6']['crop']
-        check('dragged up: shorter, trimming top and bottom, width kept', [shorter['h'] < 1, round(shorter['w'], 4) == round(whole['w'], 4)], [True, True])
+        check('dragged up: shorter, trimming the bottom, its top and width kept', [shorter['h'] < 1, shorter['y'], round(shorter['w'], 4) == round(whole['w'], 4)], [True, 0, True])
         check('a resize leaves the photos’ own crops alone', [await own_crop(6), await own_crop(7)], [False, False])
         await resize_row(i, 120); await option_drag(6, 0, -30)   # 6 panned by hand: that's its own crop now
         panned = await crop(6)
@@ -367,7 +371,16 @@ async def main():
               [lit[0].startswith('down'), lit[1], round(after[str(a)]['w'] - start[str(a)]['w']), round(after[str(b)]['w'] - start[str(b)]['w']),
                all(abs(after[k]['h'] - start[k]['h']) < 0.5 for k in start), await pg.evaluate("collage.offsetHeight") == tall],
               [True, True, 40, -40, True, True])
-        await pg.mouse.dblclick(x + 40, y); await settle()
+        left, right = lambda c: round(c['x'], 4), lambda c: round(c['x'] + c['w'], 4)
+        middle = lambda c: round(c['x'] + c['w'] / 2, 4)
+        crops = [after[str(n)]['crop'] for n in (a, b)]
+        check('…it slides over them: the first’s left side kept, the second’s right side',
+              [left(crops[0]), right(crops[1])], [left(start[str(a)]['crop']), right(start[str(b)]['crop'])])
+        await pg.keyboard.down('Alt'); await drag_by(x + 40, y, -20, 0); await pg.keyboard.up('Alt'); centred = await sizes()
+        grew = centred[str(b)]['crop']
+        check('…with Option held: both keep their centres (unless the photo has no more on one side)',
+              [middle(centred[str(a)]['crop']), middle(grew) == middle(crops[1]) or left(grew) == 0 or right(grew) == 1], [middle(crops[0]), True])
+        await pg.mouse.dblclick(x + 20, y); await settle()
         check('double-click it: both show their own crops', [await own_crop(a), await own_crop(b)], [True, True])
 
         # ── Size: 2560 × 1440, then Fit height ──
@@ -417,7 +430,9 @@ async def main():
         check('dragging the tray’s top edge: its photos 60 px taller, still one row; at most 40% of the window',
               [taller[0], len(taller[1]), tallest[0]], [[150], 1, [360]])
         check('…kept in the browser for next time, with the picker’s sizes', await pg.evaluate("localStorage.sizes === document.body.style.cssText"), True)
-        await pg.evaluate("document.body.style.removeProperty('--tray')")
+        await pg.locator('#tray-edge').dblclick(); await settle()
+        check('double-click the tray’s top edge: back to 90 px, and kept so',
+              [(await tray_sizes())[0], await pg.evaluate("localStorage.sizes")], [[90], ''])
         in_tray_selected = lambda: pg.evaluate(f"selected(tray).map({NUMBER})")
         await card(6).click(); await card(1).click(modifiers=['ControlOrMeta'])
         await card(4).scroll_into_view_if_needed(); before = await layout()
@@ -608,4 +623,17 @@ async def main():
         await browser.close()
     print(f'{sum(ok)}/{len(ok)} passed'); sys.exit(0 if all(ok) else 1)
 
-asyncio.run(main())
+# Every run logged in tests/runs.log (not in git): when, how many passed, how long, on which commit, and the checks
+# that failed (a crash too). Under a failure, Claude adds its cause: a real bug, a test out of date, or flaky.
+def log():
+    commit = subprocess.run(['git', '-C', ROOT, 'describe', '--always', '--dirty= + changes'], capture_output=True, text=True).stdout.strip()
+    with open(os.path.join(ROOT, 'tests', 'runs.log'), 'a') as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M')}  {sum(ok)}/{len(ok)} passed  {round(time.time() - START)} s  {commit}\n")
+        f.writelines(f'  FAIL {name}\n' for name in failed)
+
+try:
+    asyncio.run(main())
+except Exception as e:
+    failed.append(f'crashed: {type(e).__name__}: {str(e).splitlines()[0]}'); raise
+finally:
+    log()

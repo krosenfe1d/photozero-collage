@@ -22,3 +22,5 @@ End-to-end tests drive the page in headless Chromium with a simulated folder of 
 pip install playwright && playwright install chromium
 python tests/test_collage.py
 ```
+
+Each run adds a line to `tests/runs.log` (kept out of git): when, how many checks passed, how long it took, the commit, and any checks that failed.
