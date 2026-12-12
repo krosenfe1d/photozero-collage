@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 22:58 -->
+<!-- 2026-12-11 23:00 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1216,7 +1216,7 @@ function resize(edge, e) {
   });
   label();
   track(edge.sides[0].closest('.row'), e, (e, dx, dy) => {
-    const d = wide ? dx : dy, crops = sides.map((side, i) => grown(side.parts, side.sign * d, wide, e.altKey ? 0.5 : i));
+    const d = wide ? dx : dy, crops = sides.map((side, i) => grown(side.parts, side.sign * d, wide, e.altKey ? 0.5 : i));   // i 0: top or left kept, 1: bottom or right
     if (crops.includes(null)) return;   // as far as it goes
     show(parts, crops.flat());
     label();
@@ -1303,7 +1303,7 @@ function show(parts, crops) {
 }
 
 // A crop for its card made k times as tall at the same width. The card is a window on the photo at the same zoom:
-// taller shows more above and below; once the photo has no more, it zooms in to fill the width. `at` is where it
+// taller shows more of it; once the photo has no more, it zooms in to fill the width. `at` is where it
 // stays put: 0 its top (it changes at the bottom), 1 its bottom, 0.5 its centre (more or less above and below alike).
 // `wide`: k times as wide at the same height, the same sideways (0: its left).
 function stretch(crop, k, wide = false, at = 0.5) {
