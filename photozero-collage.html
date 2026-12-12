@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-11 23:12 -->
+<!-- 2026-12-12 00:44 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -427,11 +427,7 @@ function restore(plan) {
     return card;
   });
   // A stack's rows from the plan (layout's toPlan is the way there)
-  const fromPlan = rows => rows.map(list => {
-    const row = newRow();
-    row.append(...list.flatMap(item => item.stack ? [newStack(fromPlan(item.stack))] : these([item])));
-    return row;
-  });
+  const fromPlan = rows => rows.map(list => newRow(list.flatMap(item => item.stack ? [newStack(fromPlan(item.stack))] : these([item]))));
   collage.append(...fromPlan(plan.rows));
   tray.replaceChildren(...these(plan.tray ?? []));
   zapped = new Set(plan.zapped);
@@ -1019,7 +1015,7 @@ function autoScroll(e) {
 //   D  beside a photo or a stack, as tall as its row (at: it)
 // The photo under the pointer decides (on the border, the nearest one): its middle replaces it (one photo only);
 // elsewhere its nearest edge. Further in than `outerEdge`, the line along that edge just for this photo (C, D);
-// within `outerEdge`, or on the border, the line along the biggest row or stack whose edge it also is (A, D). Also
+// within `outerEdge`, or on the border, the line along the outermost row or stack whose edge it also is (A, D). Also
 // says which photo decided (`card`) and how far in from that edge the pointer is (`distance`; on the border, < 0).
 // The edges lit up under the pointer (Edges) go by the same lines and sizes.
 const outerEdge = 5, ownEdge = 8;   // px in from a photo's edge: the whole row's or stack's line; then this photo's
@@ -1037,54 +1033,59 @@ function dropTarget(e, one) {
   // Distances in from each edge (on the border, the edge facing the pointer is the one below 0)
   const [side, distance] = Object.entries({ left: x - r.left, right: r.right - x, top: y - r.top, bottom: r.bottom - y })
     .reduce((nearest, edge) => edge[1] < nearest[1] ? edge : nearest);
-  return { ...line(card, side, distance < outerEdge), card, distance };
+  return { ...dropLine(card, side, distance < outerEdge), card, distance };
 }
-function line(card, side, outer) {
-  const after = side === 'right' || side === 'bottom', end = el => el === (after ? el.parentElement.lastChild : el.parentElement.firstChild);
-  if (/left|right/.test(side)) {   // beside this photo; on the border, beside the biggest stack whose side it is too
-    let at = card;
-    while (outer && end(at) && at.parentElement.parentElement !== collage) at = at.parentElement.parentElement;
-    return { line: 'D', at, after };
+function dropLine(card, side, outer) {
+  const after = side === 'right' || side === 'bottom', wide = !/top|bottom/.test(side);
+  if (!outer) return { line: wide ? 'D' : 'C', at: card, after };
+  // On the border: by the outermost thing whose edge it is, of those in a line along it (beside one in a row, D; by a
+  // row in a stack, A)
+  const at = outward(card, after, wide).filter(el => el.parentElement.matches(wide ? '.row' : '.stack')).at(-1);
+  return { line: wide ? 'D' : 'A', at, after };
+}
+// The photo and what holds it, from the inside out, while its edge (top or bottom, `after`: bottom; `wide`: left or
+// right) is theirs too: its row, that row's stack, that stack's row… up to the collage. Drops go by the outermost of
+// them (dropLine); a photo's own edge spans with any of them (reach).
+function outward(card, after, wide) {
+  const chain = [];
+  for (let el = card; el !== collage; el = el.parentElement) {
+    chain.push(el);
+    const holder = el.parentElement;   // a row runs across, a stack down: one along the edge shares it only at its end
+    if (holder.matches(wide ? '.row' : '.stack') && el !== (after ? holder.lastChild : holder.firstChild)) break;
   }
-  if (!outer) return { line: 'C', at: card, after };
-  let at = card.parentElement;   // a new row by this photo's; out to the biggest row whose top or bottom it is too
-  while (end(at) && at.parentElement !== collage) at = at.parentElement.parentElement;
-  return { line: 'A', at, after };
+  return chain;
 }
 
 // The drop place's marker: a bar on the line, in the middle of the border, as long as what the photos go beside; a
-// ring round a photo to replace (or, as wide, from `top` to `bottom`: a photo spanning rows); the tray or the space
-// around the collage lit up.
+// ring round a photo to replace (or `box`: round what's spanning, as it would be); the tray or the space around the
+// collage lit up.
 function mark(target) {
   document.querySelector('[data-drop]')?.removeAttribute('data-drop');
   const bar = $('marker');
   bar.hidden = !target?.at;
   if (!target) return;
   if (!target.at) return { tray, end: main }[target.line].dataset.drop = '';
-  const { line, at, after } = target, r = at.getBoundingClientRect();
-  const half = border() / 2;
-  let box = 'top' in target ? { left: r.left, width: r.width, top: target.top, height: target.bottom - target.top } : r;
-  if ('AC'.includes(line)) box = { left: r.left, width: r.width, top: (after ? r.bottom + half : r.top - half) - 3, height: 6 };
-  if (line === 'D') box = { top: r.top, height: r.height, left: (after ? r.right + half : r.left - half) - 3, width: 6 };
+  const { line, at, after } = target, half = border() / 2;
+  let box = target.box ?? boxOf(at);
+  if (line !== 'replace') {   // a bar in the middle of the border, worked out for a row (A, C); turned for D
+    const down = line === 'D' ? turned : box => box, b = down(boxOf(at));
+    box = down({ x: b.x, w: b.w, y: (after ? b.y + b.h + half : b.y - half) - 3, h: 6 });
+  }
   bar.className = line === 'replace' ? 'ring' : '';
-  Object.assign(bar.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  Object.assign(bar.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
 }
 
 // Cards dropped at `target` (see dropTarget). New rows (A, C) are rows of about three; beside something (D) they go
 // in side by side. Into the tray, at its front (most recent first). One replacing a card swaps places with
 // it (a card new from the picker had none: the replaced one goes to the tray's front); a stand-in just goes.
 function place(list, { line, at, after }) {
-  const side = after ? 'after' : 'before';
   if (line === 'replace') swap(list[0], at);
   else if (line === 'tray') tray.prepend(...list);
   else if (line === 'end') collage.append(...inRows(list));
-  else if (line === 'C') {
-    const row = newRow();
-    at.replaceWith(newStack([row]));
-    row.append(at);
-    row[side](...inRows(list));
+  else {
+    if (line === 'C') at = wrap([at]);   // the photo in a stack of its own: the new rows go by its row (A)
+    at[after ? 'after' : 'before'](...(line === 'D' ? list : inRows(list)));
   }
-  else at[side](...(line === 'A' ? inRows(list) : list));
   tidy();
 }
 function swap(card, to) {
@@ -1113,12 +1114,21 @@ function inRows(list) {
   }
   return rows;
 }
-const newRow = () => Object.assign(document.createElement('div'), { className: 'row' });
-const newStack = rows => {
-  const stack = Object.assign(document.createElement('div'), { className: 'stack' });
-  stack.append(...rows);
-  return stack;
+// A new row or stack holding `items`.
+const newLine = className => (items = []) => {
+  const line = Object.assign(document.createElement('div'), { className });
+  line.append(...items);
+  return line;
 };
+const newRow = newLine('row'), newStack = newLine('stack');
+// Things side by side in a line (a row's photos and stacks, or a stack's rows) put in a line of the same kind, in one
+// of the other kind, where they were. Returns the new line.
+function wrap(items) {
+  const row = items[0].parentElement.matches('.row'), line = (row ? newRow : newStack)();
+  items[0].before((row ? newStack : newRow)([line]));
+  line.append(...items);
+  return line;
+}
 
 // Option/Alt held shows the move cursor over cards. Checked on mouse moves too, for a key pressed while another
 // window was in front; cleared when the window loses focus, which may swallow the key's release.
@@ -1144,32 +1154,29 @@ function fit(stack) {
 function fitRow(row) {
   let A = 0, O = row.children.length - 1;
   for (const item of row.children) {
-    const inner = fitItem(item);
+    const inner = item.matches('.card') ? { A: aspect(item), O: 0 } : fit(item);   // a photo, or a stack
     A += inner.A, O += inner.O;
   }
   row.style.setProperty('--h', `calc((100% - var(--b) * ${O}) / ${A})`);
   return { A, O };
-}
-// A photo's, row's or stack's A and O.
-function fitItem(item) {
-  return item.matches('.card') ? { A: aspect(item), O: 0 } : item.matches('.row') ? fitRow(item) : fit(item);
 }
 
 // ── Edges ── The edge under the pointer lights up, by the drops' lines and sizes (dropTarget). On the border between
 // two things, or within `outerEdge` of it, the whole line there: between rows (A) or between things side by side in a
 // row (D, `wide`). Its `sides` are the two either side: drag it and the one before grows by as much as the one after
 // shrinks, so nothing else moves (see resize). The one exception: on the collage's own rows the collage's height is
-// free, so under one of them only that row changes. The next `ownEdge` inside a photo at either end of a row, its own
-// bottom or top edge: drag it to a row's edge, either way, to span the rows down or up to there (Stacks). A lit edge
-// has the ↕ (↔) cursor; pressing it does that instead of moving the photo.
+// free, so under one of them only that row changes. The next `ownEdge` inside a photo, its own edge (top, bottom,
+// left or right): drag it to span rows or columns, either way (see Spanning). A lit edge has the ↕ (↔) cursor;
+// pressing it does that instead of moving the photo.
 let lit = null;   // the edge lit up under the pointer
 function edgeAt(e) {
-  const target = dropTarget(e, false), { line, at, after, card, distance } = target ?? {};
-  if (line === 'C') return distance < outerEdge + ownEdge && reach(card, after).length > 1 ? target : null;
-  if (line !== 'A' && line !== 'D' || distance >= outerEdge) return null;
+  const target = dropTarget(e, false), { line, at, after, card, distance } = target ?? {}, wide = line === 'D';
+  if (distance >= outerEdge)   // a photo's own edge: lit if it can span somewhere (not just its own line)
+    return distance < outerEdge + ownEdge && reach(card, after, wide).some(([piece, l]) => l !== piece.parentElement) ? { ...target, wide } : null;
+  if (line !== 'A' && !wide) return null;
   const first = after ? at : at.previousSibling, second = first?.nextSibling;   // either side of the line
-  if (!first || !second && line === 'D') return null;   // the collage's own edges: nothing to resize
-  return { ...target, sides: line === 'A' && at.parentElement === collage ? [first] : [first, second], wide: line === 'D' };
+  if (!first || !second && wide) return null;   // the collage's own edges: nothing to resize
+  return { ...target, sides: line === 'A' && at.parentElement === collage ? [first] : [first, second], wide };
 }
 function light(edge) {
   mark(lit = edge);
@@ -1187,7 +1194,7 @@ collage.addEventListener('pointerdown', e => {   // before the card's own (movin
   if (!edge || e.button !== 0 || e.target.closest('.remove')) return;
   e.stopPropagation();
   lit = null;   // the drag has it now: scrolling doesn't put it out
-  edge.sides ? resize(edge, e) : spanDrag(edge.at, e, edge.after);
+  edge.sides ? resize(edge, e) : spanDrag(edge.at, e, edge.after, edge.wide);
 }, true);
 // Double-click: on a row's edge or a line, every photo in what it resizes (its sides) shows its own crop again; on a
 // photo's own edge, nothing; elsewhere on a photo (in the collage or the tray), the crop editor; on a picker photo, a
@@ -1232,49 +1239,61 @@ function resize(edge, e) {
   }, wide ? 'ew' : 'ns');
 }
 
-// A photo at either end of a row can span rows, down (`after`) or up: `reach` lists the rows it can reach, nearest
-// first: the rows of the stack beside it, if that's all that is (else its own row), then the rows below (above) its
-// row, in the collage or its stack.
-function reach(card, after = true) {
-  const row = card.parentElement, next = after ? 'nextSibling' : 'previousSibling';
-  if (card !== row.firstChild && card !== row.lastChild) return [];
-  const rest = [...row.children].filter(item => item !== card);
-  const rows = rest.length === 1 && rest[0].matches('.stack') ? [...rest[0].children] : [row];
-  if (!after) rows.reverse();
-  for (let r = row[next]; r; r = r[next]) rows.push(r);
-  return rows;
+// Spanning. A photo's own edge (top or bottom; `wide`: left or right) is also the outside edge of what holds it: its
+// row, that row's stack, that stack's row… while it stays on their outside, out to the collage. Any of those at either
+// end of a line running across the pull (a row for up or down, a stack for left or right) can grow along it: a
+// `piece`. For each piece, the lines it can reach, nearest first: the lines of what's beside it, if that's one row or
+// stack of them (it spans them now), else its own line; then the lines beyond its own, in what holds it. In the
+// collage itself (a photo as wide as the collage), what's beside it is just the row next to it, and there's no own
+// line to go back to: it's as it was at that row's far edge.
+function linesOf(piece, after) {
+  const line = piece.parentElement, next = after ? 'nextSibling' : 'previousSibling';
+  const rest = line === collage ? [piece === line.firstChild ? piece.nextSibling : piece.previousSibling].filter(Boolean)   // the row next to it
+                                : [...line.children].filter(item => item !== piece);
+  const lines = rest.length === 1 && !rest[0].matches('.card') && rest[0].children.length > 1 ? [...rest[0].children] : line === collage ? [] : [line];
+  if (!after) lines.reverse();
+  for (let l = line[next]; l; l = l[next]) lines.push(l);   // (none beyond the collage: it's alone in #space)
+  return lines;
 }
-// Drag its bottom (top) edge: a ring round the photo as it would be, from its top (bottom) to the edge below (above)
-// one of those rows, the one nearest the pointer. Let go and it spans to there. One undo step.
-function spanDrag(card, e, after) {
-  const rows = reach(card, after);
+// Every piece's lines, from the photo outwards, as [piece, line] pairs.
+function reach(card, after, wide) {
+  const pieces = outward(card, after, wide).filter(el => {
+    const line = el.parentElement;   // runs across the pull, and it's at one end of it
+    return line.matches(wide ? '.stack' : '.row') && (el === line.firstChild || el === line.lastChild);
+  });
+  return pieces.flatMap(piece => linesOf(piece, after).map(l => [piece, l]));
+}
+// Drag the photo's edge: a ring round the piece as it would be, from its far side to the line edge nearest the
+// pointer. Let go and it spans to there. One undo step.
+function spanDrag(card, e, after, wide) {
+  const pairs = reach(card, after, wide), down = wide ? turned : box => box;   // worked out up or down; turned for across
+  const edgeOf = el => { const b = down(boxOf(el)); return after ? b.y + b.h : b.y; };
   let to = -1;
   track(card, e, e => {
     autoScroll(e);
-    const edges = rows.map(row => row.getBoundingClientRect()[after ? 'bottom' : 'top']);
-    const gaps = edges.map(y => Math.abs(y - e.clientY));
+    const pointer = down({ x: e.clientX, y: e.clientY, w: 0, h: 0 }).y, edges = pairs.map(([, line]) => edgeOf(line));
+    const gaps = edges.map(y => Math.abs(y - pointer));
     to = gaps.indexOf(Math.min(...gaps));
-    const r = card.getBoundingClientRect();
-    mark({ line: 'replace', at: card, top: after ? r.top : edges[to], bottom: after ? edges[to] : r.bottom });
+    const piece = pairs[to][0], b = down(boxOf(piece)), far = after ? b.y : b.y + b.h;
+    mark({ line: 'replace', at: piece, box: down({ x: b.x, w: b.w, y: Math.min(far, edges[to]), h: Math.abs(edges[to] - far) }) });
   }, () => {
     mark(null);
-    if (to >= 0) animate(recorded(() => span(card, to + 1, after)));
-  }, 'ns');
+    if (to < 0) return;
+    const [piece, line] = pairs[to];
+    animate(recorded(() => span(piece, line, after)));
+  }, wide ? 'ew' : 'ns');
 }
-// The photo spans the first n of the rows it can reach: they're a stack beside it (if there wasn't one, the rest of
-// its row is the nearest); any after those are rows below (above) its row.
-function span(card, n, after = true) {
-  const row = card.parentElement, rows = reach(card, after);
-  if (rows[0] === row) {
-    const first = card === row.firstChild;
-    rows[0] = newRow();
-    rows[0].append(...[...row.children].filter(item => item !== card));
-    row[first ? 'append' : 'prepend'](newStack([rows[0]]));
-  }
-  const kept = rows.slice(0, n), out = rows.slice(n);   // nearest first
-  if (!after) kept.reverse(), out.reverse();   // top to bottom
-  rows[0].parentElement[after ? 'append' : 'prepend'](...kept);
-  row[after ? 'after' : 'before'](...out);
+// The piece spans its lines up to `to`: they're in one row or stack beside it (if there wasn't one, the rest of its
+// own line is the nearest); any after those are lines beyond its own.
+function span(piece, to, after) {
+  if (piece.parentElement === collage)   // one of the collage's own rows: it and the row next to it in a column of their own
+    wrap(piece === collage.firstChild ? [piece, piece.nextSibling] : [piece.previousSibling, piece]);
+  const line = piece.parentElement, lines = linesOf(piece, after), n = lines.indexOf(to) + 1;
+  if (lines[0] === line) lines[0] = wrap([...line.children].filter(item => item !== piece));
+  const kept = lines.slice(0, n), out = lines.slice(n);   // nearest first
+  if (!after) kept.reverse(), out.reverse();   // in order
+  lines[0].parentElement[after ? 'append' : 'prepend'](...kept);
+  line[after ? 'after' : 'before'](...out);
   tidy();
 }
 
@@ -1317,7 +1336,8 @@ function stretch(crop, k, wide = false, at = 0.5) {
   if (h2 > 1) w2 = w / h2, h2 = 1;
   return { x: clamp(x + (w - w2) / 2, 0, 1 - w2), y: clamp(y + (h - h2) * at, 0, 1 - h2), w: w2, h: h2 };
 }
-const turned = ({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w });   // across for down
+const turned = ({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w });   // across for down (a crop, or a box on screen)
+const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };   // as a crop is written
 
 // ── Picker ── a small copy of each photo, drawn when scrolled near (most recent first, 6 at a time).
 const near = new IntersectionObserver(entries => {

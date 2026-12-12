@@ -249,6 +249,38 @@ async def main():
               'it spans both; back down to the line between them: the plain rows again',
               [photo_edge, spanned[i - 1], await layout() == plain], [f'across {round(box["width"])}', [[top[i - 1], top[i][:-1]], m], True])
 
+        # ── Spanning in all four directions, from any depth: a photo's own left or right edge spans columns ──
+        async def arrange(spec):   # the collage as rows of these photos (a list in a row: a stack of rows), as rows() gives it
+            await pg.evaluate("""spec => { const c = n => cards().find(card => card.name === `./photo ${n}.jpg`);
+                const plan = rows => rows.map(row => row.map(item => Array.isArray(item) ? { stack: plan(item) } : entry(c(item))));
+                restore({ ...JSON.parse(layout()), rows: plan(spec) }); }""", spec); await settle()
+        async def pull(n, side, to_n, to_side):   # photo n's own edge (9 px in) to photo to_n's edge
+            box, to = await card(n).bounding_box(), await card(to_n).bounding_box()
+            x, y = {'left': box['x'] + 9, 'right': box['x'] + box['width'] - 9}.get(side, box['x'] + box['width'] / 2), \
+                   {'top': box['y'] + 9, 'bottom': box['y'] + box['height'] - 9}.get(side, box['y'] + box['height'] / 2)
+            edge = {'left': to['x'], 'right': to['x'] + to['width'], 'top': to['y'], 'bottom': to['y'] + to['height']}[to_side]
+            await pg.mouse.move(x, y); lit = await pg.evaluate("[...document.body.classList].filter(c => c === 'ns' || c === 'ew').join()")
+            await drag_by(x, y, edge - x if side in ('left', 'right') else 0, edge - y if side in ('top', 'bottom') else 0)
+            return lit
+        await arrange([[[[1], [2]], 3, 9], [4, 5, 6], [7, 8]])
+        await pg.mouse.move((await card(5).bounding_box())['x'] + 9, (await card(5).bounding_box())['y'] + 40)
+        mid_row = await pg.evaluate("document.body.classList.contains('ew')")
+        lit = await pull(1, 'right', 3, 'right'); across = await rows()
+        check('a column’s top photo: its right edge lit ↔ (not a photo in the middle of a row); pulled across the next column: '
+              'it spans both, the one under it beside it', [mid_row, lit, across], [False, 'ew', [[[[1], [2, 3]], 9], [4, 5, 6], [7, 8]]])
+        await pull(1, 'right', 2, 'right')
+        check('…pulled back to the line between them: as it was', await rows(), [[[[1], [2]], 3, 9], [4, 5, 6], [7, 8]])
+        await arrange([[9, 3, [[1], [2]]], [4, 5, 6], [7, 8]]); await pull(1, 'left', 3, 'left')
+        check('the same leftwards', await rows(), [[9, [[1], [3, 2]]], [4, 5, 6], [7, 8]])
+        await arrange([[1], [2, 3], [4, 5, 6], [7, 8, 9]]); await pull(1, 'right', 2, 'right')
+        check('a photo as wide as the collage, its right edge pulled in to the line between the two under it: it spans just the first',
+              await rows(), [[[[1], [2]], 3], [4, 5, 6], [7, 8, 9]])
+        await arrange([[1, 2, 3], [[[4], [5]], [[6], [7]]], [8, 9]]); arranged = await layout()
+        lit = await pull(6, 'top', 1, 'top'); church = await rows(); await press('ControlOrMeta+z')
+        check('the top photo of a column beside a stack: its top edge lit ↕; pulled up a row: the whole column spans it; one ⌘Z undoes it',
+              [lit, church, await layout() == arranged], ['ns', [[[[1, 2, 3], [4], [5]], [[6], [7]]], [8, 9]], True])
+        await pg.evaluate("text => restore(JSON.parse(text))", plain); await settle()
+
         # ── Zooming in a card ──
         box = await card(3).bounding_box(); shape = await aspect(3)
         await pg.mouse.move(box['x'] + box['width'] * 0.3, box['y'] + box['height'] * 0.3)
