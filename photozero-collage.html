@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-18 18:50 -->
+<!-- 2026-12-19 08:46 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -45,11 +45,15 @@
   .name-above { display: grid; gap: 3px; align-self: end; font-size: 12px; line-height: 1;
     & input { margin: 0; }
     & [type=range] { width: 70px; }
-    & [type=color] { width: 40px; height: 16px; padding: 0; border: 0; background: none;   /* all swatch: Chrome's frame and padding gone */
-      &::-webkit-color-swatch-wrapper { padding: 0; }
-      &::-webkit-color-swatch { border: 1px solid #48484a; border-radius: 3px; } } }
+    & [type=color] { width: 40px; height: 16px; } }
   :is(#border-px, #corner-px) { margin-left: 4px; font-variant-numeric: tabular-nums; }
-  label input[type=number] { width: 6ch;   /* Size: up to 5 digits, no spinners */
+  /* A color: all swatch, Chrome's frame and padding gone */
+  [type=color] { padding: 0; border: 0; background: none;
+    &::-webkit-color-swatch-wrapper { padding: 0; }
+    &::-webkit-color-swatch { border: 1px solid #48484a; border-radius: 3px; } }
+  /* Size: up to 5 digits, no spinners; a box like a button's, as tall */
+  label input[type=number] { width: 6ch; height: 28px; padding: 0 8px; border: 1px solid #48484a; border-radius: 6px;
+    background: var(--panel); color: CanvasText;
     &::-webkit-inner-spin-button { appearance: none; } }
   .icon { width: 30px; padding: 0; font-size: 16px;
     & svg { display: block; margin: auto; } }   /* Undo and Redo: drawn, not characters */
@@ -58,7 +62,7 @@
   /* Menus, help and dialogs: one panel look */
   dialog, [popover] { border: 1px solid var(--hairline); border-radius: 8px; background: var(--panel); }
   [popover] { margin: 6px 0; }   /* under its button */
-  /* The File, Collage and HTML Tile menus: their actions as a list under the button (the collages dialog's list too) */
+  /* The File, Collage and Examples menus: their actions as a list under the button (the collages dialog's list too) */
   .menu { position-area: bottom span-right; padding: 4px; }
   :is(.menu, #collage-list) button { display: block; width: 100%; text-align: left; border: 0; background: none;
     &:hover:not(:disabled) { background: #8883; filter: none; } }
@@ -237,20 +241,31 @@
     #tray-edge { align-self: stretch; height: auto; } }
 
   /* ── Crop editor ── the whole image, darkened outside the crop box, its buttons above it; what's written on it
-     beside it, ↻ (and an HTML tile's size and color) above that. Drag the HTML text box's corner to widen it: the image
-     gets smaller. */
+     beside it, with a line of Examples, Copy AI prompt, an HTML tile's size and color, and ↻ above that. Drag the HTML
+     text box's corner to widen it: the image gets smaller. */
   dialog { padding: 16px; }
   dialog::backdrop { background: #0008; }
-  /* As wide as the image (not the buttons above it), and no wider than 70% of the window, the pane open or not; a
-     photo previewed from its thumbnail as big as fits */
-  #stage { position: relative; width: fit-content; max-width: 70vw; touch-action: none; user-select: none; }
+  /* The image fitted and centered in an area of one size (70% of the window's width, less if the pane leaves too little
+     room; 75% of its height), so the editor doesn't move as the tile's shape changes; a photo previewed from its
+     thumbnail as big as fits */
+  #crop-side { min-width: 0; }
+  #image-area { display: grid; place-items: center; width: 70vw; max-width: 100%; height: 75vh; }
+  #crop-editor.preview #image-area { display: contents; }
+  #stage { position: relative; width: fit-content; max-width: 100%; touch-action: none; user-select: none; }
   #crop-editor.preview #stage { max-width: none; }
   #crop-image { display: block; max-width: 100%; max-height: 75vh; }
   #panes { display: flex; align-items: flex-start; }
   #html-text { width: 56ch; min-width: 20ch; height: 60vh; padding: 8px; font: 13px ui-monospace, monospace; resize: horizontal; }
-  /* The size, color and ↻ above the HTML text box. Slides open and shut, to and from its own size; never narrower than it. */
+  /* Examples, Copy AI prompt, an HTML tile's size and color (named in their tooltips), and ↻ at the right, above the HTML
+     text box: a line as tall as the editor's buttons and level with them, as wide as the text box (none of its own),
+     wrapping if that's narrowed. Slides open and shut, to and from its own size; never narrower than it. */
   #html-pane { display: grid; gap: 8px; margin-right: 12px; flex: none; overflow: hidden; interpolate-size: allow-keywords;
-               transition: width .2s, height .2s, margin-right .2s, visibility .2s; } #html-pane p { margin: 0; }
+               transition: width .2s, height .2s, margin-right .2s, visibility .2s;
+    & p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; contain: inline-size; }
+    & input[type=number] { width: 4ch; } }   /* up to 2000 */
+  #redraw { margin-left: auto; }
+  #page-color { width: 44px; height: 30px;   /* as tall as the number boxes beside it, its corners as theirs */
+    &::-webkit-color-swatch { border-radius: 6px; } }
   #crop-editor:not(.html-tile) #html-pane label { display: none; }   /* a photo tile: no size or color */
   #crop-editor:not(.html-open) #html-pane { width: 0; height: 0; margin-right: 0; visibility: hidden; }   /* HTML closed: just the image */
   #crop-layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* what's written, over the image */
@@ -294,7 +309,7 @@
   <button class="icon" id="redo" title="Redo (⇧⌘Z)"><svg width="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 5 4-5 4m5-4h-9a5 5 0 0 0-5 5v2"/></svg></button>
   <span class="sep"></span>
   <button id="collage-btn" popovertarget="collage-menu" title="Move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
-  <button id="html-tile-btn" popovertarget="html-tile-menu" title="Create a tile of text or graphics. It appears in the tray; double-click it to edit">HTML Tile ⏷</button>
+  <button id="html-tile-btn" title="Make a tile of text or graphics. Apply puts it in the tray">HTML Tile</button>
   <span class="sep"></span>
   <label class="name-above" title="Border width. The number is its width in pixels in the JPEG"><span>Border<output id="border-px"></output></span><input id="collage-border" type="range" min="0" max="50" value="6"></label>
   <label class="name-above" title="Rounds the corners of the tiles. The number is their radius in pixels in the JPEG"><span>Corners<output id="corner-px"></output></span><input id="corner-radius" type="range" min="0" max="20" step="0.1" value="0"></label>
@@ -315,14 +330,6 @@
   <button id="save" title="Save changes to this collage (⌘S)">Save</button>
   <button id="save-as" title="Save this collage under a new name">Save as…</button>
   <button id="revert" title="Undo all changes since you last saved">Revert to saved</button>
-</div>
-<div id="html-tile-menu" class="menu" popover>
-  <button data-example="blank" title="An empty tile to write on">Blank</button>
-  <button data-example="prompt" title="Get an AI chat to design the tile for you">AI Prompt</button>
-  <button data-example="plain" title="Just type: centered text, no HTML needed">Eg Plain text</button>
-  <button data-example="styled" title="Text with fonts and colors set in HTML">Eg Styled text</button>
-  <button data-example="pattern" title="A striped tile, handy as a spacer">Eg Pattern</button>
-  <button data-example="shapes" title="A drawing made in SVG">Eg Shapes</button>
 </div>
 <div id="collage-menu" class="menu" popover>
   <button id="all-to-tray" title="Move every tile from the collage to the tray">All to tray</button>
@@ -358,7 +365,7 @@
   <h3>Manage photos and tiles</h3>
   <dl>
     <dt>× on tile</dt><dd>Move to tray; click again to remove.</dd>
-    <dt>HTML Tile menu</dt><dd>Add HTML tile to tray; drag into collage.</dd>
+    <dt>HTML Tile</dt><dd>Make an HTML tile; Apply adds it to tray.</dd>
     <dt>× on thumbnail</dt><dd>Hide photo; Show: hidden restores it.</dd>
     <dt>Show: used</dt><dd>Display used thumbnails, dimmed.</dd>
     <dt>↻</dt><dd>Re-read folder; select new photos.</dd>
@@ -416,20 +423,27 @@
 <section id="tray"></section><div id="tray-edge" title="Drag to resize the tray. Double-click to hide it"></div>
 <div id="marker" hidden></div>
 <dialog id="crop-editor">
-  <div id="panes"><div id="html-pane"><p><label title="Tile size in pixels. A larger size makes the text smaller">Size
-    <input id="page-w" type="number" min="50" max="2000"> × <input id="page-h" type="number" min="50" max="2000"></label>
-    <label title="Background color">Color <input id="page-color" type="color"></label>
-    <button class="icon" id="redraw" title="Redraw the tile with your HTML, size and color">↻</button>
-    <button id="ai-prompt" title="Copy a prompt to paste into an AI chat. It includes your request, written under ** REQUEST **. Paste the HTML you get back here, then click ↻">Copy AI prompt</button></p>
+  <div id="panes"><div id="html-pane"><p><button id="examples-btn" popovertarget="examples-menu" title="Load an example. It replaces your HTML, and on an HTML tile its size and color">Examples ⏷</button>
+    <button id="ai-prompt" title="Copy a prompt to paste into an AI chat. It includes your request, written under ** REQUEST **. Paste the HTML you get back here, then click ↻">Copy AI prompt</button>
+    <label title="Tile size in pixels. A larger size makes the text smaller"><input id="page-w" type="number" min="50" max="2000"> × <input id="page-h" type="number" min="50" max="2000"></label>
+    <label title="Background color"><input id="page-color" type="color"></label>
+    <button class="icon" id="redraw" title="Redraw the tile with your HTML, size and color">↻</button></p>
+    <div id="examples-menu" class="menu" popover>
+      <button data-example="prompt" title="Get an AI chat to design the tile for you">AI Prompt</button>
+      <button data-example="plain" title="Just type: centered text, no HTML needed">Plain text</button>
+      <button data-example="styled" title="Text with fonts and colors set in HTML">Styled text</button>
+      <button data-example="pattern" title="A striped tile, handy as a spacer">Pattern</button>
+      <button data-example="shapes" title="A drawing made in SVG">Shapes</button>
+    </div>
     <textarea id="html-text" spellcheck="false"></textarea></div>
-  <div>
+  <div id="crop-side">
     <div id="crop-buttons"><p><button id="html-toggle" title="Show or hide the HTML editor">◧ HTML</button></p><span id="crop-name"></span>
       <p><button id="whole" title="Reset the crop to the whole image">Reset</button><button id="apply" title="Apply your changes">Apply</button>
       <button class="icon" id="close-btn" title="Close and discard changes (Esc)">×</button></p></div>
-    <div id="stage"><img id="crop-image"><img id="crop-layer"><div id="shade"><div id="hole"></div></div><div id="crop-box">
+    <div id="image-area"><div id="stage"><img id="crop-image"><img id="crop-layer"><div id="shade"><div id="hole"></div></div><div id="crop-box">
       <i data-grip="nw"></i><i data-grip="n"></i><i data-grip="ne"></i><i data-grip="e"></i>
       <i data-grip="se"></i><i data-grip="s"></i><i data-grip="sw"></i><i data-grip="w"></i>
-    </div></div>
+    </div></div></div>
   </div></div>
 </dialog>
 <dialog id="collage-dialog" closedby="any"><form method="dialog">
@@ -484,7 +498,7 @@ function track(captor, e, move, up, cursor) {
   captor.onpointermove = e => e.buttons ? move(e, e.clientX - sx, e.clientY - sy) : end(e);
   captor.onpointerup = captor.onpointercancel = end;
 }
-// A menu (File, Collage, HTML Tile) closes once one of its actions is chosen.
+// A menu (File, Collage, Examples) closes once one of its actions is chosen.
 for (const menu of document.querySelectorAll('.menu')) menu.addEventListener('click', e => e.target.closest('button') && menu.hidePopover());
 // Names in the order Finder and File Explorer sort them ("photo 2" before "photo 10").
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true });
@@ -1024,13 +1038,12 @@ function newTile(props) {
 const pageWidth = 400;   // a page's width, but for an HTML tile whose size is set otherwise
 const newPage = () => ({ width: pageWidth, height: 300, color: '#ffffff' });
 const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photoRatio };
-// The HTML Tile menu: a new tile from one of these, at the front of the tray. One undo step. Blank: nothing written.
-// Plain text: no "<", so drawn as plain text. Styled: italic text in a <p>. Pattern: stripes a darker shade of the
-// tile's color. Shapes: an <svg> fitted to its balls (its viewBox scales it to the page's width). AI Prompt: "DOUBLE
-// CLICK ME" between two comments, where the AI's answer goes, then a comment with the steps and the request (kept for
-// next time); Copy AI prompt adds the request to its prompt.
+// The Examples menu, in the crop editor's HTML pane: one of these in its HTML text box. Plain text: no "<", so drawn as
+// plain text. Styled: italic text in a <p>. Pattern: stripes a darker shade of the tile's color. Shapes: an <svg>
+// fitted to its balls (its viewBox scales it to the page's width). AI Prompt: "REPLACE ME" between two comments, where
+// the AI's answer goes, then a comment with the steps and the request (kept for next time); Copy AI prompt adds the
+// request to its prompt.
 const examples = {
-  blank: '',
   plain: `Season's Greetings
 from all of us`,
   styled: `<p style="font: italic 40px Georgia, serif">Season's Greetings</p>`,
@@ -1044,7 +1057,7 @@ from all of us`,
 </svg>`,
   prompt: `<!-- START AI RESPONSE -->
 
-<p style="font-size: 60px">DOUBLE<br>CLICK<br>ME</p>
+<p>REPLACE ME</p>
 
 <!-- END AI RESPONSE -->
 
@@ -1052,7 +1065,7 @@ from all of us`,
 
 <!-- INSTRUCTIONS
 
-1. Set this tile's size and hit the refresh button
+1. If it's an HTML tile, set its size and hit the refresh button
 2. Write your wish below "REQUEST" overwriting the example
 3. Hit the Copy AI Prompt button
 4. Paste the clipboard into your AI chat tool
@@ -1066,19 +1079,17 @@ from all of us`,
 
 -->`,
 };
-const examplePages = {   // an example's page (Blank and AI Prompt: newPage's)
+const examplePages = {   // an example's page (AI Prompt: newPage's)
   plain:   { width: 400, height: 200, color: '#c9c5c0' },
   styled:  { width: 400, height: 300, color: '#a7bccf' },
   pattern: { width: 100, height: 300, color: '#9b1c1c' },
   shapes:  { width: 100, height: 100, color: '#f3ecd8' } };
-$('html-tile-menu').onclick = e => {
-  const example = e.target.closest('button')?.dataset.example;
-  if (!example) return;
+// HTML Tile: a new tile, nothing written on a new page, in the crop editor; not placed until Apply (see there).
+$('html-tile-btn').onclick = () => {
   const tileNames = new Set(allTiles().map(tileName));
   let n = 1;
   while (tileNames.has(`HTML ${n}`)) n++;   // the first not on a tile in the collage or tray
-  const tile = tileFrom({ htmlTile: `HTML ${n}`, html: examples[example], page: examplePages[example] });
-  undoable(() => place([tile], { how: 'tray' }), { moves: true });
+  openCropEditor(tileFrom({ htmlTile: `HTML ${n}`, html: '' }));
 };
 // The collage intro's tiles: how to start, in plain HTML. Their pages are 900 px across the collage and the second row's
 // two sides are as tall as each other, so side by side their text is the same size. Each has the shared style, then
@@ -1145,7 +1156,7 @@ p { margin-top: 4px; font-style: italic; color: var(--accent) }
   introTile('Special HTML tiles', 430, 273, '#ef7f6d', '\n', `<h2>(D) Special HTML tiles</h2>
 <ul>
   <li>An HTML tile shows text and graphics styled with HTML</li>
-  <li>Choose <b>HTML Tile ⏷ Eg Styled text</b>: it appears in the tray, ready to drag into the collage</li>
+  <li>Click <b>HTML Tile</b>, then <b>Examples ⏷ Styled text</b> and <b>Apply</b>: it appears in the tray</li>
   <li>On the same menu, <b>AI Prompt</b> enables an AI chat to turn your idea into HTML</li>
   <li>Every tile in this collage intro is an HTML tile: double-click me to see how I'm made</li>
 </ul>`),
@@ -1662,7 +1673,7 @@ function drawThumbnails() {
 }
 async function drawThumbnail(thumbnail) {
   try {
-    const bitmap = await createImageBitmap(await fileOf(thumbnail.key), { resizeWidth: 320, resizeQuality: 'medium' });
+    const bitmap = await createImageBitmap(await fileOf(thumbnail.key), { resizeWidth: 480, resizeQuality: 'medium' });
     Object.assign(thumbnail.firstChild, { width: bitmap.width, height: bitmap.height });
     thumbnail.firstChild.getContext('2d').drawImage(bitmap, 0, 0);   // not 'bitmaprenderer': a windowed Chromium (Edge too) lost the EXIF rotation
   } catch {}   // can't be read: stays gray
@@ -1838,10 +1849,12 @@ function zoomViewAt(to, y) {
 
 // ── Crop editor ── the whole image with a box: drag inside it to move, its grips to resize. The tile takes its shape.
 // What's written on it (and an HTML tile's page: size and color) in a pane beside it, which the HTML button opens and
-// closes: open to start if something's written, or it's an HTML tile (a Blank one: to write on). Drawn again with ↻,
+// closes: open to start if something's written, or it's an HTML tile (a new one: to write on). Drawn again with ↻,
 // not as it's typed (half-typed HTML would show), the size and color too; the crop box is kept (it's fractions of the
-// page). A click outside doesn't close it: what's been typed would be lost. Apply: the crop box is the tile's own crop;
-// one undo step. The same dialog previews a thumbnail's photo.
+// page). An example (the Examples menu) replaces what's written and is drawn at once. A click outside doesn't close it:
+// what's been typed would be lost. Apply: the crop box is the tile's own crop; a new tile (from HTML Tile, not yet
+// placed) goes to the front of the tray; one undo step. × or Esc: nothing kept, a new tile dropped. The same dialog
+// previews a thumbnail's photo.
 let editing, cropBox;   // the tile being cropped, and the crop box as edited ({x, y, w, h} fractions; a new one on each change)
 function openCropEditor(tile) {
   editing = tile;
@@ -1849,10 +1862,7 @@ function openCropEditor(tile) {
   $('crop-editor').classList.toggle('html-tile', !!tile.htmlTile);
   toggleHtmlPane(!!tile.html || !!tile.htmlTile);
   $('html-text').value = tile.html ?? '';
-  const page = pageOf(tile);
-  $('page-color').value = page.color ?? '#ffffff';
-  $('page-w').value = page.width;
-  $('page-h').value = Math.round(page.height);
+  pageToPane(pageOf(tile));
   $('ai-prompt').textContent = 'Copy AI prompt';
   setSrc($('crop-layer'), tile.layer.getAttribute('src'));
   showCropBox();
@@ -1866,17 +1876,26 @@ async function preview(thumbnail) {
 // The image of `item` (a tile or a thumbnail) in the dialog, its name above it: to crop it (cropping: true, with the
 // box, HTML pane and buttons, and a click outside doesn't close it), or just to look at it (a click outside, Esc or ×
 // closes it). The selection cleared, as by any action (the double-click's first click selected what was double-clicked).
-function showCropEditor(item, src, cropping) {
+// Shown once the images it shows are decoded (the HTML layer only when cropping), so it never opens on the last ones it
+// showed (one with nothing written, or that fails to decode, doesn't hold it up).
+async function showCropEditor(item, src, cropping) {
   unselectAll();
   $('crop-name').textContent = item.dataset.name;
   $('crop-editor').classList.toggle('preview', !cropping);
   $('crop-editor').closedBy = cropping ? 'closerequest' : 'any';
   $('crop-image').src = src;
+  await Promise.allSettled([$('crop-image'), ...cropping ? [$('crop-layer')] : []].map(img => img.decode()));
   $('crop-editor').showModal();
 }
 // The HTML pane open (on: true), shut (false), or the other way (none). The button says which, for screen readers.
 const toggleHtmlPane = on => $('html-toggle').ariaExpanded = $('crop-editor').classList.toggle('html-open', on);
 $('html-toggle').onclick = () => toggleHtmlPane();
+// The page (a tile's, or an example's) shown in the pane's Size and Color.
+function pageToPane(page) {
+  $('page-color').value = page.color ?? '#ffffff';
+  $('page-w').value = page.width;
+  $('page-h').value = Math.round(page.height);
+}
 // The page as set in the pane: an HTML tile's size (each side 50–2000 px) and color; a photo tile's own (see pageOf).
 function pageInPane() {
   if (!editing.htmlTile) return pageOf(editing);
@@ -1887,6 +1906,18 @@ $('redraw').onclick = () => {
   const page = pageInPane();
   if (editing.htmlTile) setSrc($('crop-image'), colorImage(page));
   setSrc($('crop-layer'), htmlImage($('html-text').value, page));
+};
+// An example in the HTML text box, drawn at once; on an HTML tile, its page too, the crop box the whole page.
+$('examples-menu').onclick = e => {
+  const example = e.target.closest('button')?.dataset.example;
+  if (!example) return;
+  $('html-text').value = examples[example];
+  if (editing.htmlTile) {
+    pageToPane(examplePages[example] ?? newPage());
+    cropBox = wholeCrop;
+    showCropBox();
+  }
+  $('redraw').onclick();
 };
 // A prompt for an AI chat to write HTML for this page (its size: as set in the pane), with the request typed after it:
 // what the page does (as htmlImage() makes it), then what to write. One name for each thing (the page, an element, a
@@ -1947,13 +1978,14 @@ $('crop-box').onpointerdown = e => {
 $('whole').onclick = () => { cropBox = wholeCrop; showCropBox(); };
 $('close-btn').onclick = () => $('crop-editor').close();
 $('apply').onclick = () => {
-  const page = pageInPane();
+  const page = pageInPane(), unplaced = !editing.isConnected;   // a new tile, from HTML Tile
+  $('crop-editor').close();
   undoable(() => {
     Object.assign(editing, { html: $('html-text').value, crop: cropBox }, editing.htmlTile && { page });
     makeImages(editing);
     backToOwnCrop(editing);
-  });
-  $('crop-editor').close();
+    if (unplaced) place([editing], { how: 'tray' });
+  }, { moves: unplaced });
 };
 
 // ── Border, corners and color ── as set on the collage (--collage-border and --corner-radius, each a share of its
