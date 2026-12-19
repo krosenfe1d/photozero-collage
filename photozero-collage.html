@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.1 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-19 08:46 -->
+<!-- 2026-12-19 09:14 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -255,7 +255,7 @@
   #crop-editor.preview #stage { max-width: none; }
   #crop-image { display: block; max-width: 100%; max-height: 75vh; }
   #panes { display: flex; align-items: flex-start; }
-  #html-text { width: 56ch; min-width: 20ch; height: 60vh; padding: 8px; font: 13px ui-monospace, monospace; resize: horizontal; }
+  #html-text { width: min(56ch, 40vw); min-width: 20ch; height: 60vh; padding: 8px; font: 13px ui-monospace, monospace; resize: horizontal; }
   /* Examples, Copy AI prompt, an HTML tile's size and color (named in their tooltips), and ↻ at the right, above the HTML
      text box: a line as tall as the editor's buttons and level with them, as wide as the text box (none of its own),
      wrapping if that's narrowed. Slides open and shut, to and from its own size; never narrower than it. */
@@ -1039,14 +1039,13 @@ const pageWidth = 400;   // a page's width, but for an HTML tile whose size is s
 const newPage = () => ({ width: pageWidth, height: 300, color: '#ffffff' });
 const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photoRatio };
 // The Examples menu, in the crop editor's HTML pane: one of these in its HTML text box. Plain text: no "<", so drawn as
-// plain text. Styled: italic text in a <p>. Pattern: stripes a darker shade of the tile's color. Shapes: an <svg>
-// fitted to its balls (its viewBox scales it to the page's width). AI Prompt: "REPLACE ME" between two comments, where
-// the AI's answer goes, then a comment with the steps and the request (kept for next time); Copy AI prompt adds the
-// request to its prompt.
+// plain text. Styled: italic text in a <p>, at the bottom (its top margin auto). Pattern: stripes a darker shade of the
+// tile's color. Shapes: an <svg> fitted to its balls (its viewBox scales it to the page's width). AI Prompt: "REPLACE
+// ME" between two comments, where the AI's answer goes, then a comment with the steps and the request (kept for next
+// time); Copy AI prompt adds the request to its prompt.
 const examples = {
-  plain: `Season's Greetings
-from all of us`,
-  styled: `<p style="font: italic 40px Georgia, serif">Season's Greetings</p>`,
+  plain: `Season's Greetings from all of us`,
+  styled: `<p style="margin-top: auto; padding: 5px; font: italic 20px Georgia, serif">Season's Greetings</p>`,
   pattern: `<div style="height: 100%; background: repeating-linear-gradient(45deg, #0002 0 10px, transparent 0 20px)"></div>`,
   shapes: `<svg viewBox="0 0 400 60">
   <circle cx="60" cy="30" r="30" fill="#d33"/>
@@ -1062,10 +1061,9 @@ from all of us`,
 <!-- END AI RESPONSE -->
 
 
-
 <!-- INSTRUCTIONS
 
-1. If it's an HTML tile, set its size and hit the refresh button
+1. Set size and color and hit the refresh button (only for HTML tiles)
 2. Write your wish below "REQUEST" overwriting the example
 3. Hit the Copy AI Prompt button
 4. Paste the clipboard into your AI chat tool
