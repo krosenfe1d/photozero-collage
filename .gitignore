@@ -1,0 +1,4 @@
+CLAUDE.md
+__pycache__/
+.DS_Store
+tests/runs.log
