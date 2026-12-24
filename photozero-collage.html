@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-24 15:57 -->
+<!-- 2026-12-24 16:08 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1493,10 +1493,10 @@ function htmlImage(html, page) {
 const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent');   // the drop label's and marker's blue
 const windowColor = getComputedStyle(document.documentElement).getPropertyValue('--bg');   // the intro's and its heading's, to blend in
 // A step: its number and title (the tile's name too), then its `text`, in `ink` if not black.
-function introTile(number, title, width, height, color, text, ink, margin = '0 20px') {
+function introTile(number, title, width, height, color, text, ink = 'black', margin = '0 20px') {
   return { htmlTile: title, page: { width, height, color },
-    html: `<div style="flex: 1; margin: ${margin}; font: 15px/19px Arial; text-align: left${ink ? `; color: ${ink}` : ''}">
-<h2 style="line-height: 48px"><b style="padding: 4.5px 11px; border-radius: 50%; background: ${ink ?? 'black'}; color: ${color}">${number}</b> ${title}</h2>
+    html: `<div style="flex: 1; margin: ${margin}; font: 15px/19px Arial; text-align: left; color: ${ink}">
+<h2 style="line-height: 48px"><b style="padding: 4.5px 11px; border-radius: 50%; background: ${ink}; color: ${color}">${number}</b> ${title}</h2>
 ${text}
 </div>` };
 }
@@ -1506,9 +1506,13 @@ const introLabel = words => `<mark style="padding: 0 9px; border-radius: 10px; b
 // on each line.
 const appIconSvg = () => decodeURIComponent(document.querySelector('link[rel=icon]').href.split(',')[1])
   .replace('0 0 16 16', '2 2 12 12').replaceAll('><', '>\n<');
-// The tile dropped on, in the first steps' drawings: outlined as the app's marker (see --ring). Each drawing is a line of text,
-// all one size, so its box and photo are level; its arrow is raised to match, as Arial draws it low.
+// The tile dropped on, in the first steps' drawings: outlined as the app's marker (see --ring).
 const outlineStyle = `border: 4px solid ${accent}; border-radius: 6px; box-shadow: inset 0 0 0 1px white`;
+// A drawing: a photo and an arrow to its `target`. It's a line of text, all one size, so its box and photo are level; its
+// arrow is raised to match, as Arial draws it low.
+const introDrawing = (target, arrow) => `<p style="font-size: 40px; line-height: 62px">
+  ${target} <span style="vertical-align: 4px">${arrow}</span> 🏞️
+</p>`;
 // The intro's plan: its border, corners and color (the rest as restore has it to start), and its tiles, in their rows. Each tile is
 // one thing to try, numbered across. The first takes a photo, in its place, and the next three move that photo's tile:
 // along the top row, into the row below by a swap (a tile added to a row would shrink the words in it), and along that
@@ -1522,21 +1526,15 @@ const introPlan = () => ({ collageBorder: 0.013, cornerRadius: 0.010, collageCol
   [introTile(1, 'Drop a photo on me', 300, 214, '#f2b84b', `Drag a photo from the sidebar to this tile's middle. Let go when you see ${introLabel('Replace')}<br><br>
 Then it's a photo tile & I'm in the tray.
 
-<p style="font-size: 40px; line-height: 62px">
-  <b style="padding: 0 24px; ${outlineStyle}">&nbsp;</b> <span style="vertical-align: 4px">←</span> 🏞️
-</p>`),
+${introDrawing(`<b style="padding: 0 24px; ${outlineStyle}">&nbsp;</b>`, '←')}`),
   introTile(2, 'Move the photo tile', 300, 214, '#5fc9bf', `Drag the photo tile to the right edge of tile 3. Let go when you see<br>${introLabel('Beside this tile')}<br><br>
 Any edge can be used for a drop.
 
-<p style="font-size: 40px; line-height: 62px">
-  <b style="padding: 0 25px; border: 3px solid; border-radius: 6px">&nbsp;</b><b style="margin-left: 8px; padding: 3px 2.5px; background: ${accent}; outline: 1px solid white"></b> <span style="vertical-align: 4px">←</span> 🏞️
-</p>`),
+${introDrawing(`<b style="padding: 0 25px; border: 3px solid; border-radius: 6px">&nbsp;</b><b style="margin-left: 8px; padding: 3px 2.5px; background: ${accent}; outline: 1px solid white"></b>`, '←')}`),
   introTile(3, 'Swap the photo tile', 300, 214, '#ef7f6d', `Drag the photo tile to the middle of tile&nbsp;5. Let go when you see<br>${introLabel('Swap')}<br><br>
 The two tiles trade places.
 
-<p style="font-size: 40px; line-height: 62px">
-  <b style="padding: 0 11px; ${outlineStyle}; background: #2b3f7a">🌕</b> <span style="vertical-align: 4px">↔</span> 🏞️
-</p>`)],
+${introDrawing(`<b style="padding: 0 11px; ${outlineStyle}; background: #2b3f7a">🌕</b>`, '↔')}`)],
   [{ stack: [
     [introTile(4, 'We two are a stack', 320, 120, '#b39ddb', `Drag the photo tile to our left border.<br>Let go when you see ${introLabel('Beside the stack')}`)],
     [introTile(7, 'Write on any tile', 320, 120, '#b39ddb', `<b>Double-click</b> me, choose <b>Examples ⏷ Plain text</b> and change the text. Press <b style="padding: 0 6px; border: 1px solid; border-radius: 5px; font-family: system-ui">↻</b> to see it, then <b>Apply</b>.`)]] },
@@ -1544,21 +1542,21 @@ The two tiles trade places.
 Hit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>
 Then <b>double-click</b> and<br>experiment with crop.
 
-<svg viewBox="-202 18 472 80" style="width: 472px; margin: -53px 0 0 -216px; overflow: visible">
-  <!-- stars: a dot at each point, round the moon and over all the hidden side (overflow: visible); none by the words -->
-  <path stroke="white" stroke-width="2" stroke-linecap="round" d="M130 6h0 M176 -1h0 M247 10h0 M58 24h0 M150 25h0 M28 82h0 M88 92h0 M146 84h0
-    M-176 -126h0 M-130 -99h0 M-62 -121h0 M-12 -118h0 M-163 -59h0 M-69 -72h0 M-23 -75h0 M-179 -18h0 M-114 -14h0
-    M-61 -27h0 M-6 -39h0 M-166 25h0 M-60 18h0 M-10 2h0 M-188 67h0 M-135 57h0 M-15 73h0 M-152 93h0"/>
+<svg viewBox="0 0 472 254" style="position: absolute; inset: 0">
+  <!-- stars: a dot at each point, round the moon and over all the hidden side; none under the words -->
+  <path stroke="white" stroke-width="2" stroke-linecap="round" d="M332 154h0 M378 147h0 M449 158h0 M260 172h0 M352 173h0 M230 230h0 M290 240h0 M348 232h0
+    M26 22h0 M72 49h0 M140 27h0 M190 30h0 M39 89h0 M133 76h0 M179 73h0 M23 130h0 M88 134h0
+    M141 121h0 M196 109h0 M36 173h0 M142 166h0 M192 150h0 M14 215h0 M67 205h0 M187 221h0 M50 241h0"/>
   <!-- the moon, its craters, and what's written on it -->
-  <circle cx="222" cy="58" r="34" fill="#f4ecd2"/>
-  <g fill="#e0d5b2"><circle cx="210" cy="42" r="6"/> <circle cx="235" cy="40" r="6"/> <circle cx="236" cy="72" r="6"/></g>
+  <circle cx="424" cy="206" r="34" fill="#f4ecd2"/>
+  <g fill="#e0d5b2"><circle cx="412" cy="190" r="6"/> <circle cx="437" cy="188" r="6"/> <circle cx="438" cy="220" r="6"/></g>
   <g fill="#4a4436" style="font: bold 2.6px Arial; text-anchor: middle">
-    <text x="222" y="58">You found me!</text>
-    <text x="222" y="61.5">Tap Space to stop</text>
+    <text x="424" y="206">You found me!</text>
+    <text x="424" y="209.5">Tap Space to stop</text>
   </g>
   <!-- the planet and its ring -->
-  <circle cx="-70" cy="58" r="26" fill="#e8a05c"/>
-  <ellipse cx="-70" cy="58" rx="46" ry="9" fill="none" stroke="#f3d9a4" stroke-width="4"/>
+  <circle cx="132" cy="206" r="26" fill="#e8a05c"/>
+  <ellipse cx="132" cy="206" rx="46" ry="9" fill="none" stroke="#f3d9a4" stroke-width="4"/>
 </svg>`, 'white', '0 14px 0 216px'), crop: { x: 202 / 472, y: 0, w: 270 / 472, h: 1 } },
   { stack: [
     [introTile(6, 'Move the top row', 310, 120, '#8ec5ff', `Click its first tile, <b>Shift</b>-click its last. Drag them to just above the bottom row. Let go when you see ${introLabel('New row')}`)],
