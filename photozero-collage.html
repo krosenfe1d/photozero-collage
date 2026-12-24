@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-24 15:29 -->
+<!-- 2026-12-24 15:57 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1489,17 +1489,19 @@ function htmlImage(html, page) {
 // names). In Arial, the closest to the Mac's own font that Windows has too, so lines break alike on both; ↻ in the
 // system font, as on its button. A step's number is large, to find the next step by once the tiles have moved (even
 // padding makes its circle: Arial's digits are all the same width). The first three have as many lines each, so their
-// drawings line up. Line heights are whole px, or lines are rounded unevenly. A <mark> looks like the label above the
-// pointer while dragging (see #drop-label).
+// drawings line up. Line heights are whole px, or lines are rounded unevenly.
 const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent');   // the drop label's and marker's blue
 const windowColor = getComputedStyle(document.documentElement).getPropertyValue('--bg');   // the intro's and its heading's, to blend in
-function introTile(htmlTile, width, height, color, body, ink, margin = '0 20px') {
-  const styled = body
-    .replace('<h2><b>', `<h2 style="line-height: 48px"><b style="padding: 4.5px 11px; border-radius: 50%; background: ${ink ?? 'black'}; color: ${color}">`)
-    .replace('<mark>', `<mark style="padding: 0 9px; border-radius: 10px; background: ${accent}; color: white">`);
-  return { htmlTile, page: { width, height, color },
-    html: `<div style="flex: 1; margin: ${margin}; font: 15px/19px Arial; text-align: left${ink ? `; color: ${ink}` : ''}">\n${styled}\n</div>` };
+// A step: its number and title (the tile's name too), then its `text`, in `ink` if not black.
+function introTile(number, title, width, height, color, text, ink, margin = '0 20px') {
+  return { htmlTile: title, page: { width, height, color },
+    html: `<div style="flex: 1; margin: ${margin}; font: 15px/19px Arial; text-align: left${ink ? `; color: ${ink}` : ''}">
+<h2 style="line-height: 48px"><b style="padding: 4.5px 11px; border-radius: 50%; background: ${ink ?? 'black'}; color: ${color}">${number}</b> ${title}</h2>
+${text}
+</div>` };
 }
+// A label as the one above the pointer while dragging (see #drop-label).
+const introLabel = words => `<mark style="padding: 0 9px; border-radius: 10px; background: ${accent}; color: white">${words}</mark>`;
 // The app's icon, the same drawing as the tab's, without its white margin (so its tiles line up with the intro's); a shape
 // on each line.
 const appIconSvg = () => decodeURIComponent(document.querySelector('link[rel=icon]').href.split(',')[1])
@@ -1517,62 +1519,54 @@ const introPlan = () => ({ collageBorder: 0.013, cornerRadius: 0.010, collageCol
   <b style="font-size: 1.5em">9 quick steps on the essentials</b>
   This intro is a collage itself, each tile is an action to learn.
 </p>` }],
-  [introTile('Drop a photo on me', 300, 214, '#f2b84b', `<h2><b>1</b> Drop a photo on me</h2>
-Drag a photo from the sidebar to this tile's middle. Let go when you see <mark>Replace</mark><br><br>
+  [introTile(1, 'Drop a photo on me', 300, 214, '#f2b84b', `Drag a photo from the sidebar to this tile's middle. Let go when you see ${introLabel('Replace')}<br><br>
 Then it's a photo tile & I'm in the tray.
 
 <p style="font-size: 40px; line-height: 62px">
   <b style="padding: 0 24px; ${outlineStyle}">&nbsp;</b> <span style="vertical-align: 4px">←</span> 🏞️
 </p>`),
-  introTile('Move the photo tile', 300, 214, '#5fc9bf', `<h2><b>2</b> Move the photo tile</h2>
-Drag the photo tile to the right edge of tile 3. Let go when you see<br><mark>Beside this tile</mark><br><br>
+  introTile(2, 'Move the photo tile', 300, 214, '#5fc9bf', `Drag the photo tile to the right edge of tile 3. Let go when you see<br>${introLabel('Beside this tile')}<br><br>
 Any edge can be used for a drop.
 
 <p style="font-size: 40px; line-height: 62px">
   <b style="padding: 0 25px; border: 3px solid; border-radius: 6px">&nbsp;</b><b style="margin-left: 8px; padding: 3px 2.5px; background: ${accent}; outline: 1px solid white"></b> <span style="vertical-align: 4px">←</span> 🏞️
 </p>`),
-  introTile('Swap the photo tile', 300, 214, '#ef7f6d', `<h2><b>3</b> Swap the photo tile</h2>
-Drag the photo tile to the middle of tile&nbsp;5. Let go when you see<br><mark>Swap</mark><br><br>
+  introTile(3, 'Swap the photo tile', 300, 214, '#ef7f6d', `Drag the photo tile to the middle of tile&nbsp;5. Let go when you see<br>${introLabel('Swap')}<br><br>
 The two tiles trade places.
 
 <p style="font-size: 40px; line-height: 62px">
   <b style="padding: 0 11px; ${outlineStyle}; background: #2b3f7a">🌕</b> <span style="vertical-align: 4px">↔</span> 🏞️
 </p>`)],
   [{ stack: [
-    [introTile('We two are a stack', 320, 120, '#b39ddb', `<h2><b>4</b> We two are a stack</h2>
-Drag the photo tile to our left border.<br>Let go when you see <mark>Beside the stack</mark>`)],
-    [introTile('Write on any tile', 320, 120, '#b39ddb', `<h2><b>7</b> Write on any tile</h2>
-<b>Double-click</b> me, choose <b>Examples ⏷ Plain text</b> and change the text. Press <b style="padding: 0 6px; border: 1px solid; border-radius: 5px; font-family: system-ui">↻</b> to see it, then <b>Apply</b>.`)]] },
-  { ...introTile('Shape and view', 472, 254, '#2b3f7a', `<h2><b>5</b> Shape and view</h2>
-Drag my left edge to find a planet.<br><b>Double-click</b> my edge to restore.<br><br>
-Hit <b>Space</b> on me, try scroll to zoom, drag to pan. Then <b>double-click</b> and experiment with crop.
+    [introTile(4, 'We two are a stack', 320, 120, '#b39ddb', `Drag the photo tile to our left border.<br>Let go when you see ${introLabel('Beside the stack')}`)],
+    [introTile(7, 'Write on any tile', 320, 120, '#b39ddb', `<b>Double-click</b> me, choose <b>Examples ⏷ Plain text</b> and change the text. Press <b style="padding: 0 6px; border: 1px solid; border-radius: 5px; font-family: system-ui">↻</b> to see it, then <b>Apply</b>.`)]] },
+  { ...introTile(5, 'Shape and view', 472, 254, '#2b3f7a', `Drag my left edge to the left to expose a planet. <b>Double-click</b> my edge to restore.<br><br>
+Hit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>
+Then <b>double-click</b> and<br>experiment with crop.
 
-<svg viewBox="-202 18 472 80" style="width: 472px; margin: 4px 0 0 -216px; overflow: visible">
+<svg viewBox="-202 18 472 80" style="width: 472px; margin: -53px 0 0 -216px; overflow: visible">
   <!-- stars: a dot at each point, round the moon and over all the hidden side (overflow: visible); none by the words -->
-  <path stroke="white" stroke-width="2" stroke-linecap="round" d="M24 22h0 M66 44h0 M106 26h0 M40 72h0 M92 88h0 M222 24h0 M246 58h0 M226 90h0
+  <path stroke="white" stroke-width="2" stroke-linecap="round" d="M130 6h0 M176 -1h0 M247 10h0 M58 24h0 M150 25h0 M28 82h0 M88 92h0 M146 84h0
     M-176 -126h0 M-130 -99h0 M-62 -121h0 M-12 -118h0 M-163 -59h0 M-69 -72h0 M-23 -75h0 M-179 -18h0 M-114 -14h0
     M-61 -27h0 M-6 -39h0 M-166 25h0 M-60 18h0 M-10 2h0 M-188 67h0 M-135 57h0 M-15 73h0 M-152 93h0"/>
   <!-- the moon, its craters, and what's written on it -->
-  <circle cx="164" cy="58" r="34" fill="#f4ecd2"/>
-  <g fill="#e0d5b2"><circle cx="152" cy="42" r="6"/> <circle cx="177" cy="40" r="6"/> <circle cx="178" cy="72" r="6"/></g>
+  <circle cx="222" cy="58" r="34" fill="#f4ecd2"/>
+  <g fill="#e0d5b2"><circle cx="210" cy="42" r="6"/> <circle cx="235" cy="40" r="6"/> <circle cx="236" cy="72" r="6"/></g>
   <g fill="#4a4436" style="font: bold 2.6px Arial; text-anchor: middle">
-    <text x="164" y="58">You found me!</text>
-    <text x="164" y="61.5">Tap Space to stop</text>
+    <text x="222" y="58">You found me!</text>
+    <text x="222" y="61.5">Tap Space to stop</text>
   </g>
   <!-- the planet and its ring -->
   <circle cx="-70" cy="58" r="26" fill="#e8a05c"/>
   <ellipse cx="-70" cy="58" rx="46" ry="9" fill="none" stroke="#f3d9a4" stroke-width="4"/>
-</svg>`, 'white', '0 0 0 216px'), crop: { x: 202 / 472, y: 0, w: 270 / 472, h: 1 } },
+</svg>`, 'white', '0 14px 0 216px'), crop: { x: 202 / 472, y: 0, w: 270 / 472, h: 1 } },
   { stack: [
-    [introTile('Move the top row', 310, 120, '#8ec5ff', `<h2><b>6</b> Move the top row</h2>
-Click its first tile, <b>Shift</b>-click its last. Drag them to just above the bottom row. Let go when you see <mark>New row</mark>`)],
-    [introTile('Stretch me', 310, 120, '#8ec5ff', `<h2><b>8</b> Stretch me</h2>
-Hold <b>⌥</b> (Windows: <b>Alt</b>) and drag my left edge, until a blue frame shows my new place.`)]] }],
+    [introTile(6, 'Move the top row', 310, 120, '#8ec5ff', `Click its first tile, <b>Shift</b>-click its last. Drag them to just above the bottom row. Let go when you see ${introLabel('New row')}`)],
+    [introTile(8, 'Stretch me', 310, 120, '#8ec5ff', `Hold <b>⌥</b> (Windows: <b>Alt</b>) and drag my left edge to the left until a blue frame appears, and then drop.`)]] }],
   [{ htmlTile: 'App icon', page: { width: 76, height: 76, color: '#ffffff' }, html: appIconSvg() },
-  introTile('Shuffle', 604, 76, '#395d92', `<h2><b>9</b> Hit R to shuffle a few times, then
-  <svg viewBox="2 2 18 16" style="width: 18px; height: 16px; padding: 2px 4px; border: 1px solid; border-radius: 5px; vertical-align: -4px" fill="none" stroke="white" stroke-width="2.2">${$('undo').firstChild.innerHTML}</svg>
-  to undo</h2>
-<b style="color: lightblue">Ready?</b> Choose <b>File ⏷ New collage</b>. Click OK to leave this one unsaved.`, 'white'),
+  introTile(9, 'Hit R to shuffle a few times', 604, 76, '#395d92', `Then
+<svg viewBox="2 2 18 16" style="width: 18px; height: 16px; padding: 2px 4px; border: 1px solid; border-radius: 5px; vertical-align: -4px" fill="none" stroke="white" stroke-width="2.2">${$('undo').firstChild.innerHTML}</svg> to undo.
+<b style="color: lightblue">Ready?</b> Choose <b>File ⏷ New collage</b> and OK the warning.`, 'white'),
   { htmlTile: 'Help', page: { width: 220, height: 76, color: '#4f5359' }, html: `<p style="margin: 0 20px; font: 15px/20px Arial; text-align: left; color: white">
   <b style="padding: 0 6px; border: 1px solid; border-radius: 5px">?</b> explains the rest<br>
   <span style="color: silver">krosenfeld@hotmail.com</span>
