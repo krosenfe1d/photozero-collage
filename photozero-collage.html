@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-24 13:02 -->
+<!-- 2026-12-24 13:33 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1069,7 +1069,7 @@ async function openCollage(file, newPlan = {}) {
     notify(`${file} couldn't be read${why}, so a new collage starts instead.`);
     file = '';
   }
-  if (!file) restore(newPlan);
+  if (!file) { restore(newPlan); setViewZoom(0); }   // 0: the whole collage in view (the intro's)
   setSaved(file);   // only now: if reading it failed, Save mustn't write what's on screen over it
   say(file ? 'Collage as saved' : '');
 }
@@ -1520,8 +1520,8 @@ const introPlan = () => ({ collageBorder: 0.013, cornerRadius: 0.010, collageCol
   This intro is a collage itself, each tile is an action to learn.
 </p>` }],
   [introTile('Drop a photo on me', 300, 214, '#f2b84b', `<h2>❶ Drop a photo on me</h2>
-<p>Drag a photo from the sidebar to my middle. Let go when you see <mark>Replace</mark></p>
-<p>Now it's a photo tile. I go to the tray.</p>
+<p>Drag a photo from the sidebar to this tile's middle. Let go when you see <mark>Replace</mark></p>
+<p>Now it's a photo tile & I'm in the tray.</p>
 
 <svg viewBox="0 4 260 52" style="margin: 0 20px 11px" fill="none" stroke-width="3">
   <rect x="4" y="8" width="62" height="44" rx="5" stroke="white" stroke-width="6"/>
