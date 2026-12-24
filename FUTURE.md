@@ -2,10 +2,13 @@
 
 Known issues, and things to consider later.
 
-1. **A press in an edge zone resizes or spans instead of moving the tile.**
-2. **Export fails past Chrome's canvas height limit** (about 32,000 px).
-3. **Photos added together can leave one alone**, full width, in the last row.
-4. **Races that need odd timing are left alone.**
-5. **A long-used tab can get slow**; a new tab is fine (browser memory).
-6. **A very thin tile in the collage cuts off its ×** (under about 30 px tall: a thin banner). The × is 24 px, 6 px in from the top. In the tray each tile is the tray's height and at least half as wide, so it's always whole there.
-7. **Save as could write over another kind of PhotoZero file.** Collages share the `.pz.json` extension with any later PhotoZero files, and only collages (`"schema": "pz-collage"`) are listed, so typing another file's name in Save as would replace it without asking. None exist yet; when one does, Save as should refuse a name taken by a file that isn't a collage.
+1. **Export fails if the collage is extremely tall**, and Chrome can't open a very tall JPEG even when it exports.
+2. **Photos added together can leave one alone**, full width, in the last row.
+3. **Races that need odd timing are left alone.**
+4. **A long-used tab can get slow**; a new tab is fine (browser memory).
+5. **A very thin tile in the collage cuts off its ×** (under about 30 px tall: a thin banner). The × is 24 px, 6 px in from the top. In the tray each tile is the tray's height and at least half as wide, so it's always whole there.
+6. **Opening a collage of big photos takes a moment.** Most of it is decoding the files, which can't be skipped. Ways to cut it: show tiles from the decoded image directly, not through a JPEG copy (about a third of the time, but every photo's pixels held: much more memory); keep screen copies between sessions, so a collage opens fast the second time; show the layout first and fill in the images as they're ready (feels faster, isn't).
+7. **Leaving full screen sometimes sends the window to the Dock** (Edge on a Mac). The cause isn't known: nothing in the app minimizes a window, and waiting between presses of F makes no difference. Not tried in Chrome. If it gets in the way, F could fill the browser window instead, with the tabs and address bar left showing.
+8. **In full screen, the pointer can stay an arrow on a tile** after touching the left edge of the screen (Edge on a Mac), until the next tile or key press. Only its look is wrong. Making the app ask for the hand again as the pointer comes back from the edge didn't help.
+9. **To try on a trackpad: a sideways swipe shouldn't go back a page.** Swipe past either end of the tray, over the collage and over the sidebar. One line of CSS (`overscroll-behavior-x: contain`) is meant to stop it, but reports differ on whether it does, and it hasn't been tried with a real trackpad.
+10. **To try on Windows: iPhone photos (HEIC).** They have only been tried on a Mac. Edge on Windows may also need Microsoft's HEVC Video Extension; without a decoder, the first screen should say to convert them.

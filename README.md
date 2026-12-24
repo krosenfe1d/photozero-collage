@@ -15,8 +15,10 @@ Open the GitHub-hosted **[PhotoZero Collage](https://krosenfe1d.github.io/photoz
 Drag photos in and the collage fits itself: rows always fill the width however you stack, span or resize them. Add special HTML or text tiles to your collage to spice things up.
 
 - **Not a template.** Rows, columns and stacks nest as deep as you like, so the layout suits your photos instead of the other way round.
-- **Full quality, any size.** Export draws on the original files at whatever width you choose, or fits an exact size such as 2560 × 1440 for a monitor.
+- **Shuffle for a start.** Drop the photos you want into the collage and press R until a layout catches your eye, then make it yours.
+- **Full quality, any size.** Export draws on the original files at whatever width you choose, or fits an exact size: type one, or pick one made for a screen, a phone, an email, Instagram or a print.
 - **Big folders.** Hundreds of photos are fine, weed out the ones you don't want as you go.
+- **iPhone photos as they are.** HEIC photos work without converting them, on any Mac and most Windows PCs.
 - **Come back to it.** Save as many collages of a folder as you like (small json files in the folder), and every change can be undone.
 
 The **?** button in the page explains how.
