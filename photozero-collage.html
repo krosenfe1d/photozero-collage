@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-24 16:25 -->
+<!-- 2026-12-24 16:30 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1508,8 +1508,8 @@ const appIconSvg = () => decodeURIComponent(document.querySelector('link[rel=ico
   .replace('0 0 16 16', '2 2 12 12').replaceAll('><', '>\n<');
 // The tile dropped on, in the first steps' drawings: outlined as the app's marker (see --ring).
 const outlineStyle = `border: 4px solid ${accent}; border-radius: 6px; box-shadow: inset 0 0 0 1px white`;
-// A drawing: a photo and an arrow to its `target`. It's a line of text, all one size, so its box and photo are level; its
-// arrow is raised to match, as Arial draws it low.
+// A drawing: a photo and an arrow to its `target`. It's a line of text, all one size (but step 3's moon, small in the corner as
+// in its tile), so its box and photo are level; its arrow is raised to match, as Arial draws it low.
 const introDrawing = (target, arrow) => `<p style="font-size: 40px; line-height: 62px">
   ${target} <span style="vertical-align: 4px">${arrow}</span> 🏞️
 </p>`;
@@ -1534,7 +1534,7 @@ ${introDrawing(`<b style="padding: 0 25px; border: 3px solid; border-radius: 6px
   introTile(3, 'Swap the photo tile', 300, 214, '#ef7f6d', `Drag the photo tile to the middle of tile&nbsp;5. Let go when you see<br>${introLabel('Swap')}<br><br>
 The two tiles trade places.
 
-${introDrawing(`<b style="padding: 0 11px; ${outlineStyle}; background: #2b3f7a">🌕</b>`, '↔')}`)],
+${introDrawing(`<b style="padding: 0 5px 0 33px; ${outlineStyle}; background: #2b3f7a"><span style="font-size: 18px; line-height: 1">🌕</span></b>`, '↔')}`)],
   [{ stack: [
     [introTile(4, 'We two are a stack', 320, 120, '#b39ddb', `Drag the photo tile to our left border.<br>Let go when you see ${introLabel('Beside the stack')}`)],
     [introTile(7, 'Write on any tile', 320, 120, '#b39ddb', `<b>Double-click</b> me, choose <b>Examples ⏷ Plain text</b> and change the text. Press <b style="padding: 0 6px; border: 1px solid; border-radius: 5px; font-family: system-ui">↻</b> to see it, then <b>Apply</b>.`)]] },
