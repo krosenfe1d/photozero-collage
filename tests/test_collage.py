@@ -22,6 +22,10 @@ server = socketserver.TCPServer(('localhost', 0), functools.partial(Quiet, direc
 URL = f'http://localhost:{server.server_address[1]}/photozero-collage.html'
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
+# In the page, a file written in a folder: the open one, if none is given
+WRITE_FILE = """() => { window.writeFile = async (name, data, folder = dir) => {
+  const writer = await (await folder.getFileHandle(name, {create:true})).createWritable(); await writer.write(data); await writer.close();
+} }"""
 # Ten photos "photo 1.jpg" … "photo 10.jpg" (landscape, portrait, square and a panorama), and a subfolder "party/" with a
 # copy of photo 1. The folder picker is mocked and confirm() always says OK (its text kept in `asked`). Slide animations
 # made near-instant.
@@ -36,12 +40,10 @@ SETUP = """async () => {
     ctx.fillStyle = g; ctx.fillRect(0,0,w,h); ctx.fillStyle = '#fff'; ctx.font = `bold ${h/3}px sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i+1), w/2, h/2);
     ctx.strokeStyle = '#000'; ctx.lineWidth = 8; ctx.strokeRect(4,4,w-8,h-8);
-    const f = await (await dir.getFileHandle(`photo ${i+1}.jpg`,{create:true})).createWritable();
-    await f.write(await c.convertToBlob({type:'image/jpeg'})); await f.close();
+    await writeFile(`photo ${i+1}.jpg`, await c.convertToBlob({type:'image/jpeg'}), dir);
   }
-  await (await (await dir.getFileHandle('IMG_1.tiff',{create:true})).createWritable()).close();   // a format Chrome can't show
-  const party = await (await (await dir.getDirectoryHandle('party',{create:true})).getFileHandle('photo 21.jpg',{create:true})).createWritable();
-  await party.write(await (await dir.getFileHandle('photo 1.jpg')).getFile()); await party.close();   // a subfolder, with a copy of photo 1
+  await dir.getFileHandle('IMG_1.tiff', {create:true});   // a format Chrome can't show
+  await writeFile('photo 21.jpg', await (await dir.getFileHandle('photo 1.jpg')).getFile(), await dir.getDirectoryHandle('party', {create:true}));   // a subfolder, with a copy of photo 1
   window.showDirectoryPicker = async () => dir;
   window.confirm = m => (window.asked = m, true);
   document.head.insertAdjacentHTML('beforeend', '<style>::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 1ms !important; }</style>');
@@ -71,7 +73,7 @@ NUMBER = "tile => parseInt(tileName(tile).slice(8))"   # "./photo 5.jpg" → 5 (
 # A HEIC photo decoded by the app, in Edge: taken sideways, as a phone held upright does (800 × 1200 upright, red above blue).
 HEIC_SETUP = """async heic => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('iphone', {create:true});
-  const f = await (await dir.getFileHandle('IMG_1.HEIC', {create:true})).createWritable(); await f.write(Uint8Array.fromBase64(heic)); await f.close();
+  await writeFile('IMG_1.HEIC', Uint8Array.fromBase64(heic), dir);
   window.showDirectoryPicker = async () => dir;
 }"""
 # A JPEG as a phone held upright stores it, sideways, its EXIF turning it: upright, 800 × 1200, red above blue
@@ -91,7 +93,7 @@ async def check_heic(p, check):
         photo = os.path.join(folder, 'photo.jpg'); heic = os.path.join(folder, 'photo.heic')
         with open(photo, 'wb') as f: f.write(await sideways_jpeg(pg))
         subprocess.run(['sips', '-s', 'format', 'heic', photo, '--out', heic], capture_output=True, check=True)
-        with open(heic, 'rb') as f: await pg.evaluate(HEIC_SETUP, base64.b64encode(f.read()).decode())
+        with open(heic, 'rb') as f: await pg.evaluate(WRITE_FILE); await pg.evaluate(HEIC_SETUP, base64.b64encode(f.read()).decode())
     to_convert = await pg.is_visible('#convert-first')
     await pg.click('#first-open'); await pg.wait_for_function("!$('tools').disabled")
     thumbnail = await pg.evaluate(f"async () => ({DRAW_SMALL})(await fileOf('./IMG_1.HEIC'))")
@@ -249,7 +251,7 @@ async def run_group(p, group):
             [tile_rows, list(tray), {str(n): crop for n, crop in crops.items()}, settings])
         await pg.check('#show-used'); await settle()
 
-    await pg.goto(URL); await pg.evaluate(SETUP)
+    await pg.goto(URL); await pg.evaluate(WRITE_FILE); await pg.evaluate(SETUP)
     # Points by the app's own sizes, px in from a tile's edge: on the row's edge, on the tile's own edge, in its middle; and just past where an edge resizes
     outer_edge, own_edge, resize_edge, scroll_band = await pg.evaluate("[outerEdge, ownEdge, resizeEdge, scrollBand]")
     at_line, at_own_edge, at_middle, past_resize = outer_edge / 2, outer_edge + 2, outer_edge + own_edge + 6, resize_edge + 2
@@ -418,7 +420,7 @@ async def run_group(p, group):
         check('a folder of only photos Chrome can’t show: the notice counts them by type, not "No photos"; so does an empty collage, as the sidebar',
               [noticed, await pg.inner_text('#start-left-out'), ('left out · ' + await pg.text_content('#start-left-out')).startswith(await pg.text_content('.folder'))], [True, '1 DNG, 2 TIFF not shown until converted to JPEG', True])
         await pg.evaluate("""async () => { const trip = await (await navigator.storage.getDirectory()).getDirectoryHandle('trip');
-          const f = await (await dir.getFileHandle('5.HEIC', {create:true})).createWritable(); await f.write(await (await trip.getFileHandle('photo 1.jpg')).getFile()); await f.close();
+          await writeFile('5.HEIC', await (await trip.getFileHandle('photo 1.jpg')).getFile());
           for (const name of ['6.HEIC', '7.HEIC']) await dir.getFileHandle(name, {create:true}); }""")
         await pg.click('#refresh'); await pg.wait_for_function("!$('refresh').disabled && allThumbnails()[0]?.firstChild.width !== 300")
         check('HEIC photos are photos as any other, not counted; a JPEG named .HEIC has its thumbnail drawn even where HEIC can’t be decoded',
@@ -426,14 +428,13 @@ async def run_group(p, group):
               [[['./5.HEIC', True], ['./6.HEIC', False], ['./7.HEIC', False]], 'left out · 1 DNG, 2 TIFF not shown'])
         noticed = await pg.evaluate("""async () => { const notices = [], [, ...unreadable] = allThumbnails();
           for (const list of [unreadable.slice(0, 1), unreadable]) { clearNotice(); await drop(list, { zone: 'tray' }); notices.push($('notice').firstChild.textContent); }
-          const f = await (await dir.getFileHandle('Unreadable.pz.json', {create:true})).createWritable();
-          await f.write(JSON.stringify({ schema: 'pz-collage', rows: [unreadable.map(thumbnail => ({ photoTile: thumbnail.key }))] })); await f.close();
+          await writeFile('Unreadable.pz.json', JSON.stringify({ schema: 'pz-collage', rows: [unreadable.map(thumbnail => ({ photoTile: thumbnail.key }))] }));
           clearNotice(); closeCollage(); await openCollage('Unreadable.pz.json'); doneWith('loading'); return [...notices, $('notice').firstChild.textContent, tray.children.length]; }""")
         check('photos that can’t be read, dropped (one, then two) or in a collage opened: one line for them all, nothing placed',
               ['6.HEIC' in noticed[0], *['2 photos' in notice and len(notice.splitlines()) == 1 for notice in noticed[1:3]], noticed[3]], [True, True, True, 0])
         faulty = await pg.evaluate("""async () => { const opened = [], photo = { photoTile: './5.HEIC' };
           for (const rows of [[[photo], []], [[{ ...photo, crop: { x: 0, y: 0, w: 0, h: 1 } }]]]) {   // an empty row; a crop with no width
-            const f = await (await dir.getFileHandle('Faulty.pz.json', {create:true})).createWritable(); await f.write(JSON.stringify({ schema: 'pz-collage', rows })); await f.close();
+            await writeFile('Faulty.pz.json', JSON.stringify({ schema: 'pz-collage', rows }));
             clearNotice(); await replaceCollage('Faulty.pz.json'); opened.push([$('notice').textContent.includes('Faulty.pz.json'), allTiles().length, collageFile]); }
           return opened }""")
         check('a collage file with a mistake in it: the notice says it can’t be read, and a new collage starts', faulty, [[True, 0, '']] * 2)
@@ -444,7 +445,6 @@ async def run_group(p, group):
         # A photo that's missing, back, damaged, then mended, ↻ clicked each time: its entry in the layout, and every tile's place
         stood_for = await pg.evaluate("""async () => {
           const canvas = new OffscreenCanvas(800, 1200); canvas.getContext('2d').fillRect(0, 0, 800, 1200); const jpeg = await canvas.convertToBlob({type:'image/jpeg'});
-          const write = async data => { const f = await (await dir.getFileHandle('back.jpg', {create:true})).createWritable(); await f.write(data); await f.close(); };
           const places = () => collageTiles().flatMap(tile => { const r = tile.getBoundingClientRect(); return [r.width, r.height]; });
           const entryNow = () => tilesIn(JSON.parse(layout()).rows)[1], shown = () => [collageTiles()[1].photoTile ?? collageTiles()[1].html.split('\\n')[1], places().every((size, i) => Math.abs(size - before[i]) < 1)];
           closeCollage(); await openCollage('');
@@ -454,46 +454,51 @@ async def run_group(p, group):
           undoable(() => setCrops({ tileShares, crops: resizedCrops(tileShares, -0.05, false, 0.5) }));   // resized while it's missing
           const before = places(), resized = layout(), seen = [];
           restore(JSON.parse(resized)); seen.push(shown());
-          for (const data of [jpeg, 'damaged', jpeg]) { await write(data); await $('refresh').onclick(); await document.activeViewTransition?.finished; seen.push(shown()); }
+          for (const data of [jpeg, 'damaged', jpeg]) { await writeFile('back.jpg', data); await $('refresh').onclick(); await document.activeViewTransition?.finished; seen.push(shown()); }
           return [cleared, kept, entryNow().crop, seen, !!entryNow().resized];
         }""")
         check('a photo that’s missing or damaged keeps its place in the layout, its crop and what it’s resized to; ↻ shows it again once it can; opening a collage closes the notice', stood_for,
               [True, True, {'x': 0.1, 'y': 0.2, 'w': 0.8, 'h': 0.5}, [['is no longer in the folder', True], ['./back.jpg', True], ["can't be read", True], ['./back.jpg', True]], True])
 
-        # Photos found again by their length. Each a JPEG with bytes added at its end (which change nothing it shows), so
-        # each is a length of its own. One subfolder can't be read, as if it were locked.
-        found_again = await pg.evaluate("""async () => {
+        # ── Photos moved, renamed, put back ── Each photo is a JPEG with bytes added at its end (which change nothing it shows), so
+        # each is a length of its own: photo(1), photo(2)…. A collage opened from a file: its tiles, those selected, how many photos the
+        # notice says were found, whether there's a change to save
+        await pg.evaluate("""async () => {
           const canvas = new OffscreenCanvas(800, 600); canvas.getContext('2d').fillRect(0, 0, 800, 600); const jpeg = await canvas.convertToBlob({type:'image/jpeg'});
-          const write = async (folder, name, added) => { const f = await (await folder.getFileHandle(name, {create:true})).createWritable(); await f.write(new Blob([jpeg, 'x'.repeat(added)])); await f.close(); };
-          const names = ['renamed', 'moved', 'replaced', 'edited', 'deleted'].map(name => `${name}.jpg`), keys = names.map(name => `./${name}`);
-          for (const [i, name] of names.entries()) await write(dir, name, i + 1);
-          closeCollage(); await openCollage(''); await $('refresh').onclick();
-          await Promise.all(keys.map(screenCopyOf)); restore({ rows: [keys.map(photoTile => ({ photoTile }))] });
-          const f = await (await dir.getFileHandle('Found.pz.json', {create:true})).createWritable(); await f.write(layout()); await f.close();
-          setSaved('Found.pz.json');
-          const subfolder = await dir.getDirectoryHandle('sub', {create:true}); await dir.getDirectoryHandle('locked', {create:true});
-          const { values } = FileSystemDirectoryHandle.prototype; let refused = false;
-          FileSystemDirectoryHandle.prototype.values = function () { if (this.name !== 'locked') return values.call(this); refused = true; throw Error('locked'); };
-          await write(dir, 'beach.jpg', 1); await write(subfolder, 'moved.jpg', 2); await write(dir, 'replaced(2).jpg', 3);
-          for (const name of ['renamed.jpg', 'moved.jpg', 'deleted.jpg']) await dir.removeEntry(name);
-          await write(dir, 'replaced.jpg', 20); await write(dir, 'edited.jpg', 21);
-          const opened = async () => { await replaceCollage('Found.pz.json'); return [collageTiles().map(tileName), $('notice').textContent.includes('3 photos'), unsaved(), selected().map(tileName)]; };
-          const first = await opened(); await saveCollage(); const again = [unsaved(), await opened()];
-          await write(dir, 'deleted.jpg', 5); const back = await opened();   // (no ↻)
-          const save = async (name, plan) => { const f = await (await dir.getFileHandle(name, {create:true})).createWritable(); await f.write(JSON.stringify({ schema: 'pz-collage', ...plan })); await f.close(); };
-          await save('Tray.pz.json', { rows: [[{ photoTile: './edited.jpg' }]], tray: [{ photoTile: './gone.jpg', photoBytes: jpeg.size + 1 }] });   // one moved photo, in the tray only
-          await replaceCollage('Tray.pz.json'); const inTray = selected().map(tile => [tileName(tile), !!tile.closest('#tray')]);
-          // All there: nothing loaded again. A photo with no length saved, put in the folder since: shown. A locked folder's line clicked, then a photo to find: the collage opens
-          const thumbnail = allThumbnails()[0], open = async file => { await replaceCollage(file); return [collageTiles().map(tileName), thumbnail.isConnected]; };
-          await save('There.pz.json', { rows: [[{ photoTile: './beach.jpg', photoBytes: jpeg.size + 1 }]] }); const there = await open('There.pz.json');
-          await write(dir, 'late.jpg', 30); await save('Late.pz.json', { rows: [[{ photoTile: './late.jpg' }]] }); const late = await open('Late.pz.json');
-          await setOpen(pickerItem('./locked/')); await save('Locked.pz.json', { rows: [[{ photoTile: './gone.jpg', photoBytes: jpeg.size + 1 }]] });
-          const locked = [...await open('Locked.pz.json'), pickerItem('./locked/').textContent.endsWith("can't be read")];
-          FileSystemDirectoryHandle.prototype.values = values; return [refused, first, ...again, back, inTray, there, late, locked];
+          window.photo = added => new Blob([jpeg, 'x'.repeat(added)]);
+          window.opened = async plan => {   // (no plan: the file as it is)
+            if (plan) await writeFile('Found.pz.json', JSON.stringify({ schema: 'pz-collage', ...plan }));
+            await replaceCollage('Found.pz.json');
+            return { tiles: collageTiles().map(tileName), selected: selected().map(tileName), found: parseInt($('notice').textContent.match(/(\\d+) photos? had moved/)?.[1] ?? 0), unsaved: unsaved() };
+          };
+        }""")
+        first, saved_again, in_tray_only = await pg.evaluate("""async () => {
+          const names = ['renamed', 'moved', 'replaced', 'edited', 'deleted'], entries = names.map((name, i) => ({ photoTile: `./${name}.jpg`, photoBytes: photo(i + 1).size }));
+          await writeFile('beach.jpg', photo(1)); await writeFile('moved.jpg', photo(2), await dir.getDirectoryHandle('sub', {create:true}));
+          await writeFile('replaced(2).jpg', photo(3)); await writeFile('replaced.jpg', photo(20)); await writeFile('edited.jpg', photo(21));
+          const first = await opened({ rows: [entries] }); await saveCollage();
+          return [first, await opened(), await opened({ rows: [[{ photoTile: './edited.jpg' }]], tray: [entries[0]] })];
         }""")
         now_at = ['./beach.jpg', './sub/moved.jpg', './replaced(2).jpg', './edited.jpg', './deleted.jpg (missing)']
-        check('a collage opened after its photos were renamed, moved to a subfolder, or replaced at their path by another photo: found by their length and selected, a notice, a change to save; one edited is still itself, one deleted has its stand-in; once saved, opened with no such notice; the deleted one put back, shown again without ↻; a subfolder that can’t be read doesn’t stop it; with none in the collage, the tray’s is selected; with every photo there, the sidebar isn’t loaded again; one put in the folder since is shown; a folder that can’t be read says so, and the collage opens',
-              found_again, [True, [now_at, True, True, now_at[:3]], False, [now_at, False, False, []], [[*now_at[:4], './deleted.jpg'], False, False, []], [['./beach.jpg', True]], [['./beach.jpg'], True], [['./late.jpg'], False], [['./beach.jpg'], False, True]])
+        check('a collage opened after its photos were renamed, moved to a subfolder, or replaced at their path by another photo: found by their length and selected, a notice, a change to save; one edited is still itself, one deleted has its stand-in',
+              first, {'tiles': now_at, 'selected': now_at[:3], 'found': 3, 'unsaved': True})
+        check('…once saved, opened again: as saved, nothing to find', saved_again, {'tiles': now_at, 'selected': [], 'found': 0, 'unsaved': False})
+        check('…one found that’s only in the tray: selected there', in_tray_only, {'tiles': ['./edited.jpg'], 'selected': ['./beach.jpg'], 'found': 1, 'unsaved': True})
+        put_back = await pg.evaluate("""async () => { const plans = [{ photoTile: './deleted.jpg', photoBytes: photo(5).size }, { photoTile: './late.jpg' }].map(item => ({ rows: [[item]] })), shown = [];
+          for (const [i, plan] of plans.entries()) { const missing = await opened(plan); await writeFile(['deleted.jpg', 'late.jpg'][i], photo(5 + i)); shown.push([missing, await opened()].map(({ tiles, found }) => [tiles[0], found])); }
+          return shown }""")
+        check('a photo put back where it was: shown when the collage is opened again, without ↻, whether its length was saved or not', put_back,
+              [[[f'./{name}.jpg (missing)', 0], [f'./{name}.jpg', 0]] for name in ('deleted', 'late')])
+        kept = await pg.evaluate("""async () => { const before = allThumbnails(), { tiles } = await opened({ rows: [[{ photoTile: './beach.jpg', photoBytes: photo(1).size }]] });
+          return [tiles, before.length > 0, before.every(thumbnail => thumbnail.isConnected)] }""")
+        check('a collage opened with every photo there: the sidebar’s thumbnails kept, not loaded again', kept, [['./beach.jpg'], True, True])
+        unreadable = await pg.evaluate("""async () => { const { values } = FileSystemDirectoryHandle.prototype, plan = { rows: [[{ photoTile: './gone.jpg', photoBytes: photo(1).size }]] }; let refused = 0;
+          await dir.getDirectoryHandle('locked', {create:true});
+          FileSystemDirectoryHandle.prototype.values = function () { if (this.name !== 'locked') return values.call(this); refused++; throw Error('locked'); };
+          const searched = await opened(plan), skipped = refused; await setOpen(pickerItem('./locked/')); const listed = await opened(plan);
+          FileSystemDirectoryHandle.prototype.values = values;
+          return [searched.tiles, skipped > 0, listed.tiles, pickerItem('./locked/').textContent.endsWith("can't be read")] }""")
+        check('a subfolder that can’t be read: passed over in finding a photo; its line clicked says so, and a collage still opens', unreadable, [['./beach.jpg'], True, ['./beach.jpg'], True])
 
     async def picker_checks():
         async def tray_holds(n): return n in await in_tray()
@@ -559,10 +564,9 @@ async def run_group(p, group):
         box_in_collage = lambda el: el.evaluate("el => { const r = el.getBoundingClientRect(), c = collage.getBoundingClientRect(); return [r.x - c.x, r.y - c.y, r.width, r.height].map(Math.round) }")   # in the collage
         was = await box_in_collage(tile(gone))
         await pg.evaluate("""async ([edited, gone]) => {
-          const write = async (name, w, h) => { const writer = await (await dir.getFileHandle(name, {create:true})).createWritable();
-            const canvas = new OffscreenCanvas(w, h); canvas.getContext('2d').fillRect(0, 0, w, h);
-            await writer.write(await canvas.convertToBlob({type:'image/jpeg'})); await writer.close(); };
-          await write('photo 11.jpg', 800, 600); await write(`photo ${edited}.jpg`, 600, 1200); await dir.removeEntry(`photo ${gone}.jpg`);
+          const writePhoto = async (name, w, h) => { const canvas = new OffscreenCanvas(w, h); canvas.getContext('2d').fillRect(0, 0, w, h);
+            await writeFile(name, await canvas.convertToBlob({type:'image/jpeg'})); };
+          await writePhoto('photo 11.jpg', 800, 600); await writePhoto(`photo ${edited}.jpg`, 600, 1200); await dir.removeEntry(`photo ${gone}.jpg`);
         }""", [edited, gone])
         await pg.click('#refresh'); await pg.wait_for_function("$('readout').dataset.said?.startsWith('Read')"); await settle()
         note = tile_named(f'./photo {gone}.jpg (missing)')
