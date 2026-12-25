@@ -60,7 +60,7 @@ COVERS = {
     'sizes': ['<body>', 'Toolbar', 'The collage', 'Crops', 'Pointer rules', 'Edges', 'Resizing', 'Zooming the collage', 'Full screen', 'Settings', 'Keyboard', 'Size'],
     'actions': ['Selection', 'Zones', 'Shuffle', 'Resizing', 'Tray and the Collage menu', 'Zooming in a tile', 'Keyboard', 'Size'],
     'picker': ['Picker', 'Folder', 'Decoding photos', 'Selection', 'Sidebar and tray edges'],
-    'crop': ['<body>', 'Crop editor', 'Crops', 'HTML tiles', 'Pointer rules', 'Zooming in a tile', 'Keyboard', 'Export'],
+    'crop': ['<body>', 'Crop editor', 'Texts', 'Crops', 'HTML tiles', 'Pointer rules', 'Zooming in a tile', 'Keyboard', 'Export'],
 }
 AT_ONCE = 4   # groups run at the same time
 
@@ -998,6 +998,47 @@ async def run_group(p, group):
         async def example_written(seen): return [*seen, await tile(k).evaluate("tile => tile.html") == await pg.evaluate("examples.styled")]
         await gesture('a photo tile: Examples ▸ Styled text replaces its HTML and is drawn at once, its page and crop box kept; Apply',
                       example_on_photo, example_written, [True, True, True, True, True], moves=False)
+
+        # ── Texts: written on a photo tile, moved, widened; Export, Save and reopen below ──
+        async def on_image(x, y): box = await pg.locator('#crop-image').bounding_box(); return box['x'] + x * box['width'], box['y'] + y * box['height']
+        texts = lambda: tile(k).evaluate("tile => tile.texts ?? null")
+        async def write_text():
+            await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]')
+            hint = [await pg.is_visible('#type-hint')]; box_was = await pg.evaluate("JSON.stringify(cropBox)")
+            await pg.mouse.click(*await on_image(0.3, 0.3)); hint.append(await pg.is_visible('#type-hint')); started = await pg.evaluate("[textWritten().text.w, textWritten().text.size]")
+            await pg.keyboard.type('Tom & a'); await press('Enter'); await pg.keyboard.type('x'); await press('Backspace'); await press('ControlOrMeta+b'); await pg.keyboard.type('b')
+            await pg.evaluate("$('text-color').value = '#ff00ff'; $('text-color').dispatchEvent(new Event('input', {bubbles: true}))")
+            await pg.click('#text-size'); await press('ArrowUp'); await press('Enter'); await pg.keyboard.type('c')
+            frame = await pg.locator('#text-frame').bounding_box(); await drag_by(frame['x'] + 30, frame['y'] + 1, 40, 30)
+            frame = await pg.locator('#text-frame').bounding_box(); await drag_by(frame['x'] + frame['width'] - 3, frame['y'] + 20, 50, 0)
+            await press('Escape'); still_open = await pg.is_visible('#crop-editor')
+            same_box = await pg.evaluate("JSON.stringify(cropBox)") == box_was
+            await pg.click('#apply')
+            return [hint, still_open, same_box, started]
+        async def text_written(seen):
+            *seen, (w_started, size_started) = seen
+            text = (await texts() or [{}])[0]
+            return [*seen, text.get('content'), text.get('color'), text.get('size', 0) > size_started, text.get('x', 0) > 0.3, text.get('w', 0) > w_started]
+        await gesture('a photo tile: a click on its image writes there, Enter and ⌘B too, the hint gone; its color and size set, typing goes on; dragged by its frame, and wider by its right edge, '
+                      'the crop box left alone; Esc: done writing, the editor open; Apply', write_text, text_written,
+                      [[True, False], True, True, 'Tom &amp; a\n<b>bc</b>', '#ff00ff', True, True, True], moves=False)
+        async def text_again():
+            was = await texts(); await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]'); hint = await pg.is_visible('#type-hint')
+            shown = await pg.evaluate("textsShown()"); box = await pg.locator('.text-box').bounding_box()
+            await pg.mouse.click(box['x'] + 10, box['y'] + 10); writing = await pg.evaluate("!!textWritten()"); await pg.mouse.click(*await on_image(0.9, 0.9)); done = await pg.evaluate("!textWritten()")
+            await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            return [hint, shown == was, writing, done, await texts() == was]
+        check('opened again: no hint, its text as it was; a click on it writes in it, one off it only finishes; Esc closes the editor, nothing changed', await text_again(), [False, True, True, True, True])
+        await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]')
+        await pg.mouse.click(*await on_image(0.3, 0.6)); await pg.evaluate("setText(textWritten(), { w: .5 })"); await pg.keyboard.type('one '); await press('ControlOrMeta+b'); await pg.keyboard.type('bold'); await pg.click('#text-look label')
+        await press('Escape'); box = await pg.locator('.text-box >> nth=-1').bounding_box(); await pg.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        await press('Enter'); await pg.keyboard.type('two')
+        lines = await pg.evaluate("""() => { const box = textWritten(), middle = r => (r.left + r.right) / 2, words = document.createRange(); words.selectNodeContents(box);
+          const lines = Map.groupBy([...words.getClientRects()].filter(r => r.width > 1), r => Math.round(r.bottom / 5));
+          return [box.textContent.trim(), lines.size, [...lines.values()].every(rects => Math.abs((Math.min(...rects.map(r => r.left)) + Math.max(...rects.map(r => r.right))) / 2 - middle(box.getBoundingClientRect())) < 4)] }""")
+        await press('Escape'); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+        check('a line with a bold word, centered; done, then written in again: Enter and more go at its end; two lines, each in the middle of the box', lines, ['one bold\ntwo', 2, True])
+        check('a text’s HTML from a file: only bold, italic and underline kept', await pg.evaluate("textBoxFrom({ content: '<b>a</b><img src=x onerror=alert()><i onclick=alert()>b</i>' }).innerHTML"), '<b>a</b>b')
         await press('Escape'); await html.scroll_into_view_if_needed()
         async def copied_html(_):
             pair = await pg.evaluate("[tray.firstChild, collageTiles().find(tile => tile.htmlTile)].map(tile => JSON.stringify([tile.htmlTile, tile.html, tile.page, tile.crop, tile.resized ?? null]))")
@@ -1006,6 +1047,12 @@ async def run_group(p, group):
                       [True, 'HTML 1'], moves=True)
         async with pg.expect_download() as download: await pg.click('#export')
         await pg.wait_for_function("$('readout').dataset.said?.startsWith('Exported')")
+        jpeg = base64.b64encode(open(await (await download.value).path(), 'rb').read()).decode()
+        check('the text is in the JPEG, in its color', await pg.evaluate("""async jpeg => {
+          const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(jpeg)])), ctx = new OffscreenCanvas(image.width, image.height).getContext('2d'); ctx.drawImage(image, 0, 0);
+          const { data } = ctx.getImageData(0, 0, image.width, image.height); let count = 0;
+          for (let i = 0; i < data.length; i += 4) count += data[i] > 230 && data[i + 1] < 40 && data[i + 2] > 230;
+          return count > 100 }""", jpeg), True)
         await press('ControlOrMeta+s'); await pg.wait_for_function("!unsaved()"); text = await layout()
         no_dialog = not await pg.is_visible('#collage-dialog')
         await file_menu('open-folder'); await open_collage('Take 1.pz.json')

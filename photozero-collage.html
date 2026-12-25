@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-24 16:30 -->
+<!-- 2026-12-25 11:24 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -303,11 +303,12 @@
   #image-area { display: grid; place-items: start center; width: 70vw; max-width: 100%; height: var(--image-height); }
   #stage { position: relative; width: fit-content; max-width: 100%; touch-action: none; user-select: none; }
   #crop-image { display: block; max-width: 100%; max-height: var(--image-height); }
-  #crop-layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* what's written, over the image */
-  #shade { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the grips */
+  #crop-layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* its HTML, over the image */
+  #shade { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the grips; over the texts */
   #hole { position: absolute; box-shadow: 0 0 0 100vmax #000a; }
   #crop-box { position: absolute; box-sizing: border-box; border: 1px solid #fff; cursor: move;
-    i { position: absolute; top: 50%; left: 50%; width: 14px; height: 14px; margin: -8px; border: 1px solid #000; background: #fff; }   /* its grips */
+    &.whole { cursor: text; }   /* nothing to move: a click types */
+    i { position: absolute; z-index: 3; top: 50%; left: 50%; width: 14px; height: 14px; margin: -8px; border: 1px solid #000; background: #fff; }   /* its grips */
     [data-grip*=n] { top: 0; } [data-grip*=s] { top: 100%; } [data-grip*=w] { left: 0; } [data-grip*=e] { left: 100%; }
     :is([data-grip=n], [data-grip=s]) { cursor: ns-resize; }
     :is([data-grip=e], [data-grip=w]) { cursor: ew-resize; }
@@ -320,7 +321,35 @@
     &.preview {   /* a photo previewed: just it, as big as fits, and × */
       #image-area { display: contents; }
       #stage { max-width: none; }
-      :is(#crop-layer, #shade, #crop-box, #html-pane, #html-toggle, #reset-crop, #apply) { display: none; } } }
+      :is(#crop-layer, #shade, #crop-box, #text-layer, #type-hint, #html-pane, #html-toggle, #reset-crop, #apply) { display: none; } } }
+
+  /* ── Texts ── over the image in the crop editor, laid out on a page of one width, as in a tile's picture (textPageWidth),
+     and scaled to the image: their lines break in the same places at any size */
+  #text-layer { --text-page-width: 400px; position: absolute; inset: 0; container-type: size; pointer-events: none; }
+  #text-boxes { position: absolute; z-index: 1; width: var(--text-page-width); height: calc(var(--text-page-width) * (100cqh / 100cqw)); overflow: clip; scale: calc(100cqw / var(--text-page-width)); transform-origin: 0 0; }
+  .text-box { cursor: move; pointer-events: auto;
+    &:hover { outline: 1px dashed var(--accent); }
+    &[contenteditable] { anchor-name: --text-box; outline: none; cursor: text; user-select: text; } }
+  /* Round the text being written, behind it: drag it to move the text, its right edge to widen it. The crop box has no
+     grips meanwhile. */
+  #text-frame { display: none; position: absolute; position-anchor: --text-box; border: 2px dashed var(--accent); border-right: 0; cursor: move; pointer-events: auto;
+    inset: anchor(inside); margin: -12px -16px -12px -12px;
+    i { position: absolute; inset: -2px 0 -2px auto; width: 16px; box-sizing: border-box; border-right: 6px solid var(--accent); cursor: ew-resize; } }
+  #stage:has([contenteditable]) { #text-frame { display: block; } #crop-box i { display: none; } }
+  /* Its font, size, color and centering: above it, or below if there's no room; hidden while it's dragged */
+  #text-look, #type-hint { border-radius: 6px; background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--muted); font-size: 12px; }
+  #text-look { border: 0; user-select: none; position-anchor: --text-box; position-area: top span-right; position-try-fallbacks: flip-block; margin: 18px 0; padding: 3px 6px;
+    &:popover-open { display: flex; gap: 6px; align-items: center; }
+    select, [type=number] { height: auto; padding: 1px 2px; border: 0; background: none; color: inherit; font: inherit; }
+    :is(select, [type=number], label) { border-radius: 4px; &:hover { background: #8883; } }
+    option { background: var(--panel); }
+    [type=number] { width: 2ch; }
+    [type=color] { width: 14px; height: 14px; &::-webkit-color-swatch { border-radius: 3px; } }
+    label { padding: 4px; &:has(:checked) { color: var(--accent); } &:focus-within { outline: 1px solid; } }
+    [type=checkbox] { appearance: none; margin: 0; outline: none; }   /* its icon shows it */
+    svg { width: 14px; stroke: currentColor; stroke-width: 1.5; } }
+  #stage:has(#text-frame:active) ~ #text-look { visibility: hidden; }
+  #type-hint { position: absolute; z-index: 3; bottom: 12%; left: 50%; translate: -50%; padding: 6px 12px; white-space: nowrap; pointer-events: none; }
 
   /* ── Collages dialog ── open one or start a new one; or Save as: a name box above the list */
   #collage-dialog { min-width: 320px;
@@ -437,7 +466,7 @@
     <dt>Size</dt><dd>Pick a JPEG size, or type width and target height.</dd>
     <dt>Fit</dt><dd>Fine-tune row heights to target.</dd>
     <dt>Space scroll / pinch / drag over tile</dt><dd>Zoom / pan image. Tap Space to keep it on.</dd>
-    <dt>Dbl-click tile</dt><dd>Adjust crop / edit HTML.</dd>
+    <dt>Dbl-click tile</dt><dd>Add text / adjust crop / edit HTML.</dd>
     <dt>Dbl-click thumbnail</dt><dd>Preview photo.</dd>
   </dl>
   <p>The readout above the collage shows actual size; a dashed line marks target height.</p>
@@ -556,7 +585,6 @@
     </p>
     <div id="examples-menu" class="menu" popover focusgroup="menu">
       <button data-example="prompt" title="Get an AI chat to design the tile for you">AI Prompt</button>
-      <button data-example="plain" title="Just type: centered text, no HTML needed">Plain text</button>
       <button data-example="styled" title="Text with fonts and colors set in HTML">Styled text</button>
       <button data-example="pattern" title="A striped tile, handy as a spacer">Pattern</button>
       <button data-example="shapes" title="A drawing made in SVG">Shapes</button>
@@ -581,6 +609,16 @@
           <i data-grip="nw"></i><i data-grip="n"></i><i data-grip="ne"></i><i data-grip="e"></i>
           <i data-grip="se"></i><i data-grip="s"></i><i data-grip="sw"></i><i data-grip="w"></i>
         </div>
+        <div id="text-layer"><div id="text-boxes"></div><div id="text-frame"><i data-grip="e"></i></div></div>
+        <div id="type-hint">Click anywhere to type</div>
+      </div>
+      <div id="text-look" popover="manual">
+        <select id="text-font" name="font" title="Font">
+          <option>Georgia<option>Times New Roman<option>Arial<option>Verdana<option>Trebuchet MS<option>Impact<option>Comic Sans MS<option>Courier New
+        </select>
+        <input id="text-size" name="size" type="number" min="4" max="99" title="Enter value or press ↑ or ↓">
+        <input id="text-color" name="color" type="color" title="Text color">
+        <label title="Center the text in its box"><input id="text-center" name="center" type="checkbox"><svg viewBox="0 0 14 12"><path d="M0 1h14M3 4.3h8M0 7.7h14M3 11h8"/></svg></label>
       </div>
     </div>
   </div>
@@ -631,6 +669,7 @@ function slide(change) {
 // move too: what the drag does can depend on it.
 let trackedMove = null;   // while something's dragged: its move, from where the pointer is with the keys held now
 let dragDone;   // a promise, kept once what's dragged is let go: a change that was waiting for photos waits for it too
+const isDrag = (dx, dy) => Math.hypot(dx, dy) >= 5;   // px from the press: less is a click
 function track(captor, e, move, up, cursor) {
   if (e.button !== 0) return;   // the left button only
   e.preventDefault();   // no drag or text selection of Chrome's own
@@ -672,9 +711,10 @@ async function inParallel(items, n, work) {
 // `standsFor`, that photo's entry (see orStandIn). Each has `crop`: its own crop, the part of
 // its image shown as last set on the tile itself (zoom, pan, crop editor), {x, y, w, h} as fractions of the image; once
 // the layout has changed that (resizing, or a drop fitted to a tile), `resized`: the layout's crop. A crop is replaced,
-// never changed in place. Double-clicking an edge drops `resized`. Any tile can have `html` too: written on its image
-// (see HTML tiles). The picker (#picks) has a `.folder` line for each folder and a small `.thumbnail` for each photo in
-// the folders read, each with its `key`, in name order (a folder's photos, then its subfolders), marked used while a tile of it is in the collage or tray.
+// never changed in place. Double-clicking an edge drops `resized`. Any tile can have `html` too, written on its image
+// (see HTML tiles), and `texts`, over that (see Texts). The picker (#picks) has a `.folder` line for each folder and a
+// small `.thumbnail` for each photo in the folders read, each with its `key`, in name order (a folder's photos, then its
+// subfolders), marked used while a tile of it is in the collage or tray.
 let dir, saved;   // the folder, and the collage's layout as last saved or read (to tell whether there are changes to save)
 let collageId = 0;   // the collage open: another number for each, so work that finishes later can tell if its own is still open
 let collageFile = '';   // the collage's file in the folder ("Holiday.pz.json"); none: a new collage, not saved yet
@@ -695,15 +735,15 @@ let screenCopies = new Map();   // a photo's key → its screen copy (a promise 
 let dragLimit = 50;   // most photos dragged from the picker at once (the tests lower it)
 
 // A tile as saved (see layout), as undo compares them (see undoOrRedo), and what a tile is made from (see tileFrom): a
-// photo's key and shape (for a stand-in, should it go: see restore), or an HTML tile's name and page; what's written on
-// it; its crops (`resized` only if it differs). A stand-in's is its photo's (see entryStoodFor).
+// photo's key and shape (for a stand-in, should it go: see restore), or an HTML tile's name and page; its HTML and
+// texts; its crops (`resized` only if it differs). A stand-in's is its photo's (see entryStoodFor).
 const round = n => Math.round(n * 1e4) / 1e4;   // fractions to 4 places: enough for any size, short to save
 const rounded = ({ x, y, w, h }) => ({ x: round(x), y: round(y), w: round(w), h: round(h) });
 const entry = tile => {
   if (tile.standsFor) return entryStoodFor(tile);
   const crop = rounded(tile.crop), resized = tile.resized && rounded(tile.resized);
   return { photoTile: tile.photoTile, htmlTile: tile.htmlTile, photoRatio: tile.photoTile && round(tile.photoRatio), html: tile.html || undefined,
-           page: tile.page, crop, resized: JSON.stringify(resized) === JSON.stringify(crop) ? undefined : resized };
+           page: tile.page, texts: tile.texts, crop, resized: JSON.stringify(resized) === JSON.stringify(crop) ? undefined : resized };
 };
 
 // The layout as saved in the folder, and as each undo step: what the file is (its schema and version), the collage's
@@ -1355,11 +1395,10 @@ async function refreshScreenCopies() {
 }
 
 // A tile as its entry (see entry) has it: a photo's (showing its screen copy, which must be made already) or an HTML
-// tile's, with what's written on it and its crops. On `tile`, one on
-// screen reused (see restore), or a new one: from the picker, a photo's whole image; a copy, another tile's entry; from
-// the HTML Tile button, a blank page with nothing written.
-function tileFrom({ photoTile, htmlTile, html, page, crop = wholeCrop, resized, standsFor }, tile = newTile({ photoTile, htmlTile })) {
-  Object.assign(tile, { html, crop, resized, standsFor });
+// tile's, with its HTML, texts and crops. On `tile`, one on screen reused (see restore), or a new one: from the picker, a
+// photo's whole image; a copy, another tile's entry; from the HTML Tile button, a blank page.
+function tileFrom({ photoTile, htmlTile, html, page, texts, crop = wholeCrop, resized, standsFor }, tile = newTile({ photoTile, htmlTile })) {
+  Object.assign(tile, { html, texts, crop, resized, standsFor });
   if (htmlTile) tile.page = { ...newPage(), ...page };
   else {
     const { src, photoRatio } = screenCopies.get(photoTile);
@@ -1394,7 +1433,7 @@ function addXBtn(item, tooltip, onclick) {
 }
 
 // ── HTML tiles ── A tile whose image is its `page`: {width, height} px of one `color` (400 × 300 white to start; set in
-// the crop editor), with its `html` written on it. What's written (HTML, SVG, or plain text: anything without a "<")
+// the crop editor), with its `html` written on it. That (HTML, SVG, or plain text: anything without a "<")
 // is laid out on the page (on a photo tile: pageWidth wide, the photo's shape: see pageOf), and shown as an SVG image
 // (<foreignObject>) in the tile's layer, over its image: on any tile, so a photo tile can have it too. From then on it's
 // part of the image: cropped, zoomed, panned and resized with it. Its name, `htmlTile`: "HTML 1", "HTML 2", … (or
@@ -1403,13 +1442,12 @@ function addXBtn(item, tooltip, onclick) {
 const pageWidth = 400;   // a page's width, but for an HTML tile whose size is set otherwise
 const newPage = () => ({ width: pageWidth, height: 300, color: '#ffffff' });
 const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photoRatio };
-// The Examples menu, in the crop editor's HTML pane: one of these in its HTML text box. Plain text: no "<", so drawn as
-// plain text. Styled: italic text in a <p>, at the bottom (its top margin auto). Pattern: stripes a darker shade of the
-// tile's color. Shapes: an <svg> fitted to its balls (its viewBox scales it to the page's width). AI Prompt: "REPLACE
-// ME" between two comments, where the AI's answer goes, then a comment with the steps and the request (kept for next
-// time); Copy AI prompt adds the request to its prompt.
+// The Examples menu, in the crop editor's HTML pane: one of these in its HTML text box. Styled: italic text in a <p>,
+// at the bottom (its top margin auto). Pattern: stripes a darker shade of the tile's color. Shapes: an <svg> fitted to
+// its balls (its viewBox scales it to the page's width). AI Prompt: "REPLACE ME" between two comments, where the AI's
+// answer goes, then a comment with the steps and the request (kept for next time); Copy AI prompt adds the request to
+// its prompt.
 const examples = {
-  plain: `Season's Greetings from all of us`,
   styled: `<p style="margin-top: auto; padding: 5px; font: italic 20px Georgia, serif">Season's Greetings</p>`,
   pattern: `<div style="height: 100%; background: repeating-linear-gradient(45deg, #0002 0 10px, transparent 0 20px)"></div>`,
   shapes: `<svg viewBox="0 0 400 60">
@@ -1443,7 +1481,6 @@ const examples = {
 -->`,
 };
 const examplePages = {   // an example's page (AI Prompt: newPage's)
-  plain:   { width: 400, height: 200, color: '#c9c5c0' },
   styled:  { width: 400, height: 300, color: '#a7bccf' },
   pattern: { width: 100, height: 300, color: '#9b1c1c' },
   shapes:  { width: 100, height: 100, color: '#f3ecd8' } };
@@ -1455,10 +1492,11 @@ $('html-tile-btn').onclick = () => {
   openCropEditor(tileFrom({ htmlTile: `HTML ${n}`, html: '' }));
 };
 // A tile's images drawn again from what it has, if that's changed (undo and redo restore every tile): an HTML tile's
-// image from its page, and any tile's layer from its HTML (none: no layer). The crop editor's too, from what's in its pane.
+// image from its page, and any tile's layer from its HTML and texts (none: no layer). The crop editor's too, without the
+// texts: they're live there.
 function makeImages(tile) {
   if (tile.page) setSrc(tile.image, colorImage(tile.page));
-  setSrc(tile.layer, tile.html && htmlImage(tile.html, pageOf(tile)));
+  setSrc(tile.layer, (tile.html || tile.texts) && htmlImage(tile.html ?? '', pageOf(tile), tile.texts));
 }
 const setSrc = (img, src) => !src ? img.removeAttribute('src') : img.getAttribute('src') !== src && (img.src = src);
 const colorImage = page => svgImage(`<rect width="100%" height="100%" fill="${page.color}"/>`, page);
@@ -1469,8 +1507,8 @@ const svgImage = (content, { width, height }) => 'data:image/svg+xml;charset=utf
 // The HTML on a clear page (sizes in it are px on the page). Centered, top to bottom too, in Georgia 24 px unless the
 // HTML says otherwise; plain text with its lines as typed. No element has a margin it isn't given. Cut off if there's
 // too little room. Read as HTML, so it needn't be well-formed XML, then written out as XHTML, which SVG needs. Nothing
-// in it runs: an image's scripts never do.
-function htmlImage(html, page) {
+// in it runs: an image's scripts never do. The tile's texts go over it.
+function htmlImage(html, page, texts) {
   const div = new DOMParser().parseFromString('<div></div>', 'text/html').body.firstChild, plain = !html.includes('<');
   if (plain) div.textContent = html; else div.innerHTML = html;
   div.style.cssText = `width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column;
@@ -1478,7 +1516,7 @@ function htmlImage(html, page) {
   // Too little room: a drawing scales down to leave room for the rest (its viewBox keeps its shape); anything else is
   // cut off, not squashed.
   for (const el of div.children) el.style.cssText += el.localName === 'svg' ? '; min-height: 0' : '; flex-shrink: 0';
-  return svgImage(`<style>* { margin: 0 }</style><foreignObject width="${page.width}" height="${page.height}">${new XMLSerializer().serializeToString(div)}</foreignObject>`, page);
+  return svgImage(`<style>* { margin: 0 }</style><foreignObject width="${page.width}" height="${page.height}">${new XMLSerializer().serializeToString(div)}</foreignObject>${texts ? textsDrawn(texts, page) : ''}`, page);
 }
 
 // ── Collage intro ── (File ⏷ Open collage intro, and a folder with no collages)
@@ -1643,7 +1681,7 @@ function grab({ item }, e) {
   const list = selectionOf(item);
   let dragStarted = false;
   dragToDrop(item, e, (e, dx, dy) => {
-    dragStarted ||= Math.hypot(dx, dy) >= 5;
+    dragStarted ||= isDrag(dx, dy);
     if (!dragStarted) return { cursor: dropsCopy(item, e) ? 'copy' : 'grab' };
     showDragged(list, e);
     return dropAnswer(list, e);
@@ -2654,13 +2692,13 @@ function fitToScreen() {
 }
 
 // ── Crop editor ── the whole image with a box: drag inside it to move, its grips to resize. The tile takes its shape.
-// What's written on it (and an HTML tile's page: size and color) in a pane beside it, which the HTML button opens and
-// closes: open to start if something's written, or it's an HTML tile (a new one: to write on). Drawn again with ↻,
+// Its HTML (and an HTML tile's page: size and color) in a pane beside it, which the HTML button opens and closes: open
+// to start if it has any, or it's an HTML tile. Drawn again with ↻,
 // not as it's typed (half-typed HTML would show), the size and color too; the crop box is kept (it's fractions of the
-// page). An example (the Examples menu) replaces what's written and is drawn at once. A click outside doesn't close it:
-// what's been typed would be lost. Apply: the crop box is the tile's own crop; a new tile (from HTML Tile, not yet
-// placed) goes to the front of the tray; one undo step. × or Esc: nothing kept, a new tile dropped. The same dialog
-// previews a thumbnail's photo.
+// page). An example (the Examples menu) replaces the HTML and is drawn at once. A click outside doesn't close it:
+// what's been typed would be lost. A click on the image writes there (see Texts). Apply: the crop box is the tile's own
+// crop; a new tile (from HTML Tile, not yet placed) goes to the front of the tray; one undo step. × or Esc: nothing
+// kept, a new tile dropped. The same dialog previews a thumbnail's photo.
 let editing, cropBox;   // the tile being cropped, and the crop box as edited ({x, y, w, h} fractions; a new one on each change)
 function openCropEditor(tile) {
   editing = tile;
@@ -2669,7 +2707,8 @@ function openCropEditor(tile) {
   $('html-text').value = tile.html ?? '';
   pageToPane(pageOf(tile));
   readyToCopy();
-  setSrc($('crop-layer'), tile.layer.getAttribute('src'));
+  setSrc($('crop-layer'), tile.html && htmlImage(tile.html, pageOf(tile)));   // without the texts: they're live here
+  showTexts(tile);
   setCropBox(shownCrop(tile));
   showCropEditor(tile, tile.image.src, true);
 }
@@ -2682,7 +2721,7 @@ async function preview(thumbnail) {
 // box, HTML pane and buttons, and a click outside doesn't close it), or just to look at it (a click outside, Esc or ×
 // closes it). The selection cleared, as by any action (the double-click's first click selected what was double-clicked).
 // Shown once the images it shows are decoded (the HTML layer only when cropping), so it never opens on the last ones it
-// showed (one with nothing written, or that fails to decode, doesn't hold it up).
+// showed (one with no HTML, or that fails to decode, doesn't hold it up).
 async function showCropEditor(item, src, cropping) {
   unselectAll();
   $('crop-name').textContent = item.dataset.name;
@@ -2780,31 +2819,154 @@ function setCropBox(box) {
   const bounds = { left: `${cropBox.x * 100}%`, top: `${cropBox.y * 100}%`, width: `${cropBox.w * 100}%`, height: `${cropBox.h * 100}%` };
   Object.assign($('crop-box').style, bounds);
   Object.assign($('hole').style, bounds);
+  $('crop-box').classList.toggle('whole', cropBox.w * cropBox.h === 1);
 }
-$('crop-box').onpointerdown = e => {
-  const grip = e.target.dataset.grip ?? '', startBox = cropBox;
-  track($('crop-box'), e, (e, dx, dy) => {
-    dx /= $('crop-image').clientWidth, dy /= $('crop-image').clientHeight;   // as fractions of the image
-    const { x, y, w, h } = startBox, box = grip ? { x, y, w, h } : inImage({ x: x + dx, y: y + dy, w, h });
-    if (grip.includes('w')) box.x = clamp(x + dx, 0, x + w - minCrop), box.w = x + w - box.x;
-    if (grip.includes('e')) box.w = clamp(w + dx, minCrop, 1 - x);
-    if (grip.includes('n')) box.y = clamp(y + dy, 0, y + h - minCrop), box.h = y + h - box.y;
-    if (grip.includes('s')) box.h = clamp(h + dy, minCrop, 1 - y);
-    setCropBox(box);
+// The crop box dragged from `start`, by dx, dy (fractions of the image): by a grip, or else by its inside.
+function cropBoxDragged({ x, y, w, h }, grip, dx, dy) {
+  const box = grip ? { x, y, w, h } : inImage({ x: x + dx, y: y + dy, w, h });
+  if (grip.includes('w')) box.x = clamp(x + dx, 0, x + w - minCrop), box.w = x + w - box.x;
+  if (grip.includes('e')) box.w = clamp(w + dx, minCrop, 1 - x);
+  if (grip.includes('n')) box.y = clamp(y + dy, 0, y + h - minCrop), box.h = y + h - box.y;
+  if (grip.includes('s')) box.h = clamp(h + dy, minCrop, 1 - y);
+  setCropBox(box);
+}
+// A press on the image: on a text (or the frame of the one being written) it drags that, or in the crop box, the box;
+// anywhere else, nothing. A click writes in the text, or starts one there. With one being written, a press off it only
+// finishes it. What's pressed follows the drag, so the cursor stays.
+$('stage').onpointerdown = e => {
+  $('type-hint').hidden = true;
+  if (e.target.closest('[contenteditable]')) return;   // Chrome's own caret and selection
+  const textBox = $('text-frame').contains(e.target) ? textWritten() : e.target.closest('.text-box');
+  if (!textBox && textWritten()) return finishText();
+  if (!textBox && !$('crop-box').contains(e.target)) return;
+  const grip = e.target.dataset.grip ?? '', start = textBox ? textBox.text : cropBox;
+  let dragStarted = !!grip;   // by a grip, at once: a click on one does nothing
+  track(e.target, e, (e, dx, dy) => {
+    if (!(dragStarted ||= isDrag(dx, dy))) return;
+    dx /= $('stage').clientWidth, dy /= $('stage').clientHeight;   // as fractions of the image
+    if (textBox) textDragged(textBox, start, grip, dx, dy);
+    else cropBoxDragged(start, grip, dx, dy);
+  }, () => {
+    if (dragStarted) return;
+    if (!textBox) startText(e);
+    else if (textBox !== textWritten()) writeText(textBox);
   });
 };
 $('reset-crop').onclick = () => setCropBox(wholeCrop);
 $('apply').onclick = () => {
-  const page = pageInPane(), unplaced = !editing.isConnected;   // a new tile, from HTML Tile
+  finishText();
+  const page = pageInPane(), texts = textsShown(), unplaced = !editing.isConnected;   // a new tile, from HTML Tile
   $('crop-editor').close();
   undoable(() => {
     // (a stand-in edited is an HTML tile as any other from then on)
-    Object.assign(editing, { html: $('html-text').value, standsFor: undefined }, editing.htmlTile && { page });
+    Object.assign(editing, { html: $('html-text').value, texts, standsFor: undefined }, editing.htmlTile && { page });
     makeImages(editing);
     setOwnCrop(editing, cropBox);
     if (unplaced) place([editing], { zone: 'tray' });
   }, { moves: unplaced });
 };
+
+// ── Texts ── words written straight on a tile's image, in the crop editor. A tile's `texts`: a list of {x, y, w}, the
+// text box's place and width; `content`, its words as HTML, only <b>, <i> and <u> in it, and "\n" at a line's end;
+// `font`; `size`; `color`; and `center`, or at the left. x, y and w are fractions of the image, as a crop's, and size
+// of its width. What one leaves out is as newText's. They're part of the image: cropped, zoomed and resized with it. In
+// the editor each has a text box, `text` what it shows, changed only by setText; the one being written in is
+// `contenteditable`.
+const newText = { x: 0.1, y: 0.1, w: 0.4, content: '', font: 'Georgia', size: 0.035, color: '#ffffff', center: false };
+const textPageWidth = cssPx('--text-page-width', $('text-layer'));   // the page texts are laid out on
+const fontSizeOf = size => Math.round(size * textPageWidth);   // a text's size as the popup has it: in px on that page
+const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
+function setText(textBox, changes) {
+  const { x, y, w, font, size, color, center } = textBox.text = { ...textBox.text, ...changes };
+  Object.assign(textBox.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`,
+    fontFamily: font, fontSize: `${size * textPageWidth}px`, color, textAlign: center ? 'center' : 'left' });
+}
+function textBoxFrom(text) {
+  text = { ...newText, ...text };
+  const textBox = newElement('div', { className: 'text-box', innerHTML: cleanContent(text.content) });
+  // All its layout here: it's to look the same in the editor and in a tile's picture
+  textBox.style.cssText = 'position: absolute; line-height: 1.2; white-space: pre-wrap; overflow-wrap: anywhere';
+  setText(textBox, text);
+  return textBox;
+}
+// A tile's texts in the crop editor, and as they are there now. The next one starts out black on an HTML tile (they start
+// out white), its size a share of the crop's width.
+function showTexts(tile) {
+  $('text-boxes').replaceChildren(...(tile.texts ?? []).map(textBoxFrom));
+  $('type-hint').hidden = !!tile.texts;
+  $('text-color').value = tile.htmlTile ? '#000000' : newText.color;
+  $('text-size').value = fontSizeOf(newText.size * shownCrop(tile).w);
+}
+const textsShown = () => $('text-boxes').firstChild ? [...$('text-boxes').children].map(textBox => textBox.text) : undefined;
+// Texts as SVG, for a tile's layer (see htmlImage): laid out as in the editor, and scaled to the tile's page.
+function textsDrawn(texts, { width, height }) {
+  const div = newElement('div'), scale = width / textPageWidth;
+  div.style.cssText = 'position: relative; width: 100%; height: 100%';
+  div.append(...texts.map(textBoxFrom));
+  return `<g transform="scale(${scale})"><foreignObject width="${textPageWidth}" height="${height / scale}">${new XMLSerializer().serializeToString(div)}</foreignObject></g>`;
+}
+// Writing. A <br> in the text box is one Chrome puts in for the caret: it goes at the end. A text left empty goes too.
+const textWritten = () => $('text-boxes').querySelector('[contenteditable]');
+function startText({ clientX, clientY }) {   // its first line starts at the pointer
+  const { left, top, width, height } = $('stage').getBoundingClientRect(), look = popupLook();
+  const x = (clientX - left) / width, y = (clientY - top) / height;
+  const halfLine = look.size * .6 * width / height;   // (a line is 1.2 times the size, which is a share of the width)
+  const room = cropBox.x + cropBox.w * .97 - x;   // to just short of the crop's right edge
+  const w = clamp(room, cropBox.w * .15, cropBox.w * newText.w);   // a share of the crop's, less if there's less room
+  const textBox = textBoxFrom({ ...look, x: round(x), y: round(y - halfLine), w: round(w) });
+  $('text-boxes').append(textBox);
+  writeText(textBox);
+}
+function writeText(textBox) {
+  finishText();
+  textBox.contentEditable = true;
+  const { font, size, color, center } = textBox.text;
+  $('text-font').value = font;
+  $('text-size').value = fontSizeOf(size);
+  $('text-color').value = color;
+  $('text-center').checked = center;
+  $('text-look').showPopover();
+  caretToText();
+}
+function finishText() {
+  const textBox = textWritten();
+  if (!textBox) return;
+  setText(textBox, { content: textBox.innerHTML = cleanContent(textBox.innerHTML) });
+  textBox.contentEditable = 'inherit';
+  if (!textBox.textContent) textBox.remove();
+  $('text-look').hidePopover();
+  getSelection().removeAllRanges();   // written in again, it starts at its end (see caretToText)
+}
+function caretToText() {   // where it was in the text, or else at its end
+  const textBox = textWritten(), inText = textBox.contains(getSelection().anchorNode);
+  textBox.focus();
+  if (inText) return;
+  getSelection().selectAllChildren(textBox);
+  getSelection().collapseToEnd();
+}
+function textDragged(textBox, { x, y, w }, grip, dx, dy) {   // from {x, y, w}: by the frame's grip, wider or narrower
+  setText(textBox, grip ? { w: round(Math.max(w + dx, .05)) } : { x: round(x + dx), y: round(y + dy) });
+}
+// Enter: a line break, not a new block. A paste: its words only, a line at a time (a "\n" in insertText makes a block in
+// some versions). ⌘B, ⌘I and ⌘U are Chrome's own.
+$('text-boxes').onbeforeinput = e => {
+  const words = e.inputType === 'insertParagraph' ? '\n' : e.dataTransfer?.getData('text/plain');
+  if (words === undefined) return;
+  e.preventDefault();
+  words.split(/\r?\n/).forEach((line, n) => {
+    if (n) document.execCommand('insertLineBreak');
+    if (line) document.execCommand('insertText', false, line);
+  });
+};
+$('crop-editor').onkeydown = e => {   // Esc: done writing; again, it closes the editor
+  if (e.key === 'Escape' && textWritten()) e.preventDefault(), finishText();
+};
+$('crop-editor').onclose = finishText;
+// The popup: the look of the text being written, and of the next one. Each control sets only its own, by its `name`.
+const popupLook = () => ({ font: $('text-font').value, size: numberIn($('text-size')) / textPageWidth || newText.size, color: $('text-color').value, center: $('text-center').checked });
+$('text-look').oninput = ({ target: { name } }) => setText(textWritten(), { [name]: popupLook()[name] });
+$('text-look').onchange = e => { if (e.target.name !== 'size' && textWritten()) caretToText(); };   // (the color picker can close after the text is done)
+$('text-size').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(), caretToText(); };
 
 // ── Settings ── the collage's border, corners, color and size, named as in its file (see layout): the border's width and
 // the corners' radius, each a share of the collage's width; and the JPEG's {width, height} (no height: as tall as the
@@ -3040,7 +3202,7 @@ $('export').onclick = async () => {
       if (!source) return unreadable.add(tile.photoTile);
       ctx.save();
       ctx.beginPath(); ctx.roundRect(...to, cornerRadius * size.width); ctx.clip();   // its corners, as on screen
-      for (const img of [source, tile.html && tile.layer]) if (img) {
+      for (const img of [source, tile.layer.src && tile.layer]) if (img) {
         const W = img.naturalWidth ?? img.displayWidth, H = img.naturalHeight ?? img.displayHeight;   // an <img>, or a photo decoded
         ctx.drawImage(img, x * W, y * H, w * W, h * H, ...to);
       }

@@ -13,3 +13,5 @@ Known issues, and things to consider later.
 9. **To try on a trackpad: a sideways swipe shouldn't go back a page.** Swipe past either end of the tray, over the collage and over the sidebar. One line of CSS (`overscroll-behavior-x: contain`) is meant to stop it, but reports differ on whether it does, and it hasn't been tried with a real trackpad.
 10. **To try on Windows: iPhone photos (HEIC).** They have only been tried on a Mac. Edge on Windows may also need Microsoft's HEVC Video Extension; without a decoder, the first screen should say to convert them.
 11. **To look at on Windows: the collage intro.** It has only been seen on a Mac. Its line breaks were checked with a stand-in for the Windows font, and the emoji are drawn differently there.
+12. **Step 7 of the collage intro is out of date.** It says to choose Examples ⏷ Plain text, which is gone: text is now typed straight on the tile. The intro is to be rethought.
+13. **To look at on Windows: text typed on an image.** Its line breaks and the popup above it have only been seen on a Mac.
