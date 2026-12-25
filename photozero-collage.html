@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-25 12:07 -->
+<!-- 2026-12-25 12:32 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -586,6 +586,7 @@
     <div id="samples-menu" class="menu" popover focusgroup="menu">
       <button data-sample="prompt" title="Get an AI chat to design the tile for you">AI Prompt</button>
       <button data-sample="styled" title="Text with fonts and colors set in HTML">Styled text</button>
+      <button data-sample="edge" title="Text along each side of the tile: keep the lines you want">Edge text</button>
       <button data-sample="pattern" title="A striped tile, handy as a spacer">Pattern</button>
       <button data-sample="shapes" title="A drawing made in SVG">Shapes</button>
     </div>
@@ -1444,12 +1445,16 @@ const pageWidth = 400;   // a page's width, but for an HTML tile whose size is s
 const newPage = () => ({ width: pageWidth, height: 300, color: '#ffffff' });
 const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photoRatio };
 // The Samples menu, in the crop editor's HTML pane: one of these in its HTML text box. Styled: italic text in a <p>,
-// at the bottom (its top margin auto). Pattern: stripes a darker shade of the tile's color. Shapes: an <svg> fitted to
-// its balls (its viewBox scales it to the page's width). AI Prompt: "REPLACE ME" between two comments, where the AI's
-// answer goes, then a comment with the steps and the request (kept for next time); Copy AI prompt adds the request to
-// its prompt.
+// at the bottom. Edge: a <p> along each side, each placed from its own edge, so any can be deleted and the rest stay.
+// Pattern: stripes a darker shade of the tile's color. Shapes: an <svg> fitted to its balls (its viewBox scales it to
+// the page's width). AI Prompt: "REPLACE ME" between two comments, where the AI's answer goes, then a comment with the
+// steps and the request (kept for next time); Copy AI prompt adds the request to its prompt.
 const samples = {
-  styled: `<p style="margin-top: auto; padding: 5px; font: italic 20px Georgia, serif">Season's Greetings</p>`,
+  styled: `<p style="position: absolute; bottom: 10px; width: 100%; font: italic 20px Georgia, serif">Season's Greetings</p>`,
+  edge: `<p style="position: absolute; top: 10px; width: 100%">Top of tile</p>
+<p style="position: absolute; bottom: 10px; width: 100%">Bottom of tile</p>
+<p style="position: absolute; left: 10px; height: 100%; writing-mode: sideways-lr">Left of tile</p>
+<p style="position: absolute; right: 10px; height: 100%; writing-mode: sideways-rl">Right of tile</p>`,
   pattern: `<div style="height: 100%; background: repeating-linear-gradient(45deg, #0002 0 10px, transparent 0 20px)"></div>`,
   shapes: `<svg viewBox="0 0 400 60">
   <circle cx="60" cy="30" r="30" fill="#d33"/>
@@ -1481,7 +1486,7 @@ const samples = {
 
 -->`,
 };
-const samplePages = {   // a sample's page (AI Prompt: newPage's)
+const samplePages = {   // a sample's page (Edge, AI Prompt: newPage's)
   styled:  { width: 400, height: 300, color: '#a7bccf' },
   pattern: { width: 100, height: 300, color: '#9b1c1c' },
   shapes:  { width: 100, height: 100, color: '#f3ecd8' } };
