@@ -14,3 +14,5 @@ Known issues, and things to consider later.
 10. **To try on Windows: iPhone photos (HEIC).** They have only been tried on a Mac. Edge on Windows may also need Microsoft's HEVC Video Extension; without a decoder, the first screen should say to convert them.
 11. **To look at on Windows: the collage intro.** It has only been seen on a Mac. Its line breaks were checked with a stand-in for the Windows font, and the emoji are drawn differently there.
 12. **To look at on Windows: text typed on an image.** Its line breaks and the popup above it have only been seen on a Mac.
+13. **An edited photo can go back to its original.** If a photo is edited while its collage is closed, and a copy of the original is in the folder too, the collage opens with the original: it's the one with the length saved. With the collage open, ↻ and then Save keeps the edited one.
+14. **Hidden photos that were moved or renamed show again.** Only the photos in the collage and tray have their length saved, to be found again by.

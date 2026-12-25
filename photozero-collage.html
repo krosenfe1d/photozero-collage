@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-25 13:35 -->
+<!-- 2026-12-25 13:45 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -708,7 +708,7 @@ async function inParallel(items, n, work) {
 // ── State ── DOM only: the tiles in #collage, in reading order, each with its `edges`: the four it's between, shared
 // with the tiles beside it (see Layout); tiles in #tray are the shortlist. A photo's tile carries `photoTile`, the
 // photo's key (see handleOf), `photoRatio`, the photo's shape (width / height), and `photoBytes`, its file's length, to
-// find it again if it's moved or renamed (see findMoved); an HTML tile carries `htmlTile`, its name, and `page`, its
+// find it again if it's moved or renamed (see findPhotos); an HTML tile carries `htmlTile`, its name, and `page`, its
 // page's {width, height, color} (see HTML tiles), and one standing in for a missing photo, `standsFor`, that photo's
 // entry (see orStandIn). Each has `crop`: its own crop, the part of its image shown as last set on the tile itself
 // (zoom, pan, crop editor), {x, y, w, h} as fractions of the image; once the layout has changed that (resizing, or a
@@ -981,13 +981,16 @@ async function listFolder(key) {
   return { photos: photos.sort(byName), folders: folders.sort(byName), leftOut };
 }
 // A folder read into the picker after its line: its photos, then a folded line for each subfolder. The line says how many
-// photos are left out, its tooltip what to do.
+// photos are left out, its tooltip what to do; or that a subfolder can't be read (locked, say).
 async function readFolder(folder) {
-  const { photos, folders, leftOut } = await listFolder(folder.key);
+  const addNote = note => folder.append(' ', newElement('span', { textContent: `· ${note}` }));   // a span: kept on one line
+  const contents = await listFolder(folder.key).catch(error => { if (folder.key === './') throw error; });
+  if (!contents) return addNote(`can't be read`);
+  const { photos, folders, leftOut } = contents;
   folder.after(...photos.map(newThumbnail), ...folders.map(newFolderLine));
   if (!leftOut.length) return;
   folder.leftOut = leftOut;
-  folder.append(' ', newElement('span', { textContent: `· ${countsByType(leftOut)} not shown` }));   // a span: kept on one line
+  addNote(`${countsByType(leftOut)} not shown`);
   folder.title = `Chrome can't show these. ${toUseThem}`;
 }
 // The photos left out (each its type), counted: "2 DNG, 12 TIFF"; and what to do.
@@ -1006,6 +1009,41 @@ async function remakePicker(plan) {
   await unfoldFoldersOf(plan);
   picks.scrollTop = scrolled;   // where it was (made afresh, it emptied for a moment)
 }
+// The picker made ready for a collage as it's opened: the folders of the photos `plan` (its file) names opened. If they're
+// all there, nothing is loaded again. If not, the picker may be out of date, and is remade first; then those still not there
+// were moved or renamed, and are looked for by their length in bytes, as good as unique to a photo: one in the folder that
+// long takes its place in the plan, whatever its name (of several, one of the same name first). If none is, its path stays:
+// it was edited, or it's gone. Only lengths are read. Returns the new paths.
+async function findPhotos(plan) {
+  await unfoldFoldersOf(plan);
+  const moved = new Set(), inFolder = [];   // (a photo used twice, counted once)
+  if (!(await notThere(plan)).length) return moved;
+  await remakePicker(plan);
+  const toFind = (await notThere(plan)).filter(item => item.photoBytes);
+  if (!toFind.length) return moved;
+  await (async function lookIn(folderKey) {
+    const { photos, folders } = await listFolder(folderKey);
+    for (const key of photos) inFolder.push({ key, bytes: (await fileOf(key)).size });
+    for (const subfolder of folders) await lookIn(subfolder).catch(() => {});   // (one that can't be read is skipped)
+  })('./');
+  const fileName = key => key.split('/').pop();
+  for (const item of toFind) {
+    const sameLength = inFolder.filter(({ bytes }) => bytes === item.photoBytes).map(({ key }) => key);
+    if (!sameLength.length) continue;
+    item.photoTile = sameLength.find(key => fileName(key) === fileName(item.photoTile)) ?? sameLength[0];
+    moved.add(item.photoTile);
+  }
+  await unfoldFoldersOf(plan);
+  return moved;
+}
+// The entries of `plan` whose photo isn't there: not in the picker, or of another length than when the collage was saved (if
+// its length was).
+async function notThere(plan) {
+  const photoEntries = entriesIn(plan).filter(item => item.photoTile);
+  const there = await Promise.all(photoEntries.map(async ({ photoTile, photoBytes }) => pickerItem(photoTile)
+    && (!photoBytes || (await fileOf(photoTile).catch(() => null))?.size === photoBytes)));
+  return photoEntries.filter((_, i) => !there[i]);
+}
 // ↻: the folder read again (see remakePicker), the collage and tray kept. A photo edited since its screen copy was made
 // gets a new one; one no longer in the folder, or that can't be read now, loses it. Then the collage and tray are drawn
 // again (see restore): an edited photo's tiles redrawn, their crops kept; a removed one's replaced by its stand-in, where
@@ -1018,7 +1056,7 @@ $('refresh').onclick = async () => {
     const { gone, redrawn } = await refreshScreenCopies();
     if (gone || redrawn) slide(() => restore(JSON.parse(layout())));
     const thumbnails = allThumbnails(), fresh = thumbnails.filter(thumbnail => !known.has(thumbnail.key)), added = fresh.length;
-    selectInPicker(fresh);   // to find them and drag them in together
+    selectAndShow(fresh);   // to find them and drag them in together
     const found = new Set(thumbnails.map(thumbnail => thumbnail.key)), removed = [...known].filter(key => !found.has(key)).length;
     const counts = [added && `${added} new`, removed && `${removed} removed`, redrawn && `${redrawn} redrawn`].filter(Boolean);
     say('Read the folder again' + (counts.length ? `: ${counts.join(', ')}` : ''));
@@ -1105,43 +1143,15 @@ function showName() {
   document.title = `${collageName()} – ${dir.name}`;
   showReadout();
 }
-// The photos of `plan` (a collage's file) that were moved or renamed, found again by their length in bytes, as good as
-// unique to a photo. A photo is where it was if the picker has it there, and its file is that long. If not, one in the
-// folder that is takes its place in the plan, whatever its name (of several: the one at its path, or else one of the same
-// name); if none is, its path stays: it was edited, or it's gone. Then the picker, out of date, is remade. Returns the
-// new paths. Only lengths are read, and the whole folder gone through only if a photo isn't where it was.
-async function findMoved(plan) {
-  const unmatched = [], inFolder = [], moved = new Set();   // `moved`: the new paths (a photo used twice, counted once)
-  await Promise.all(entriesIn(plan).filter(item => item.photoBytes).map(async item => {
-    const file = pickerItem(item.photoTile) && await fileOf(item.photoTile).catch(() => null);
-    if (file?.size !== item.photoBytes) unmatched.push(item);
-  }));
-  if (!unmatched.length) return moved;
-  await (async function lookIn(folderKey) {
-    const { photos, folders } = await listFolder(folderKey);
-    for (const key of photos) inFolder.push({ key, bytes: (await fileOf(key)).size });
-    for (const subfolder of folders) await lookIn(subfolder).catch(() => {});   // (one that can't be read is skipped)
-  })('./');
-  const fileName = key => key.split('/').pop();
-  for (const item of unmatched) {
-    const was = item.photoTile, sameLength = inFolder.filter(({ bytes }) => bytes === item.photoBytes).map(({ key }) => key);
-    if (!sameLength.length || sameLength.includes(was)) continue;
-    item.photoTile = sameLength.find(key => fileName(key) === fileName(was)) ?? sameLength[0];
-    moved.add(item.photoTile);
-  }
-  await remakePicker(plan);
-  return moved;
-}
 // The collage in `file`: a tile for every photo it names that's in the folder (one moved or renamed is found again: see
-// findMoved; one no longer there gets its stand-in). No file, or one that can't be read or laid out: a new collage, as
+// findPhotos; one no longer there gets its stand-in). No file, or one that can't be read or laid out: a new collage, as
 // `newPlan` has it (empty; or the collage intro). Each caller closes the last one when it's ready to, and is busy meanwhile.
 async function openCollage(file, newPlan = {}) {
   let savedText;   // the file's, if photos have moved: their new paths are still to save
   if (file) try {
     const text = await (await (await dir.getFileHandle(file)).getFile()).text(), plan = JSON.parse(text);
     busy('loading', 'Reading the collage…');
-    await unfoldFoldersOf(plan);
-    const moved = await findMoved(plan);
+    const moved = await findPhotos(plan);
     const keys = [...new Set(photoKeysIn(plan))].filter(pickerItem);   // (a photo used twice, read once)
     let ready = 0;   // counted as each is read
     await inParallel(keys, decodeLimit, key => screenCopyOf(key).then(() => busy('loading', `Reading the collage: ${++ready} of ${plural(keys.length, 'photo')}…`)));
@@ -1150,11 +1160,10 @@ async function openCollage(file, newPlan = {}) {
     if (moved.size) {
       savedText = text;
       // Their tiles selected, to look over: the collage's, or if none is there, the tray's (a stand-in too: its entry is its photo's)
-      const isMoved = tile => moved.has(entry(tile).photoTile), inCollage = collageTiles().filter(isMoved), one = moved.size === 1;
-      setSelection(inCollage.length ? inCollage : [...tray.children].filter(isMoved));
-      selected()[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const isMoved = tile => moved.has(entry(tile).photoTile), movedInCollage = collageTiles().filter(isMoved), one = moved.size === 1;
       notify(`${plural(moved.size, 'photo')} had moved or been renamed, and ${one ? 'was' : 'were'} found again `
-        + `(selected ${inCollage.length ? 'below' : 'in the tray'}). Save the collage to remember where ${one ? 'it is' : 'they are'}.`);
+        + `(selected ${movedInCollage.length ? 'below' : 'in the tray'}). Save the collage to remember where ${one ? 'it is' : 'they are'}.`);
+      selectAndShow(movedInCollage.length ? movedInCollage : [...tray.children].filter(isMoved));   // (after the notice, which takes some of the height)
     }
   } catch (error) {
     const why = error instanceof TypeError ? '' : ` (${error.message})`;   // (a TypeError's says nothing about the file)
@@ -1591,8 +1600,9 @@ function setSelection(items, start = items[0]) {
   update();
 }
 const unselectAll = () => setSelection([]);
-// Thumbnails made the selection, to find them (new on ↻, or no longer in use), the first left selected scrolled into sight.
-const selectInPicker = thumbnails => { setSelection(thumbnails); selected()[0]?.scrollIntoView({ block: 'nearest' }); };
+// Thumbnails or tiles made the selection, to find them (new on ↻, no longer in use, or found again as a collage opens), the
+// first left selected scrolled into sight.
+const selectAndShow = items => { setSelection(items); selected()[0]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
 const bulkSelectable = '.thumbnail:not(.used, .zapped), .tile';   // what a Shift-click range and ⌘A select: not photos in use or zapped
 function clickSelect(item, e) {
   const area = selectionAreaOf(item), all = [...area.querySelectorAll('.thumbnail, .tile')];   // in order: the collage's row by row, into stacks
@@ -2467,7 +2477,7 @@ function removeTiles(tiles) {
   setSpots(without(tiles));
   tiles.forEach(tile => tile.remove());   // (from the tray)
   allTiles().forEach(tile => keys.delete(tile.photoTile));   // a copy of it still in the collage or tray
-  selectInPicker(allThumbnails().filter(thumbnail => keys.has(thumbnail.key)));
+  selectAndShow(allThumbnails().filter(thumbnail => keys.has(thumbnail.key)));
 }
 
 // ── Sidebar and tray edges ── The divider sets the picker's width (--picker), the tray's top edge its height (--tray):
