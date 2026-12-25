@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-25 11:24 -->
+<!-- 2026-12-25 12:07 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -577,17 +577,17 @@
 <dialog id="crop-editor">
   <div id="html-pane">
     <p>
-      <button id="examples-btn" popovertarget="examples-menu" title="Load an example. It replaces your HTML, and on an HTML tile its size and color">Examples ⏷</button>
-      <button id="copy-ai-prompt" title="Copy a prompt to paste into an AI chat. To start, pick AI Prompt from Examples and write your request under ** REQUEST **">Copy AI prompt</button>
+      <button id="samples-btn" popovertarget="samples-menu" title="Load a sample. It replaces your HTML, and on an HTML tile its size and color">Samples ⏷</button>
+      <button id="copy-ai-prompt" title="Copy a prompt to paste into an AI chat. To start, pick AI Prompt from Samples and write your request under ** REQUEST **">Copy AI prompt</button>
       <label title="Tile size in pixels. A larger size makes the text smaller"><input id="page-w" type="number" min="50" max="2000"> × <input id="page-h" type="number" min="50" max="2000"></label>
       <label title="Background color"><input id="page-color" type="color"></label>
       <button class="icon" id="redraw" title="Redraw the tile with your HTML, size and color">↻</button>
     </p>
-    <div id="examples-menu" class="menu" popover focusgroup="menu">
-      <button data-example="prompt" title="Get an AI chat to design the tile for you">AI Prompt</button>
-      <button data-example="styled" title="Text with fonts and colors set in HTML">Styled text</button>
-      <button data-example="pattern" title="A striped tile, handy as a spacer">Pattern</button>
-      <button data-example="shapes" title="A drawing made in SVG">Shapes</button>
+    <div id="samples-menu" class="menu" popover focusgroup="menu">
+      <button data-sample="prompt" title="Get an AI chat to design the tile for you">AI Prompt</button>
+      <button data-sample="styled" title="Text with fonts and colors set in HTML">Styled text</button>
+      <button data-sample="pattern" title="A striped tile, handy as a spacer">Pattern</button>
+      <button data-sample="shapes" title="A drawing made in SVG">Shapes</button>
     </div>
     <textarea id="html-text" spellcheck="false" autofocus></textarea>
   </div>
@@ -688,7 +688,7 @@ function track(captor, e, move, up, cursor) {
   captor.onpointerup = captor.onpointercancel = end;
   return end;
 }
-// A menu (File, Collage, Size, Examples) opens with its first action focused, for the arrow keys (its `focusgroup`), and closes
+// A menu (File, Collage, Size, Samples) opens with its first action focused, for the arrow keys (its `focusgroup`), and closes
 // once one is chosen.
 for (const menu of document.querySelectorAll('.menu')) {
   menu.addEventListener('toggle', e => e.newState === 'open' && menu.querySelector(':enabled').focus());
@@ -764,7 +764,7 @@ function layout() {
 const unsaved = () => dir && layout() !== saved;
 onbeforeunload = e => { if (unsaved()) e.preventDefault(); };
 
-// The collage and tray as `plan` (a layout(), from a collage's file or an undo step; or introPlan) has them, and the
+// The collage and tray as `plan` (a layout(): a collage's file, the intro's or an undo step) has them, and the
 // photos zapped as it has them, marked in the picker. Each tile as its entry has it (see tileFrom): the tiles on screen
 // reused by name, in order (so undo slides the same tiles back), others made. A photo without a screen copy (no longer
 // in the folder, or unreadable) gets a stand-in; the notice counts those that weren't stand-ins already. What the plan
@@ -1049,6 +1049,8 @@ const collageNameOf = file => file.replace(/\.pz\.json$/, '');   // its name on 
 const collageName = () => collageNameOf(collageFile) || 'Untitled';
 // A new collage's border, corners, color and size; also what a file leaves out.
 const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, collageColor: '#ffffff', size: { width: 3840 } };
+// The collage intro: a collage's file like any other, but in this page (at its end).
+const introPlan = () => JSON.parse($('collage-intro').textContent);
 // Changes not saved: carry on only if the user says so.
 const okToDiscard = () => !unsaved() || confirm(`The collage has changes that aren't saved. Continue anyway?`);
 // What's under way: 'loading' a collage (File, the whole toolbar and ↻ grayed, so nothing's done that the load would undo, or
@@ -1437,17 +1439,16 @@ function addXBtn(item, tooltip, onclick) {
 // is laid out on the page (on a photo tile: pageWidth wide, the photo's shape: see pageOf), and shown as an SVG image
 // (<foreignObject>) in the tile's layer, over its image: on any tile, so a photo tile can have it too. From then on it's
 // part of the image: cropped, zoomed, panned and resized with it. Its name, `htmlTile`: "HTML 1", "HTML 2", … (or
-// an intro tile's: see `introPlan`, or "… (missing)": see orStandIn): never a photo's key, which ends with its
-// extension.
+// an intro tile's, its title; or "… (missing)": see orStandIn): never a photo's key, which ends with its extension.
 const pageWidth = 400;   // a page's width, but for an HTML tile whose size is set otherwise
 const newPage = () => ({ width: pageWidth, height: 300, color: '#ffffff' });
 const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photoRatio };
-// The Examples menu, in the crop editor's HTML pane: one of these in its HTML text box. Styled: italic text in a <p>,
+// The Samples menu, in the crop editor's HTML pane: one of these in its HTML text box. Styled: italic text in a <p>,
 // at the bottom (its top margin auto). Pattern: stripes a darker shade of the tile's color. Shapes: an <svg> fitted to
 // its balls (its viewBox scales it to the page's width). AI Prompt: "REPLACE ME" between two comments, where the AI's
 // answer goes, then a comment with the steps and the request (kept for next time); Copy AI prompt adds the request to
 // its prompt.
-const examples = {
+const samples = {
   styled: `<p style="margin-top: auto; padding: 5px; font: italic 20px Georgia, serif">Season's Greetings</p>`,
   pattern: `<div style="height: 100%; background: repeating-linear-gradient(45deg, #0002 0 10px, transparent 0 20px)"></div>`,
   shapes: `<svg viewBox="0 0 400 60">
@@ -1480,7 +1481,7 @@ const examples = {
 
 -->`,
 };
-const examplePages = {   // an example's page (AI Prompt: newPage's)
+const samplePages = {   // a sample's page (AI Prompt: newPage's)
   styled:  { width: 400, height: 300, color: '#a7bccf' },
   pattern: { width: 100, height: 300, color: '#9b1c1c' },
   shapes:  { width: 100, height: 100, color: '#f3ecd8' } };
@@ -1518,95 +1519,6 @@ function htmlImage(html, page, texts) {
   for (const el of div.children) el.style.cssText += el.localName === 'svg' ? '; min-height: 0' : '; flex-shrink: 0';
   return svgImage(`<style>* { margin: 0 }</style><foreignObject width="${page.width}" height="${page.height}">${new XMLSerializer().serializeToString(div)}</foreignObject>${texts ? textsDrawn(texts, page) : ''}`, page);
 }
-
-// ── Collage intro ── (File ⏷ Open collage intro, and a folder with no collages)
-// The collage intro's tiles, in plain HTML. Their pages are 900 px across the collage (the heading's a little more, with
-// no borders between tiles), and a stack is as tall as the tile beside it, so the text is the same size in all. People
-// open them to see how they're made, so their HTML is short: one <div> for the font and margins, filling the tile (flex)
-// so its title is at the top, and in it text and line breaks, each style where it's used (a <style> would only add
-// names). In Arial, the closest to the Mac's own font that Windows has too, so lines break alike on both; ↻ in the
-// system font, as on its button. A step's number is large, to find the next step by once the tiles have moved (even
-// padding makes its circle: Arial's digits are all the same width). The first three have as many lines each, so their
-// drawings line up. Line heights are whole px, or lines are rounded unevenly.
-const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent');   // the drop label's and marker's blue
-const windowColor = getComputedStyle(document.documentElement).getPropertyValue('--bg');   // the intro's and its heading's, to blend in
-// A step: its number and title (the tile's name too), then its `text`, in `ink` if not black.
-function introTile(number, title, width, height, color, text, ink = 'black', margin = '0 20px') {
-  return { htmlTile: title, page: { width, height, color },
-    html: `<div style="flex: 1; margin: ${margin}; font: 15px/19px Arial; text-align: left; color: ${ink}">
-<h2 style="line-height: 48px"><b style="padding: 4.5px 11px; border-radius: 50%; background: ${ink}; color: ${color}">${number}</b> ${title}</h2>
-${text}
-</div>` };
-}
-// A label as the one above the pointer while dragging (see #drop-label).
-const introLabel = words => `<mark style="padding: 0 9px; border-radius: 10px; background: ${accent}; color: white">${words}</mark>`;
-// The app's icon, the same drawing as the tab's, without its white margin (so its tiles line up with the intro's); a shape
-// on each line.
-const appIconSvg = () => decodeURIComponent(document.querySelector('link[rel=icon]').href.split(',')[1])
-  .replace('0 0 16 16', '2 2 12 12').replaceAll('><', '>\n<');
-// The tile dropped on, in the first steps' drawings: outlined as the app's marker (see --ring).
-const outlineStyle = `border: 4px solid ${accent}; border-radius: 6px; box-shadow: inset 0 0 0 1px white`;
-// A drawing: a photo and an arrow to its `target`. It's a line of text, all one size (but step 3's moon, small in the corner as
-// in its tile), so its box and photo are level; its arrow is raised to match, as Arial draws it low.
-const introDrawing = (target, arrow) => `<p style="font-size: 40px; line-height: 62px">
-  ${target} <span style="vertical-align: 4px">${arrow}</span> 🏞️
-</p>`;
-// The intro's plan: its border, corners and color (the rest as restore has it to start), and its tiles, in their rows. Each tile is
-// one thing to try, numbered across. The first takes a photo, in its place, and the next three move that photo's tile:
-// along the top row, into the row below by a swap (a tile added to a row would shrink the words in it), and along that
-// row. The moon's page is wider than its crop: its left edge dragged uncovers the planet (before the zoom: once
-// zoomed in, the planet is too far off). The last ones change tiles already read.
-const introPlan = () => ({ collageBorder: 0.013, cornerRadius: 0.010, collageColor: windowColor, rows: [
-  [{ htmlTile: 'Heading', page: { width: 925, height: 32, color: windowColor }, html: `<p style="display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px; font: 15px Arial; color: white">
-  <b style="font-size: 1.5em">9 quick steps on the essentials</b>
-  This intro is a collage itself, each tile is an action to learn.
-</p>` }],
-  [introTile(1, 'Drop a photo on me', 300, 214, '#f2b84b', `Drag a photo from the sidebar to this tile's middle. Let go when you see ${introLabel('Replace')}<br><br>
-Then it's a photo tile & I'm in the tray.
-
-${introDrawing(`<b style="padding: 0 24px; ${outlineStyle}">&nbsp;</b>`, '←')}`),
-  introTile(2, 'Move the photo tile', 300, 214, '#5fc9bf', `Drag the photo tile to the right edge of tile 3. Let go when you see<br>${introLabel('Beside this tile')}<br><br>
-Any edge can be used for a drop.
-
-${introDrawing(`<b style="padding: 0 25px; border: 3px solid; border-radius: 6px">&nbsp;</b><b style="margin-left: 8px; padding: 3px 2.5px; background: ${accent}; outline: 1px solid white"></b>`, '←')}`),
-  introTile(3, 'Swap the photo tile', 300, 214, '#ef7f6d', `Drag the photo tile to the middle of tile&nbsp;5. Let go when you see<br>${introLabel('Swap')}<br><br>
-The two tiles trade places.
-
-${introDrawing(`<b style="padding: 0 5px 0 33px; ${outlineStyle}; background: #2b3f7a"><span style="font-size: 18px; line-height: 1">🌕</span></b>`, '↔')}`)],
-  [{ stack: [
-    [introTile(4, 'We two are a stack', 320, 120, '#b39ddb', `Drag the photo tile to our left border.<br>Let go when you see ${introLabel('Beside the stack')}`)],
-    [introTile(7, 'Write on any tile', 320, 120, '#b39ddb', `<b>Double-click</b> me, choose <b>Examples ⏷ Plain text</b> and change the text. Press <b style="padding: 0 6px; border: 1px solid; border-radius: 5px; font-family: system-ui">↻</b> to see it, then <b>Apply</b>.`)]] },
-  { ...introTile(5, 'Shape and view', 472, 254, '#2b3f7a', `Drag my left edge to the left to expose a planet. Try <b>Shift</b>-drag to keep the images centered.<br><b>Double-click</b> my edge to restore.<br><br>
-Hit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>
-Then <b>double-click</b> and<br>experiment with crop.
-
-<svg viewBox="0 0 472 254" style="position: absolute; inset: 0">
-  <!-- stars: a dot at each point, round the moon and over all the hidden side; none under the words -->
-  <path stroke="white" stroke-width="2" stroke-linecap="round" d="M352 173h0 M396 170h0 M458 168h0 M246 190h0 M318 188h0 M232 247h0 M296 245h0 M366 243h0
-    M26 22h0 M72 49h0 M140 27h0 M190 30h0 M39 89h0 M133 76h0 M179 73h0 M23 130h0 M88 134h0
-    M141 121h0 M196 109h0 M36 173h0 M142 166h0 M192 150h0 M14 215h0 M67 205h0 M187 221h0 M50 241h0"/>
-  <!-- the moon, its craters, and what's written on it -->
-  <circle cx="424" cy="206" r="34" fill="#f4ecd2"/>
-  <g fill="#e0d5b2"><circle cx="412" cy="190" r="6"/> <circle cx="437" cy="188" r="6"/> <circle cx="438" cy="220" r="6"/></g>
-  <g fill="#4a4436" style="font: bold 2.6px Arial; text-anchor: middle">
-    <text x="424" y="206">You found me!</text>
-    <text x="424" y="209.5">Tap Space to stop</text>
-  </g>
-  <!-- the planet and its ring -->
-  <circle cx="132" cy="206" r="26" fill="#e8a05c"/>
-  <ellipse cx="132" cy="206" rx="46" ry="9" fill="none" stroke="#f3d9a4" stroke-width="4"/>
-</svg>`, 'white', '0 14px 0 216px'), crop: { x: 202 / 472, y: 0, w: 270 / 472, h: 1 } },
-  { stack: [
-    [introTile(6, 'Move the top row', 310, 120, '#8ec5ff', `Click its first tile, <b>Shift</b>-click its last. Drag them to just above the bottom row. Let go when you see ${introLabel('New row')}`)],
-    [introTile(8, 'Stretch me', 310, 120, '#8ec5ff', `Hold <b>⌥</b> (Windows: <b>Alt</b>) and drag my left edge to the left until a blue frame appears, and then drop.`)]] }],
-  [{ htmlTile: 'App icon', page: { width: 76, height: 76, color: '#ffffff' }, html: appIconSvg() },
-  introTile(9, 'Hit R to shuffle a few times', 604, 76, '#395d92', `Then
-<svg viewBox="2 2 18 16" style="width: 18px; height: 16px; padding: 2px 4px; border: 1px solid; border-radius: 5px; vertical-align: -4px" fill="none" stroke="white" stroke-width="2.2">${$('undo').firstChild.innerHTML}</svg> to undo.
-<b style="color: lightblue">Ready?</b> Choose <b>File ⏷ New collage</b> and OK the warning.`, 'white'),
-  { htmlTile: 'Help', page: { width: 220, height: 76, color: '#4f5359' }, html: `<p style="margin: 0 20px; font: 15px/20px Arial; text-align: left; color: white">
-  <b style="padding: 0 6px; border: 1px solid; border-radius: 5px">?</b> explains the rest<br>
-  <span style="color: silver">krosenfeld@hotmail.com</span>
-</p>` }]] });
 
 // ── Selection ── one in the whole app, in the picker, the tray or the collage, made as in Finder (see grab).
 const selected = (from = document) => [...from.querySelectorAll('.selected')];
@@ -2695,7 +2607,7 @@ function fitToScreen() {
 // Its HTML (and an HTML tile's page: size and color) in a pane beside it, which the HTML button opens and closes: open
 // to start if it has any, or it's an HTML tile. Drawn again with ↻,
 // not as it's typed (half-typed HTML would show), the size and color too; the crop box is kept (it's fractions of the
-// page). An example (the Examples menu) replaces the HTML and is drawn at once. A click outside doesn't close it:
+// page). A sample (the Samples menu) replaces the HTML and is drawn at once. A click outside doesn't close it:
 // what's been typed would be lost. A click on the image writes there (see Texts). Apply: the crop box is the tile's own
 // crop; a new tile (from HTML Tile, not yet placed) goes to the front of the tray; one undo step. × or Esc: nothing
 // kept, a new tile dropped. The same dialog previews a thumbnail's photo.
@@ -2734,7 +2646,7 @@ async function showCropEditor(item, src, cropping) {
 // The HTML pane open (on: true), shut (false), or the other way (none). The button says which, for screen readers.
 const toggleHtmlPane = on => $('html-toggle').ariaExpanded = $('crop-editor').classList.toggle('html-open', on);
 $('html-toggle').onclick = () => toggleHtmlPane();
-// The page (a tile's, or an example's) shown in the pane's Size and Color.
+// The page (a tile's, or a sample's) shown in the pane's Size and Color.
 function pageToPane(page) {
   $('page-color').value = page.color ?? newPage().color;
   $('page-w').value = page.width;
@@ -2750,13 +2662,13 @@ $('redraw').onclick = () => {
   makeImages({ image: $('crop-image'), layer: $('crop-layer'), html: $('html-text').value,
     page: editing.htmlTile && pageInPane(), photoRatio: editing.photoRatio });
 };
-// An example in the HTML text box, drawn at once; on an HTML tile, its page too, the crop box the whole page.
-$('examples-menu').onclick = e => {
-  const example = e.target.closest('button')?.dataset.example;
-  if (!example) return;
-  $('html-text').value = examples[example];
+// A sample in the HTML text box, drawn at once; on an HTML tile, its page too, the crop box the whole page.
+$('samples-menu').onclick = e => {
+  const sample = e.target.closest('button')?.dataset.sample;
+  if (!sample) return;
+  $('html-text').value = samples[sample];
   if (editing.htmlTile) {
-    pageToPane(examplePages[example] ?? newPage());
+    pageToPane(samplePages[sample] ?? newPage());
     setCropBox(wholeCrop);
   }
   readyToCopy();
@@ -3230,6 +3142,139 @@ ondragover = e => { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; };
 ondrop = e => e.preventDefault();
 
 if (!window.showDirectoryPicker) $('first-screen').hidden = true, $('unsupported').hidden = false;   // Safari, Firefox, phones: nothing here would work
+</script>
+
+<!-- ── Collage intro ── (File ⏷ Open collage intro, and a folder with no collages; read by introPlan)
+A collage's file, exactly as Save writes it. To change it: open the intro in the app, edit it (without trying its steps:
+the photo and the tiles moved would be saved too), Save it, and put the file's text here in place of this. A step's title
+is also its tile's name, `htmlTile`, which can only be changed here. In the tiles' HTML, single quotes: double ones would
+be written \".
+
+Each tile is one thing to try, numbered across. The first takes a photo, in its place, and the next three move that
+photo's tile: along the top row, into the row below by a swap (a tile added to a row would shrink the words in it), and
+along that row. Step 5's page is wider than its crop: its left edge dragged uncovers the planet (before the zoom: once
+zoomed in, the planet is too far off). The last ones change tiles already read.
+
+The pages are 900 px across the collage (the heading's a little more, with no borders between tiles), and a stack is as
+tall as the tile beside it, so the text is the same size in all. People open the tiles to see how they're made, so their
+HTML is short: one <div> for the font and margins, filling the tile (flex) so its title is at the top, and in it text and
+line breaks, each style where it's used. In Arial, the closest to the Mac's own font that Windows has too, so lines break
+alike on both; line heights whole px, or lines are rounded unevenly. A step's number is large, to find the next step by
+once the tiles have moved (even padding makes its circle: Arial's digits are all the same width). The first three have as
+many lines each, so their drawings line up. A drawing is a line of text, all one size (but step 3's moon, small in the
+corner as in its tile), so its box and photo are level; its arrow is raised to match, as Arial draws it low.
+
+Copied from the app, so to change with it: the window's gray (--bg), the blue of the labels and markers (--accent), and the
+tab's and Undo's icons. -->
+<script type="application/json" id="collage-intro">
+{
+  "schema": "pz-collage",
+  "version": "0.5",
+  "collageBorder": 0.013,
+  "cornerRadius": 0.01,
+  "collageColor": "#1c1c1e",
+  "size": { "width": 3840 },
+  "rows": [
+    [
+      {
+        "htmlTile": "Heading",
+        "html": "<p style='display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px; font: 15px Arial; color: white'>\n  <b style='font-size: 1.5em'>9 quick steps on the essentials</b>\n  This intro is a collage itself, each tile is an action to learn.\n</p>",
+        "page": { "width": 925, "height": 32, "color": "#1c1c1e" },
+        "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+      }
+    ],
+    [
+      {
+        "htmlTile": "Drop a photo on me",
+        "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #f2b84b'>1</b> Drop a photo on me</h2>\nDrag a photo from the sidebar to this tile's middle. Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Replace</mark><br><br>\nThen it's a photo tile & I'm in the tray.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 24px; border: 4px solid #1e88e5; border-radius: 6px; box-shadow: inset 0 0 0 1px white'>&nbsp;</b> <span style='vertical-align: 4px'>←</span> 🏞️\n</p>\n</div>",
+        "page": { "width": 300, "height": 214, "color": "#f2b84b" },
+        "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+      },
+      {
+        "htmlTile": "Move the photo tile",
+        "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #5fc9bf'>2</b> Move the photo tile</h2>\nDrag the photo tile to the right edge of tile 3. Let go when you see<br><mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Beside this tile</mark><br><br>\nAny edge can be used for a drop.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 25px; border: 3px solid; border-radius: 6px'>&nbsp;</b><b style='margin-left: 8px; padding: 3px 2.5px; background: #1e88e5; outline: 1px solid white'></b> <span style='vertical-align: 4px'>←</span> 🏞️\n</p>\n</div>",
+        "page": { "width": 300, "height": 214, "color": "#5fc9bf" },
+        "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+      },
+      {
+        "htmlTile": "Swap the photo tile",
+        "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #ef7f6d'>3</b> Swap the photo tile</h2>\nDrag the photo tile to the middle of tile&nbsp;5. Let go when you see<br><mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Swap</mark><br><br>\nThe two tiles trade places.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 5px 0 33px; border: 4px solid #1e88e5; border-radius: 6px; box-shadow: inset 0 0 0 1px white; background: #2b3f7a'><span style='font-size: 18px; line-height: 1'>🌕</span></b> <span style='vertical-align: 4px'>↔</span> 🏞️\n</p>\n</div>",
+        "page": { "width": 300, "height": 214, "color": "#ef7f6d" },
+        "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+      }
+    ],
+    [
+      {
+        "stack": [
+          [
+            {
+              "htmlTile": "We two are a stack",
+              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>4</b> We two are a stack</h2>\nDrag the photo tile to our left border.<br>Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Beside the stack</mark>\n</div>",
+              "page": { "width": 320, "height": 120, "color": "#b39ddb" },
+              "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+            }
+          ],
+          [
+            {
+              "htmlTile": "Write on any tile",
+              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>7</b> Write on any tile</h2>\n<b>Double-click</b> me, click in the viewer and type anywhere. Then explore the HTML samples. <b>Apply</b> keeps it.\n</div>",
+              "page": { "width": 320, "height": 120, "color": "#b39ddb" },
+              "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+            }
+          ]
+        ]
+      },
+      {
+        "htmlTile": "Shape and view",
+        "html": "<div style='flex: 1; margin: 0 14px 0 216px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #2b3f7a'>5</b> Shape and view</h2>\nDrag my left edge to the left to expose a planet. Try <b>Shift</b>-drag to keep the images centered.<br><b>Double-click</b> my edge to restore.<br><br>\nHit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>\nThen <b>double-click</b> and<br>experiment with crop.\n\n<svg viewBox='0 0 472 254' style='position: absolute; inset: 0'>\n  <!-- stars: a dot at each point, round the moon and over all the hidden side; none under the words -->\n  <path stroke='white' stroke-width='2' stroke-linecap='round' d='M352 173h0 M396 170h0 M458 168h0 M246 190h0 M318 188h0 M232 247h0 M296 245h0 M366 243h0\n    M26 22h0 M72 49h0 M140 27h0 M190 30h0 M39 89h0 M133 76h0 M179 73h0 M23 130h0 M88 134h0\n    M141 121h0 M196 109h0 M36 173h0 M142 166h0 M192 150h0 M14 215h0 M67 205h0 M187 221h0 M50 241h0'/>\n  <!-- the moon, its craters, and what's written on it -->\n  <circle cx='424' cy='206' r='34' fill='#f4ecd2'/>\n  <g fill='#e0d5b2'><circle cx='412' cy='190' r='6'/> <circle cx='437' cy='188' r='6'/> <circle cx='438' cy='220' r='6'/></g>\n  <g fill='#4a4436' style='font: bold 2.6px Arial; text-anchor: middle'>\n    <text x='424' y='206'>You found me!</text>\n    <text x='424' y='209.5'>Tap Space to stop</text>\n  </g>\n  <!-- the planet and its ring -->\n  <circle cx='132' cy='206' r='26' fill='#e8a05c'/>\n  <ellipse cx='132' cy='206' rx='46' ry='9' fill='none' stroke='#f3d9a4' stroke-width='4'/>\n</svg>\n</div>",
+        "page": { "width": 472, "height": 254, "color": "#2b3f7a" },
+        "crop": { "x": 0.428, "y": 0, "w": 0.572, "h": 1 }
+      },
+      {
+        "stack": [
+          [
+            {
+              "htmlTile": "Move the top row",
+              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #8ec5ff'>6</b> Move the top row</h2>\nClick its first tile, <b>Shift</b>-click its last. Drag them to just above the bottom row. Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>New row</mark>\n</div>",
+              "page": { "width": 310, "height": 120, "color": "#8ec5ff" },
+              "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+            }
+          ],
+          [
+            {
+              "htmlTile": "Stretch me",
+              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #8ec5ff'>8</b> Stretch me</h2>\nHold <b>⌥</b> (Windows: <b>Alt</b>) and drag my left edge to the left until a blue frame appears, and then drop.\n</div>",
+              "page": { "width": 310, "height": 120, "color": "#8ec5ff" },
+              "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+            }
+          ]
+        ]
+      }
+    ],
+    [
+      {
+        "htmlTile": "App icon",
+        "html": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 12 12'>\n<rect width='16' height='16' rx='3' fill='white'/>\n<path d='M2 2h7.5v3.5H2z' fill='#1e88e5'/>\n<path d='M10.5 2H14v7.5h-3.5z' fill='#f2b84b'/>\n<path d='M6.5 10.5H14V14H6.5z' fill='#ef7f6d'/>\n<path d='M2 6.5h3.5V14H2z' fill='#5fc9bf'/>\n<path d='M6.5 6.5h3v3h-3z' fill='#b39ddb'/>\n</svg>",
+        "page": { "width": 76, "height": 76, "color": "#ffffff" },
+        "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+      },
+      {
+        "htmlTile": "Hit R to shuffle a few times",
+        "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #395d92'>9</b> Hit R to shuffle a few times</h2>\nThen\n<svg viewBox='2 2 18 16' style='width: 18px; height: 16px; padding: 2px 4px; border: 1px solid; border-radius: 5px; vertical-align: -4px' fill='none' stroke='white' stroke-width='2.2'><path d='M9 5 4 9l5 4M4 9h9a5 5 0 0 1 5 5v2'></path></svg> to undo.\n<b style='color: lightblue'>Ready?</b> Choose <b>File ⏷ New collage</b> and OK the warning.\n</div>",
+        "page": { "width": 604, "height": 76, "color": "#395d92" },
+        "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+      },
+      {
+        "htmlTile": "Help",
+        "html": "<p style='margin: 0 20px; font: 15px/20px Arial; text-align: left; color: white'>\n  <b style='padding: 0 6px; border: 1px solid; border-radius: 5px'>?</b> explains the rest<br>\n  <span style='color: silver'>krosenfeld@hotmail.com</span>\n</p>",
+        "page": { "width": 220, "height": 76, "color": "#4f5359" },
+        "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
+      }
+    ]
+  ],
+  "tray": [],
+  "zapped": []
+}
 </script>
 </body>
 </html>

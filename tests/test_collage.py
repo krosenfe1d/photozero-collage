@@ -265,14 +265,14 @@ async def run_group(p, group):
         # ── First screen, Folder ──
         shown = lambda: pg.evaluate("['#first-screen', 'header', '#picker', '#tray'].map(sel => document.querySelector(sel).checkVisibility())")
         first_screen = await shown(); to_convert = await pg.is_visible('#convert-first')
-        intro_tiles = await pg.evaluate("tilesIn(introPlan().rows).map(entry => entry.htmlTile)")   # the collage intro's, in order
+        intro = await pg.evaluate("$('collage-intro').textContent.trim()")   # the collage intro's file, in the page
         await pg.click('#first-open'); await pg.wait_for_function("!$('tools').disabled")
         check('the first screen alone (no toolbar) until a folder is chosen, a line on it to convert HEIC, as this Chromium can’t decode it; then the toolbar, picker and tray',
               [first_screen, to_convert, await shown()], [[True, False, False, False], True, [False, True, True, True]])
-        check('no collages saved in it: no dialog, the collage intro, Untitled, just its tiles, the tray empty; the picker has the 10 photos',
-              [await pg.is_visible('#collage-dialog'), await collage_name(), await pg.evaluate("collageTiles().map(tileName)"), await in_tray(), await unsaved(),
+        check('no collages saved in it: no dialog, the collage intro, Untitled, exactly as its file in the page; the picker has the 10 photos',
+              [await pg.is_visible('#collage-dialog'), await collage_name(), await layout() == intro, await unsaved(),
                await pg.locator('.thumbnail').count()],
-              [False, ['Untitled', 'Untitled – trip'], intro_tiles, [], False, 10])
+              [False, ['Untitled', 'Untitled – trip'], True, False, 10])
         folders = lambda: pg.evaluate("[...document.querySelectorAll('.folder')].map(folder => [folder.textContent, folder.matches('.open')])")
         check('the folder’s own photos, open; its subfolder folded; a TIFF left out and counted on its folder’s line, no notice',
               [await folders(), await pg.is_visible('#notice')], [[['trip · 1 TIFF not shown', True], ['trip/party', False]], False])
@@ -337,10 +337,9 @@ async def run_group(p, group):
         empty = [await how_to_start()]; await set_border(30); empty.append(await how_to_start()); await press('ControlOrMeta+z')
         await file_menu('open-intro'); await loaded()
         check('an empty collage says how to start, with the toolbar’s border and corners, as they change; not once it has tiles', [*empty, await how_to_start()], [True, True, False])
-        intro = await pg.evaluate("(({ collageBorder, cornerRadius, collageColor }) => ({ collageBorder, cornerRadius, collageColor }))(introPlan())")
-        check('File ▸ Open collage intro: Untitled, its tiles, its own border, corners and color, nothing to undo',
-              [await collage_name(), await pg.evaluate("collageTiles().map(tileName)"), {key: json.loads(await layout())[key] for key in intro}, await pg.is_disabled('#undo')],
-              [['Untitled', 'Untitled – trip'], intro_tiles, intro, True])
+        check('File ▸ Open collage intro: Untitled, exactly as its file, nothing to undo; the gray and blue copied in it still the app’s',
+              [await collage_name(), await layout() == intro, await pg.is_disabled('#undo'), await pg.evaluate("text => ['--bg', '--accent'].map(name => text.includes(getComputedStyle(document.documentElement).getPropertyValue(name)))", intro)],
+              [['Untitled', 'Untitled – trip'], True, True, [True, True]])
         await open_collages_dialog(); await open_collage('Take 1.pz.json')
 
         # ── The arrow keys in a menu ──
@@ -927,8 +926,8 @@ async def run_group(p, group):
 
         # ── HTML tiles: one made, into the collage, stretched, written in and cropped; Export, Save, reopen, ↻ ──
         await save_as('Take 1')
-        html = tile_named('HTML 1'); example = await pg.evaluate("examples.styled")
-        async def choose_example(name): await pg.click('#examples-btn'); await pg.click(f'[data-example={name}]')
+        html = tile_named('HTML 1'); sample = await pg.evaluate("samples.styled")
+        async def choose_sample(name): await pg.click('#samples-btn'); await pg.click(f'[data-sample={name}]')
         async def new_html_tile(): await pg.click('#html-tile-btn'); await pg.wait_for_selector('#crop-editor.html-tile[open]')
         await new_html_tile(); await pg.keyboard.type('Hi'); typed = await pg.input_value('#html-text'); await pg.keyboard.press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
         check('HTML Tile: typing goes into the HTML text box at once', typed, 'Hi')
@@ -937,10 +936,10 @@ async def run_group(p, group):
         async def made_and_closed(): tiles = await pg.evaluate("allTiles().length"); await new_html_tile(); await pg.click('#close-btn'); return tiles
         async def none_made(tiles): return [await pg.evaluate("allTiles().length") - tiles, await pg.is_visible('#crop-editor')]
         await gesture('HTML Tile, then ×: no tile made (nor an undo step)', made_and_closed, none_made, [0, False], moves=False)
-        async def make_styled(): await new_html_tile(); await choose_example('styled'); await pg.click('#apply'); await settle()
-        await gesture('HTML Tile, Examples ▸ Styled text, Apply: a tile at the front of the tray, with that HTML on its page', make_styled,
+        async def make_styled(): await new_html_tile(); await choose_sample('styled'); await pg.click('#apply'); await settle()
+        await gesture('HTML Tile, Samples ▸ Styled text, Apply: a tile at the front of the tray, with that HTML on its page', make_styled,
                       lambda _: awaited(pg.evaluate("tray.firstChild.htmlTile"), html.evaluate("tile => [tile.html, tile.page.width, tile.page.height]")),
-                      ['HTML 1', [example, *await pg.evaluate("[examplePages.styled.width, examplePages.styled.height]")]], moves=True)
+                      ['HTML 1', [sample, *await pg.evaluate("[samplePages.styled.width, samplePages.styled.height]")]], moves=True)
         k = await pg.evaluate(f"({NUMBER})(collageTiles()[0])"); await pg.evaluate("main.scrollTo(0, 0)")
         box = await tile(k).bounding_box(); await drag(html, box['x'] + box['width'] - at_own_edge, box['y'] + box['height'] / 2)
         box = await html.bounding_box()
@@ -988,16 +987,16 @@ async def run_group(p, group):
                       'written on, its text over it, and the pane open next time', write_on_photo, written_on,
                       [False, True, True, ['Summer', True], True], moves=False)
         await press('Escape')
-        async def example_on_photo():
+        async def sample_on_photo():
             await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor:not(.html-tile)[open]')
             before = await pg.evaluate("[$('page-w').value, JSON.stringify(cropBox), $('crop-layer').src]")
-            await choose_example('styled')
-            after = await pg.evaluate("[$('page-w').value, JSON.stringify(cropBox), $('crop-layer').src, $('html-text').value == examples.styled]")
+            await choose_sample('styled')
+            after = await pg.evaluate("[$('page-w').value, JSON.stringify(cropBox), $('crop-layer').src, $('html-text').value == samples.styled]")
             await pg.click('#apply')
             return [after[0] == before[0], after[1] == before[1], after[2] != before[2], after[3]]
-        async def example_written(seen): return [*seen, await tile(k).evaluate("tile => tile.html") == await pg.evaluate("examples.styled")]
-        await gesture('a photo tile: Examples ▸ Styled text replaces its HTML and is drawn at once, its page and crop box kept; Apply',
-                      example_on_photo, example_written, [True, True, True, True, True], moves=False)
+        async def sample_written(seen): return [*seen, await tile(k).evaluate("tile => tile.html") == await pg.evaluate("samples.styled")]
+        await gesture('a photo tile: Samples ▸ Styled text replaces its HTML and is drawn at once, its page and crop box kept; Apply',
+                      sample_on_photo, sample_written, [True, True, True, True, True], moves=False)
 
         # ── Texts: written on a photo tile, moved, widened; Export, Save and reopen below ──
         async def on_image(x, y): box = await pg.locator('#crop-image').bounding_box(); return box['x'] + x * box['width'], box['y'] + y * box['height']
@@ -1060,14 +1059,14 @@ async def run_group(p, group):
         await pg.click('#refresh'); await pg.wait_for_function("$('readout').dataset.said?.startsWith('Read')"); await settle()
         check('Export downloads it, named for the collage; ⌘S saves it (no dialog); reopened (the HTML tile’s copy too), and ↻: just as it was',
               [(await download.value).suggested_filename, no_dialog, reopened, await layout() == text], ['Take 1.jpg', True, True, True])
-        await new_html_tile(); await choose_example('prompt'); opened = await pane()
+        await new_html_tile(); await choose_sample('prompt'); opened = await pane()
         await pg.evaluate("$('html-text').value = $('html-text').value.replace(/(\\*\\* REQUEST \\*\\*)[^]*?-->/, '$1\\n\\nA test wish\\n\\n-->')")
         copy_button = lambda: pg.evaluate("[$('copy-ai-prompt').textContent, $('copy-ai-prompt').offsetWidth, $('copy-ai-prompt').disabled]")
         ready = await copy_button(); await pg.click('#copy-ai-prompt'); copied = await pg.evaluate("copied"); says = await copy_button()
         written = await pg.input_value('#html-text'); await pg.fill('#html-text', written + ' '); edited = await copy_button()
         await pg.fill('#html-text', ''); no_request = await pg.is_disabled('#copy-ai-prompt'); await pg.fill('#html-text', written)
         await pg.click('#apply'); await settle()
-        check('HTML Tile, Examples ▸ AI Prompt: the pane open; Copy AI prompt ends with what’s written under "** REQUEST **"; the button says so, as wide, '
+        check('HTML Tile, Samples ▸ AI Prompt: the pane open; Copy AI prompt ends with what’s written under "** REQUEST **"; the button says so, as wide, '
               'until the HTML is edited; grayed with the request deleted',
               [opened, copied.rstrip().endswith('A test wish'), says[0] != ready[0], says[1:] == ready[1:], edited == ready, ready[2], no_request],
               [True, True, True, True, True, False, True])
@@ -1586,7 +1585,7 @@ def changed_under(file, heading):
 
 def changed_groups():
     """The groups that cover what's changed: in the app, by its headings; in this file, a group's own checks, or every group for the rest."""
-    found, headings = changed_under('photozero-collage.html', r'(?:\s*(?:/\*|//) ── (?=.*──)|(?=<body>|<script>))(.+?)(?: ──|$)')
+    found, headings = changed_under('photozero-collage.html', r'(?:\s*(?:/\*|//|<!--) ── (?=.*──)|(?=<body>|<script>))(.+?)(?: ──|$)')
     if gone := {name for names in COVERS.values() for name in names} - headings: sys.exit(f'COVERS names headings the app no longer has: {sorted(gone)}')
     found.discard('')   # the top comment, with its date
     in_tests, _ = changed_under('tests/test_collage.py', r' *(?:async )?def (\w+?)(?:_checks)?\(')
