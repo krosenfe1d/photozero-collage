@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-25 13:57 -->
+<!-- 2026-12-25 14:26 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1503,11 +1503,9 @@ function addXBtn(item, tooltip, onclick) {
 const pageWidth = 400;   // a page's width, but for an HTML tile whose size is set otherwise
 const newPage = () => ({ width: pageWidth, height: 300, color: '#ffffff' });
 const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photoRatio };
-// The Samples menu, in the crop editor's HTML pane: one of these in its HTML text box. Styled: italic text in a <p>,
-// at the bottom. Edge: a <p> along each side, each placed from its own edge, so any can be deleted and the rest stay.
-// Pattern: stripes a darker shade of the tile's color. Shapes: an <svg> fitted to its balls (its viewBox scales it to
-// the page's width). AI Prompt: "REPLACE ME" between two comments, where the AI's answer goes, then a comment with the
-// steps and the request (kept for next time); Copy AI prompt adds the request to its prompt.
+// The Samples menu, in the crop editor's HTML pane: one of these in its HTML text box. Edge: each <p> is placed from its
+// own edge, so any can be deleted and the rest stay. Shapes: the viewBox scales the <svg> to the page's width. AI Prompt:
+// the AI's answer replaces "REPLACE ME"; the request below it is kept for next time, and is what Copy AI prompt adds.
 const samples = {
   styled: `<p style="position: absolute; bottom: 10px; width: 100%; font: italic 20px Georgia, serif">Season's Greetings</p>`,
   edge: `<p style="position: absolute; top: 10px; width: 100%">Top of tile</p>
@@ -1623,15 +1621,10 @@ function onScrollbar(el, x, y) {
   return x >= r.left + el.clientLeft + el.clientWidth || y >= r.top + el.clientTop + el.clientHeight;
 }
 
-// ── Dragging ── press and drag a thumbnail, a tray tile or a collage tile. Select as in Finder, in any of the three
-// (one selection at a time: see Selection), and drag the selection (a plain click on one already in it selects only
-// it). One: the pointer is followed by a ghost of it (see ghostOf); more, by a badge with their count. More than
-// dragLimit from the picker: nothing is dropped. From the picker, always new tiles, each the whole image, whether the
-// photo's in use or not. Tiles with ⌘/Ctrl held (pressed before or during: see commandKey): copies are dropped (see
-// tileFrom), the tiles left where they were. Where nothing can be dropped, the cursor says so and a label why (see
-// Letting go). Back onto the tray from the tray: they stay put (copies go at its front). Space-drag on a tile pans its
-// image instead. With Option/Alt held (pressed before or during), what's dropped on a tile to replace it takes that
-// tile's shape (see swap), so nothing else in the collage moves.
+// ── Dragging ── press and drag a thumbnail, a tray tile or a collage tile: what's selected goes with it, as in Finder (see
+// grab). Thumbnails become new tiles, whether their photo's in use or not; tiles move, or with ⌘/Ctrl held are copied.
+// What letting go does is decided in dropAnswer and done in drop; how the layout takes it: see Placing.
+
 // One dragged: its ghost, to follow the pointer. A tile's as it's shown (its crop; not selected: #ghost has its own
 // ring); a thumbnail's from its canvas, the whole photo, as it will land (a cloned canvas would be blank).
 function ghostOf(item) {
@@ -2669,13 +2662,11 @@ function fitToScreen() {
 }
 
 // ── Crop editor ── the whole image with a box: drag inside it to move, its grips to resize. The tile takes its shape.
-// Its HTML (and an HTML tile's page: size and color) in a pane beside it, which the HTML button opens and closes: open
-// to start if it has any, or it's an HTML tile. Drawn again with ↻,
-// not as it's typed (half-typed HTML would show), the size and color too; the crop box is kept (it's fractions of the
-// page). A sample (the Samples menu) replaces the HTML and is drawn at once. A click outside doesn't close it:
-// what's been typed would be lost. A click on the image writes there (see Texts). Apply: the crop box is the tile's own
-// crop; a new tile (from HTML Tile, not yet placed) goes to the front of the tray; one undo step. × or Esc: nothing
-// kept, a new tile dropped. The same dialog previews a thumbnail's photo.
+// Its HTML (and an HTML tile's page: size and color) is in a pane beside it, open to start if it has any, or it's an HTML
+// tile. ↻ draws them, not typing (half-typed HTML would show); the crop box is kept (it's fractions of the page). A click
+// outside doesn't close it: what's been typed would be lost. Apply: the crop box is the tile's own crop; a new tile (from
+// HTML Tile, not yet placed) goes to the front of the tray; one undo step. × or Esc: nothing kept, a new tile dropped. The
+// same dialog previews a thumbnail's photo.
 let editing, cropBox;   // the tile being cropped, and the crop box as edited ({x, y, w, h} fractions; a new one on each change)
 function openCropEditor(tile) {
   editing = tile;
@@ -2748,13 +2739,10 @@ function readyToCopy() {
   $('copy-ai-prompt').disabled = !requestWritten();
 }
 $('html-pane').oninput = readyToCopy;   // the HTML, size or color edited
-// A prompt for an AI chat to write HTML for this page (its size and color: as set in the pane), with the request typed
-// after it: what the page does (as htmlImage() makes it), then rules to follow, as direct commands, nothing said twice.
-// One name for each thing (the page, an element, a drawing, a gap). It asks for what we'd write: no wrapper or
-// position, nothing for the middle, auto margins for the top or bottom with a gap from the edge, no background (the
-// tile shows through), words with a drawing in its <svg> (not placed over it by hand), the least HTML, nothing taken
-// from the examples (hence each has its own request). Says so on the button, kept as wide, until something in the pane
-// is edited.
+// A prompt for an AI chat to write HTML for this page, with the request typed after it: what the page does (as htmlImage()
+// makes it), then rules for the HTML we'd write ourselves, as direct commands, nothing said twice, with one name for each
+// thing (the page, an element, a drawing, a gap). Each example has its own request, so nothing is taken from it. Says so
+// on the button, kept as wide, until something in the pane is edited.
 $('copy-ai-prompt').onclick = async () => {
   const page = pageInPane(), w = page.width, h = Math.round(page.height);
   await navigator.clipboard.writeText(
@@ -3238,20 +3226,25 @@ the photo and the tiles moved would be saved too), Save it, and put the file's t
 is also its tile's name, `htmlTile`, which can only be changed here. In the tiles' HTML, single quotes: double ones would
 be written \".
 
-Each tile is one thing to try, numbered across. The first takes a photo, in its place, and the next three move that
-photo's tile: along the top row, into the row below by a swap (a tile added to a row would shrink the words in it), and
-along that row. Step 5's page is wider than its crop: its left edge dragged uncovers the planet (before the zoom: once
-zoomed in, the planet is too far off). Step 7 writes on the photo, which step 4 leaves beside it. The last ones change
-tiles already read.
+Each tile is one thing to try, numbered across, and every step shows without scrolling as it opens (zoomed out in a short
+window; not refitted after). One photo is followed through the first steps. The first takes it, in its place, and the next
+three move its tile: along the top row, into the row below by a swap (a tile added to a row would shrink the words in it),
+and along that row. Step 5's page is wider than its crop: its left edge dragged uncovers the planet (before the zoom: once
+zoomed in, the planet is too far off). Step 7 writes on the photo, which step 4 leaves beside it (on a tile of the intro,
+the words would land on its own). The last ones change tiles already read.
+
+Its words: a "photo" in the sidebar, "the photo tile" once dropped; other tiles by number, not color; every "Drag" says
+what. Drawings go right to left: the photo dragged, then where it goes, in blue, with the app's labels and markers.
 
 The pages are 900 px across the collage (the heading's a little more, with no borders between tiles), and a stack is as
 tall as the tile beside it, so the text is the same size in all. People open the tiles to see how they're made, so their
 HTML is short: one <div> for the font and margins, filling the tile (flex) so its title is at the top, and in it text and
-line breaks, each style where it's used. In Arial, the closest to the Mac's own font that Windows has too, so lines break
-alike on both; line heights whole px, or lines are rounded unevenly. A step's number is large, to find the next step by
-once the tiles have moved (even padding makes its circle: Arial's digits are all the same width). The first three have as
-many lines each, so their drawings line up. A drawing is a line of text, all one size (but step 3's moon, small in the
-corner as in its tile), so its box and photo are level; its arrow is raised to match, as Arial draws it low.
+line breaks, each style where it's used, no <style>. In Arial, the closest to the Mac's own font that Windows has too, so
+lines break alike on both (Windows' own is wider, and titles wrapped); line heights whole px, or lines are rounded
+unevenly. A step's number is large, to find the next step by once the tiles have moved (even padding makes its circle:
+Arial's digits are all the same width). The first three have as many lines each, so their drawings line up. A drawing is a
+line of text, all one size (but step 3's moon, small in the corner as in its tile), so its box and photo are level; its
+arrow is raised to match, as Arial draws it low.
 
 Copied from the app, so to change with it: the window's gray (--bg), the blue of the labels and markers (--accent), and the
 tab's and Undo's icons. -->
