@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-25 13:09 -->
+<!-- 2026-12-25 13:35 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -707,15 +707,16 @@ async function inParallel(items, n, work) {
 
 // ── State ── DOM only: the tiles in #collage, in reading order, each with its `edges`: the four it's between, shared
 // with the tiles beside it (see Layout); tiles in #tray are the shortlist. A photo's tile carries `photoTile`, the
-// photo's key (see handleOf), and `photoRatio`, the photo's shape (width / height); an HTML tile carries `htmlTile`,
-// its name, and `page`, its page's {width, height, color} (see HTML tiles), and one standing in for a missing photo,
-// `standsFor`, that photo's entry (see orStandIn). Each has `crop`: its own crop, the part of
-// its image shown as last set on the tile itself (zoom, pan, crop editor), {x, y, w, h} as fractions of the image; once
-// the layout has changed that (resizing, or a drop fitted to a tile), `resized`: the layout's crop. A crop is replaced,
-// never changed in place. Double-clicking an edge drops `resized`. Any tile can have `html` too, written on its image
-// (see HTML tiles), and `texts`, over that (see Texts). The picker (#picks) has a `.folder` line for each folder and a
-// small `.thumbnail` for each photo in the folders read, each with its `key`, in name order (a folder's photos, then its
-// subfolders), marked used while a tile of it is in the collage or tray.
+// photo's key (see handleOf), `photoRatio`, the photo's shape (width / height), and `photoBytes`, its file's length, to
+// find it again if it's moved or renamed (see findMoved); an HTML tile carries `htmlTile`, its name, and `page`, its
+// page's {width, height, color} (see HTML tiles), and one standing in for a missing photo, `standsFor`, that photo's
+// entry (see orStandIn). Each has `crop`: its own crop, the part of its image shown as last set on the tile itself
+// (zoom, pan, crop editor), {x, y, w, h} as fractions of the image; once the layout has changed that (resizing, or a
+// drop fitted to a tile), `resized`: the layout's crop. A crop is replaced, never changed in place. Double-clicking an
+// edge drops `resized`. Any tile can have `html` too, written on its image (see HTML tiles), and `texts`, over that
+// (see Texts). The picker (#picks) has a `.folder` line for each folder and a small `.thumbnail` for each photo in the
+// folders read, each with its `key`, in name order (a folder's photos, then its subfolders), marked used while a tile
+// of it is in the collage or tray.
 let dir, saved;   // the folder, and the collage's layout as last saved or read (to tell whether there are changes to save)
 let collageId = 0;   // the collage open: another number for each, so work that finishes later can tell if its own is still open
 let collageFile = '';   // the collage's file in the folder ("Holiday.pz.json"); none: a new collage, not saved yet
@@ -736,15 +737,16 @@ let screenCopies = new Map();   // a photo's key → its screen copy (a promise 
 let dragLimit = 50;   // most photos dragged from the picker at once (the tests lower it)
 
 // A tile as saved (see layout), as undo compares them (see undoOrRedo), and what a tile is made from (see tileFrom): a
-// photo's key and shape (for a stand-in, should it go: see restore), or an HTML tile's name and page; its HTML and
-// texts; its crops (`resized` only if it differs). A stand-in's is its photo's (see entryStoodFor).
+// photo's key, shape (for a stand-in, should it go: see restore) and length in bytes, or an HTML tile's name and page;
+// its HTML and texts; its crops (`resized` only if it differs). A stand-in's is its photo's (see entryStoodFor).
 const round = n => Math.round(n * 1e4) / 1e4;   // fractions to 4 places: enough for any size, short to save
 const rounded = ({ x, y, w, h }) => ({ x: round(x), y: round(y), w: round(w), h: round(h) });
 const entry = tile => {
   if (tile.standsFor) return entryStoodFor(tile);
   const crop = rounded(tile.crop), resized = tile.resized && rounded(tile.resized);
-  return { photoTile: tile.photoTile, htmlTile: tile.htmlTile, photoRatio: tile.photoTile && round(tile.photoRatio), html: tile.html || undefined,
-           page: tile.page, texts: tile.texts, crop, resized: JSON.stringify(resized) === JSON.stringify(crop) ? undefined : resized };
+  return { photoTile: tile.photoTile, htmlTile: tile.htmlTile, photoRatio: tile.photoTile && round(tile.photoRatio),
+           photoBytes: tile.photoBytes, html: tile.html || undefined, page: tile.page, texts: tile.texts,
+           crop, resized: JSON.stringify(resized) === JSON.stringify(crop) ? undefined : resized };
 };
 
 // The layout as saved in the folder, and as each undo step: what the file is (its schema and version), the collage's
@@ -954,8 +956,10 @@ async function setOpen(folder, open = true) {
   folder.classList.toggle('open', open);
   update();
 }
-// The photos a layout names (its photo tiles' keys), and every folder they're in opened, outermost first.
-const photoKeysIn = plan => [...tilesIn(plan.rows ?? []), ...plan.tray ?? []].flatMap(({ photoTile }) => photoTile ?? []);
+// A layout's entries (see entry), in its rows and its tray; the photos it names (its photo tiles' keys), and every folder
+// they're in opened, outermost first.
+const entriesIn = plan => [...tilesIn(plan.rows ?? []), ...plan.tray ?? []];
+const photoKeysIn = plan => entriesIn(plan).flatMap(({ photoTile }) => photoTile ?? []);
 async function unfoldFoldersOf(plan) {
   const prefixes = new Set(photoKeysIn(plan).flatMap(key => [...key.matchAll(/\//g)].map(slash => key.slice(0, slash.index + 1))));
   for (const prefix of prefixes) {
@@ -964,20 +968,23 @@ async function unfoldFoldersOf(plan) {
   }
 }
 
-// A folder read into the picker after its line: its photos in name order (as Finder and File Explorer sort), then
-// a folded line for each subfolder. Formats Chrome can't show (TIFF, camera RAW) are left out: the line says how many,
-// its tooltip what to do.
-async function readFolder(folder) {
+// What's in a folder (its key): its photos' keys and its subfolders', in name order (as Finder and File Explorer sort), and
+// the types of the photos left out, in formats Chrome can't show (TIFF, camera RAW).
+async function listFolder(key) {
   const photos = [], folders = [], leftOut = [];
-  for await (const handle of (await handleOf(folder.key)).values()) {
-    const name = handle.name;
+  for await (const { name, kind } of (await handleOf(key)).values()) {
     if (name.startsWith('.')) continue;   // names starting ".": macOS's own files, and "._" copies (on USB or SD drives)
-    if (handle.kind === 'directory') folders.push(name + '/');
-    else if (/\.(jpe?g|hei[cf]|png|webp|avif|gif)$/i.test(name)) photos.push(name);
+    if (kind === 'directory') folders.push(`${key}${name}/`);
+    else if (/\.(jpe?g|hei[cf]|png|webp|avif|gif)$/i.test(name)) photos.push(key + name);
     else if (/\.(tiff?|dng|cr[23]|nef|arw|raf|orf|rw2)$/i.test(name)) leftOut.push(name.split('.').pop().toUpperCase());
   }
-  const sortedKeys = list => list.sort(byName).map(name => folder.key + name);
-  folder.after(...sortedKeys(photos).map(newThumbnail), ...sortedKeys(folders).map(newFolderLine));
+  return { photos: photos.sort(byName), folders: folders.sort(byName), leftOut };
+}
+// A folder read into the picker after its line: its photos, then a folded line for each subfolder. The line says how many
+// photos are left out, its tooltip what to do.
+async function readFolder(folder) {
+  const { photos, folders, leftOut } = await listFolder(folder.key);
+  folder.after(...photos.map(newThumbnail), ...folders.map(newFolderLine));
   if (!leftOut.length) return;
   folder.leftOut = leftOut;
   folder.append(' ', newElement('span', { textContent: `· ${countsByType(leftOut)} not shown` }));   // a span: kept on one line
@@ -987,23 +994,27 @@ async function readFolder(folder) {
 const countsByType = types => Object.entries(Object.groupBy(types, type => type)).sort().map(([type, { length }]) => `${length} ${type}`).join(', ');
 const toUseThem = 'To use them, convert them to JPEG, then click ↻';
 
-// ↻: the folder read again, the collage and tray kept. The picker is made afresh: the folders read before read again
-// (new photos join, removed ones leave, edited ones get new thumbnails), open or folded as they were, and those of the
-// photos in use opened. A photo edited since its screen copy was made gets a new one; one no longer in the folder, or that
-// can't be read now, loses it. Then the collage and tray are drawn again (see restore): an edited photo's tiles redrawn,
-// their crops kept; a removed one's replaced by its stand-in, where it was; a stand-in by its photo, if it's back.
+// The picker made afresh, as the folder is now: the folders read before read again (new photos join, removed ones leave,
+// edited ones get new thumbnails), open or folded as they were, and those of the photos `plan` names opened.
+async function remakePicker(plan) {
+  const read = allFolders().filter(folder => folder.read), scrolled = picks.scrollTop;
+  await fillPicker();
+  for (const old of read) {   // outermost first, so each is in the picker by the time it's reached
+    const folder = pickerItem(old.key);
+    if (folder) await setOpen(folder, old.matches('.open'));
+  }
+  await unfoldFoldersOf(plan);
+  picks.scrollTop = scrolled;   // where it was (made afresh, it emptied for a moment)
+}
+// ↻: the folder read again (see remakePicker), the collage and tray kept. A photo edited since its screen copy was made
+// gets a new one; one no longer in the folder, or that can't be read now, loses it. Then the collage and tray are drawn
+// again (see restore): an edited photo's tiles redrawn, their crops kept; a removed one's replaced by its stand-in, where
+// it was; a stand-in by its photo, if it's back.
 $('refresh').onclick = async () => {
   busy('refreshing');
   try {
     const known = new Set(allThumbnails().map(thumbnail => thumbnail.key));
-    const read = allFolders().filter(folder => folder.read), scrolled = picks.scrollTop;
-    await fillPicker();
-    for (const old of read) {   // outermost first, so each is in the picker by the time it's reached
-      const folder = pickerItem(old.key);
-      if (folder) await setOpen(folder, old.matches('.open'));
-    }
-    await unfoldFoldersOf(JSON.parse(layout()));
-    picks.scrollTop = scrolled;   // where it was (made afresh, it emptied for a moment)
+    await remakePicker(JSON.parse(layout()));
     const { gone, redrawn } = await refreshScreenCopies();
     if (gone || redrawn) slide(() => restore(JSON.parse(layout())));
     const thumbnails = allThumbnails(), fresh = thumbnails.filter(thumbnail => !known.has(thumbnail.key)), added = fresh.length;
@@ -1094,27 +1105,65 @@ function showName() {
   document.title = `${collageName()} – ${dir.name}`;
   showReadout();
 }
-// The collage in `file`: a tile for every photo it names that's in the folder (one no longer there gets its stand-in).
-// No file, or one that can't be read or laid out: a new collage, as `newPlan` has it (empty; or the collage intro). Each caller closes
-// the last one when it's ready to, and is busy meanwhile.
+// The photos of `plan` (a collage's file) that were moved or renamed, found again by their length in bytes, as good as
+// unique to a photo. A photo is where it was if the picker has it there, and its file is that long. If not, one in the
+// folder that is takes its place in the plan, whatever its name (of several: the one at its path, or else one of the same
+// name); if none is, its path stays: it was edited, or it's gone. Then the picker, out of date, is remade. Returns the
+// new paths. Only lengths are read, and the whole folder gone through only if a photo isn't where it was.
+async function findMoved(plan) {
+  const unmatched = [], inFolder = [], moved = new Set();   // `moved`: the new paths (a photo used twice, counted once)
+  await Promise.all(entriesIn(plan).filter(item => item.photoBytes).map(async item => {
+    const file = pickerItem(item.photoTile) && await fileOf(item.photoTile).catch(() => null);
+    if (file?.size !== item.photoBytes) unmatched.push(item);
+  }));
+  if (!unmatched.length) return moved;
+  await (async function lookIn(folderKey) {
+    const { photos, folders } = await listFolder(folderKey);
+    for (const key of photos) inFolder.push({ key, bytes: (await fileOf(key)).size });
+    for (const subfolder of folders) await lookIn(subfolder).catch(() => {});   // (one that can't be read is skipped)
+  })('./');
+  const fileName = key => key.split('/').pop();
+  for (const item of unmatched) {
+    const was = item.photoTile, sameLength = inFolder.filter(({ bytes }) => bytes === item.photoBytes).map(({ key }) => key);
+    if (!sameLength.length || sameLength.includes(was)) continue;
+    item.photoTile = sameLength.find(key => fileName(key) === fileName(was)) ?? sameLength[0];
+    moved.add(item.photoTile);
+  }
+  await remakePicker(plan);
+  return moved;
+}
+// The collage in `file`: a tile for every photo it names that's in the folder (one moved or renamed is found again: see
+// findMoved; one no longer there gets its stand-in). No file, or one that can't be read or laid out: a new collage, as
+// `newPlan` has it (empty; or the collage intro). Each caller closes the last one when it's ready to, and is busy meanwhile.
 async function openCollage(file, newPlan = {}) {
+  let savedText;   // the file's, if photos have moved: their new paths are still to save
   if (file) try {
-    const plan = JSON.parse(await (await (await dir.getFileHandle(file)).getFile()).text());
+    const text = await (await (await dir.getFileHandle(file)).getFile()).text(), plan = JSON.parse(text);
     busy('loading', 'Reading the collage…');
     await unfoldFoldersOf(plan);
+    const moved = await findMoved(plan);
     const keys = [...new Set(photoKeysIn(plan))].filter(pickerItem);   // (a photo used twice, read once)
     let ready = 0;   // counted as each is read
     await inParallel(keys, decodeLimit, key => screenCopyOf(key).then(() => busy('loading', `Reading the collage: ${++ready} of ${plural(keys.length, 'photo')}…`)));
     restore(plan);
     if (!allShow()) throw Error('its tiles have no room to show');
+    if (moved.size) {
+      savedText = text;
+      // Their tiles selected, to look over: the collage's, or if none is there, the tray's (a stand-in too: its entry is its photo's)
+      const isMoved = tile => moved.has(entry(tile).photoTile), inCollage = collageTiles().filter(isMoved), one = moved.size === 1;
+      setSelection(inCollage.length ? inCollage : [...tray.children].filter(isMoved));
+      selected()[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      notify(`${plural(moved.size, 'photo')} had moved or been renamed, and ${one ? 'was' : 'were'} found again `
+        + `(selected ${inCollage.length ? 'below' : 'in the tray'}). Save the collage to remember where ${one ? 'it is' : 'they are'}.`);
+    }
   } catch (error) {
     const why = error instanceof TypeError ? '' : ` (${error.message})`;   // (a TypeError's says nothing about the file)
     notify(`${file} couldn't be read${why}, so a new collage starts instead.`);
     file = '';
   }
   if (!file) { restore(newPlan); setViewZoom(0); }   // 0: the whole collage in view (the intro's)
-  setSaved(file);   // only now: if reading it failed, Save mustn't write what's on screen over it
-  say(file ? 'Collage as saved' : '');
+  setSaved(file, savedText);   // only now: if reading it failed, Save mustn't write what's on screen over it
+  say(file && !savedText ? 'Collage as saved' : '');
 }
 // The folder's collages: their files, by name as shown (sorted by file name, "V2.pz.json" would come before ".pz.json").
 async function collageFiles() {
@@ -1365,12 +1414,13 @@ function screenCopyOf(key) {
 const notifyUnreadable = keys => notify(`${keys.length > 1 ? plural(keys.length, 'photo') : keys[0]} can't be read.`);
 
 // A photo's screen copy: the photo at most screenCopyWidth px wide (Export decodes the file again, at the size it
-// needs), its shape (`photoRatio`), and `modified`, the file's date then: ↻ makes a new one if the file has changed since.
+// needs), its shape (`photoRatio`), its file's length (`photoBytes`), and `modified`, the file's date then: ↻ makes a new
+// one if the file has changed since.
 const screenCopyWidth = Math.round(screen.width * devicePixelRatio);   // px: as wide as this screen, sharp on it
 async function decodeScreenCopy(key) {
   const file = await fileOf(key), canvas = await drawPhoto(file, screenCopyWidth);
   const src = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
-  return { src, photoRatio: canvas.width / canvas.height, modified: file.lastModified };
+  return { src, photoRatio: canvas.width / canvas.height, photoBytes: file.size, modified: file.lastModified };
 }
 // A screen copy freed, when it's replaced or its photo's gone. The browser keeps a blob: URL's copy until the tab
 // closes otherwise.
@@ -1404,8 +1454,8 @@ function tileFrom({ photoTile, htmlTile, html, page, texts, crop = wholeCrop, re
   Object.assign(tile, { html, texts, crop, resized, standsFor });
   if (htmlTile) tile.page = { ...newPage(), ...page };
   else {
-    const { src, photoRatio } = screenCopies.get(photoTile);
-    tile.photoRatio = photoRatio;
+    const { src, photoRatio, photoBytes } = screenCopies.get(photoTile);
+    Object.assign(tile, { photoRatio, photoBytes });
     tile.image.src = src;
   }
   makeImages(tile);
@@ -3246,7 +3296,7 @@ tab's and Undo's icons. -->
           [
             {
               "htmlTile": "Write on any tile",
-              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>7</b> Write on any tile</h2>\n<b>Double-click</b> the photo tile, click on it and type. Then open <b>◧ HTML</b> and try the <b>Samples ⏷</b>. <b>Apply</b> keeps it.\n</div>",
+              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>7</b> Write on any tile</h2>\n<b>Double-click</b> the photo tile, then click in it and type. Then open <b>◧ HTML</b> and try the <b>Samples ⏷</b>. <b>Apply</b> keeps it.\n</div>",
               "page": { "width": 320, "height": 120, "color": "#b39ddb" },
               "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
             }

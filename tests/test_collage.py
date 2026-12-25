@@ -460,6 +460,35 @@ async def run_group(p, group):
         check('a photo that’s missing or damaged keeps its place in the layout, its crop and what it’s resized to; ↻ shows it again once it can; opening a collage closes the notice', stood_for,
               [True, True, {'x': 0.1, 'y': 0.2, 'w': 0.8, 'h': 0.5}, [['is no longer in the folder', True], ['./back.jpg', True], ["can't be read", True], ['./back.jpg', True]], True])
 
+        # Photos found again by their length. Each a JPEG with bytes added at its end (which change nothing it shows), so
+        # each is a length of its own. One subfolder can't be read, as if it were locked.
+        found_again = await pg.evaluate("""async () => {
+          const canvas = new OffscreenCanvas(800, 600); canvas.getContext('2d').fillRect(0, 0, 800, 600); const jpeg = await canvas.convertToBlob({type:'image/jpeg'});
+          const write = async (folder, name, added) => { const f = await (await folder.getFileHandle(name, {create:true})).createWritable(); await f.write(new Blob([jpeg, 'x'.repeat(added)])); await f.close(); };
+          const names = ['renamed', 'moved', 'replaced', 'edited', 'deleted'].map(name => `${name}.jpg`), keys = names.map(name => `./${name}`);
+          for (const [i, name] of names.entries()) await write(dir, name, i + 1);
+          closeCollage(); await openCollage(''); await $('refresh').onclick();
+          await Promise.all(keys.map(screenCopyOf)); restore({ rows: [keys.map(photoTile => ({ photoTile }))] });
+          const f = await (await dir.getFileHandle('Found.pz.json', {create:true})).createWritable(); await f.write(layout()); await f.close();
+          setSaved('Found.pz.json');
+          const subfolder = await dir.getDirectoryHandle('sub', {create:true}); await dir.getDirectoryHandle('locked', {create:true});
+          const { values } = FileSystemDirectoryHandle.prototype; let refused = false;
+          FileSystemDirectoryHandle.prototype.values = function () { if (this.name !== 'locked') return values.call(this); refused = true; throw Error('locked'); };
+          await write(dir, 'beach.jpg', 1); await write(subfolder, 'moved.jpg', 2); await write(dir, 'replaced(2).jpg', 3);
+          for (const name of ['renamed.jpg', 'moved.jpg', 'deleted.jpg']) await dir.removeEntry(name);
+          await write(dir, 'replaced.jpg', 20); await write(dir, 'edited.jpg', 21);
+          const opened = async () => { await replaceCollage('Found.pz.json'); return [collageTiles().map(tileName), $('notice').textContent.includes('3 photos'), unsaved(), selected().map(tileName)]; };
+          const first = await opened(); await saveCollage(); const again = [unsaved(), await opened()];
+          await write(dir, 'deleted.jpg', 5); const back = await opened();   // (no ↻)
+          const trayFile = await (await dir.getFileHandle('Tray.pz.json', {create:true})).createWritable();   // one moved photo, in the tray only
+          await trayFile.write(JSON.stringify({ schema: 'pz-collage', rows: [[{ photoTile: './edited.jpg' }]], tray: [{ photoTile: './gone.jpg', photoBytes: jpeg.size + 1 }] })); await trayFile.close();
+          await replaceCollage('Tray.pz.json'); const inTray = selected().map(tile => [tileName(tile), !!tile.closest('#tray')]);
+          FileSystemDirectoryHandle.prototype.values = values; return [refused, first, ...again, back, inTray];
+        }""")
+        now_at = ['./beach.jpg', './sub/moved.jpg', './replaced(2).jpg', './edited.jpg', './deleted.jpg (missing)']
+        check('a collage opened after its photos were renamed, moved to a subfolder, or replaced at their path by another photo: found by their length and selected, a notice, a change to save; one edited is still itself, one deleted has its stand-in; once saved, opened with no such notice; the deleted one put back, shown again without ↻; a subfolder that can’t be read doesn’t stop it; with none in the collage, the tray’s is selected',
+              found_again, [True, [now_at, True, True, now_at[:3]], False, [now_at, False, False, []], [[*now_at[:4], './deleted.jpg'], False, False, []], [['./beach.jpg', True]]])
+
     async def picker_checks():
         async def tray_holds(n): return n in await in_tray()
         # ── Picker ──
