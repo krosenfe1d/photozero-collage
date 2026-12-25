@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-25 12:32 -->
+<!-- 2026-12-25 13:09 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -2789,7 +2789,7 @@ $('apply').onclick = () => {
 // of its width. What one leaves out is as newText's. They're part of the image: cropped, zoomed and resized with it. In
 // the editor each has a text box, `text` what it shows, changed only by setText; the one being written in is
 // `contenteditable`.
-const newText = { x: 0.1, y: 0.1, w: 0.4, content: '', font: 'Georgia', size: 0.035, color: '#ffffff', center: false };
+const newText = { x: 0.1, y: 0.1, w: 0.8, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false };
 const textPageWidth = cssPx('--text-page-width', $('text-layer'));   // the page texts are laid out on
 const fontSizeOf = size => Math.round(size * textPageWidth);   // a text's size as the popup has it: in px on that page
 const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
@@ -2824,20 +2824,38 @@ function textsDrawn(texts, { width, height }) {
 }
 // Writing. A <br> in the text box is one Chrome puts in for the caret: it goes at the end. A text left empty goes too.
 const textWritten = () => $('text-boxes').querySelector('[contenteditable]');
-function startText({ clientX, clientY }) {   // its first line starts at the pointer
+function startText({ clientX, clientY }) {   // its first line starts at the pointer (or is centered on it)
   const { left, top, width, height } = $('stage').getBoundingClientRect(), look = popupLook();
   const x = (clientX - left) / width, y = (clientY - top) / height;
   const halfLine = look.size * .6 * width / height;   // (a line is 1.2 times the size, which is a share of the width)
-  const room = cropBox.x + cropBox.w * .97 - x;   // to just short of the crop's right edge
-  const w = clamp(room, cropBox.w * .15, cropBox.w * newText.w);   // a share of the crop's, less if there's less room
-  const textBox = textBoxFrom({ ...look, x: round(x), y: round(y - halfLine), w: round(w) });
+  const textBox = textBoxFrom({ ...look, x: round(x), y: round(y - halfLine) });
   $('text-boxes').append(textBox);
+  setText(textBox, { w: fittedWidth(textBox) });
   writeText(textBox);
 }
+// A text box is as wide as its longest line, with half a letter to spare (a font isn't quite as wide on every computer),
+// until it's as wide as the crop and its lines wrap. It's kept so as it's written (it `grows`): to the right, or both ways
+// if it's centered, as far as the crop's edges (or its own, if it's been put past them), then the other way. Once its
+// right edge has been dragged, only that changes its width: it no longer fits.
+const growMargin = () => cropBox.w * .03;   // between the box and the crop's edges
+function fittedWidth(textBox) {
+  textBox.style.width = 'max-content';
+  const w = cssPx('width', textBox) / textPageWidth + textBox.text.size / 2;
+  setText(textBox, {});   // its own width again
+  return round(Math.min(w, cropBox.w - 2 * growMargin()));
+}
+function growText(textBox) {
+  if (!textBox.grows) return;
+  const { x, w, center } = textBox.text, fitted = fittedWidth(textBox);
+  const left = Math.min(x, cropBox.x + growMargin()), right = Math.max(x + w, cropBox.x + cropBox.w - growMargin());
+  setText(textBox, { x: round(clamp(center ? x + (w - fitted) / 2 : x, left, right - fitted)), w: fitted });
+}
+$('text-boxes').oninput = () => growText(textWritten());
 function writeText(textBox) {
   finishText();
   textBox.contentEditable = true;
-  const { font, size, color, center } = textBox.text;
+  const { w, font, size, color, center } = textBox.text;
+  textBox.grows = Math.abs(w - fittedWidth(textBox)) < size / 2;
   $('text-font').value = font;
   $('text-size').value = fontSizeOf(size);
   $('text-color').value = color;
@@ -2849,6 +2867,7 @@ function finishText() {
   const textBox = textWritten();
   if (!textBox) return;
   setText(textBox, { content: textBox.innerHTML = cleanContent(textBox.innerHTML) });
+  growText(textBox);   // (without the spaces and lines cleaned off its end)
   textBox.contentEditable = 'inherit';
   if (!textBox.textContent) textBox.remove();
   $('text-look').hidePopover();
@@ -2863,6 +2882,7 @@ function caretToText() {   // where it was in the text, or else at its end
 }
 function textDragged(textBox, { x, y, w }, grip, dx, dy) {   // from {x, y, w}: by the frame's grip, wider or narrower
   setText(textBox, grip ? { w: round(Math.max(w + dx, .05)) } : { x: round(x + dx), y: round(y + dy) });
+  if (grip) textBox.grows = false;
 }
 // Enter: a line break, not a new block. A paste: its words only, a line at a time (a "\n" in insertText makes a block in
 // some versions). ⌘B, ⌘I and ⌘U are Chrome's own.
@@ -2881,7 +2901,10 @@ $('crop-editor').onkeydown = e => {   // Esc: done writing; again, it closes the
 $('crop-editor').onclose = finishText;
 // The popup: the look of the text being written, and of the next one. Each control sets only its own, by its `name`.
 const popupLook = () => ({ font: $('text-font').value, size: numberIn($('text-size')) / textPageWidth || newText.size, color: $('text-color').value, center: $('text-center').checked });
-$('text-look').oninput = ({ target: { name } }) => setText(textWritten(), { [name]: popupLook()[name] });
+$('text-look').oninput = ({ target: { name } }) => {
+  setText(textWritten(), { [name]: popupLook()[name] });
+  growText(textWritten());
+};
 $('text-look').onchange = e => { if (e.target.name !== 'size' && textWritten()) caretToText(); };   // (the color picker can close after the text is done)
 $('text-size').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(), caretToText(); };
 
@@ -3158,7 +3181,8 @@ be written \".
 Each tile is one thing to try, numbered across. The first takes a photo, in its place, and the next three move that
 photo's tile: along the top row, into the row below by a swap (a tile added to a row would shrink the words in it), and
 along that row. Step 5's page is wider than its crop: its left edge dragged uncovers the planet (before the zoom: once
-zoomed in, the planet is too far off). The last ones change tiles already read.
+zoomed in, the planet is too far off). Step 7 writes on the photo, which step 4 leaves beside it. The last ones change
+tiles already read.
 
 The pages are 900 px across the collage (the heading's a little more, with no borders between tiles), and a stack is as
 tall as the tile beside it, so the text is the same size in all. People open the tiles to see how they're made, so their
@@ -3222,7 +3246,7 @@ tab's and Undo's icons. -->
           [
             {
               "htmlTile": "Write on any tile",
-              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>7</b> Write on any tile</h2>\n<b>Double-click</b> me, click in the viewer and type anywhere. Then explore the HTML samples. <b>Apply</b> keeps it.\n</div>",
+              "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>7</b> Write on any tile</h2>\n<b>Double-click</b> the photo tile, click on it and type. Then open <b>◧ HTML</b> and try the <b>Samples ⏷</b>. <b>Apply</b> keeps it.\n</div>",
               "page": { "width": 320, "height": 120, "color": "#b39ddb" },
               "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
             }

@@ -1029,7 +1029,7 @@ async def run_group(p, group):
             return [hint, shown == was, writing, done, await texts() == was]
         check('opened again: no hint, its text as it was; a click on it writes in it, one off it only finishes; Esc closes the editor, nothing changed', await text_again(), [False, True, True, True, True])
         await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]')
-        await pg.mouse.click(*await on_image(0.3, 0.6)); await pg.evaluate("setText(textWritten(), { w: .5 })"); await pg.keyboard.type('one '); await press('ControlOrMeta+b'); await pg.keyboard.type('bold'); await pg.click('#text-look label')
+        await pg.mouse.click(*await on_image(0.3, 0.6)); await pg.keyboard.type('one '); await press('ControlOrMeta+b'); await pg.keyboard.type('bold'); await pg.click('#text-look label')
         await press('Escape'); box = await pg.locator('.text-box >> nth=-1').bounding_box(); await pg.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         await press('Enter'); await pg.keyboard.type('two')
         lines = await pg.evaluate("""() => { const box = textWritten(), middle = r => (r.left + r.right) / 2, words = document.createRange(); words.selectNodeContents(box);
@@ -1037,6 +1037,41 @@ async def run_group(p, group):
           return [box.textContent.trim(), lines.size, [...lines.values()].every(rects => Math.abs((Math.min(...rects.map(r => r.left)) + Math.max(...rects.map(r => r.right))) / 2 - middle(box.getBoundingClientRect())) < 4)] }""")
         await press('Escape'); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
         check('a line with a bold word, centered; done, then written in again: Enter and more go at its end; two lines, each in the middle of the box', lines, ['one bold\ntwo', 2, True])
+        async def start_text(across):   # in the editor opened, a new text that far across the crop
+            await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]')
+            await pg.mouse.click(*await on_image(*await pg.evaluate("across => [cropBox.x + cropBox.w * across, cropBox.y + cropBox.h * .3]", across)))
+        async def text_grown():
+            box_now = lambda: pg.evaluate("(textBox => { const { x, w } = textBox.text; return [w, Math.round(textBox.offsetHeight / cssPx('line-height', textBox)), x >= cropBox.x && x + w <= cropBox.x + cropBox.w] })($('text-boxes').lastChild)")   # its width and lines, and whether it's in the crop
+            await start_text(.9)
+            sizes = [await box_now()]
+            for words in ('Happy', ' birthday', '\n', 'to you'):
+                await (press('Enter') if words == '\n' else pg.keyboard.type(words)); sizes.append(await box_now())
+            await press('Escape'); done = await box_now()
+            async def write_more(words):   # in the same text, once it's applied and the editor opened again
+                await pg.click('#apply'); await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]')
+                inside = await pg.locator('.text-box >> nth=-1').bounding_box(); await pg.mouse.click(inside['x'] + 10, inside['y'] + 10); await pg.keyboard.type(words)
+            await write_more(' and all of you'); more = await box_now()
+            frame = await pg.locator('#text-frame').bounding_box(); await drag_by(frame['x'] + frame['width'] - 3, frame['y'] + 20, -40, 0)
+            await press('Escape'); dragged = await box_now(); await write_more(' and you and you'); kept = await box_now()
+            await press('Escape'); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            (empty, *_), (happy, *_), (birthday, *_), (entered, *_), (to_you, *_) = sizes
+            return [empty < happy < birthday, birthday == entered == to_you == done[0], [lines for _, lines, _ in sizes], all(in_crop for *_, in_crop in [*sizes, more]),
+                    [more[0] > done[0], more[1]], [dragged[0] < more[0], kept[0] == dragged[0], kept[1] > dragged[1]]]
+        check('a new text, clicked near the right edge: its box grows with its longest line, in the crop, no word broken; written in again, still so; its right edge dragged, it keeps that width: more words wrap', await text_grown(),
+              [True, True, [1, 1, 1, 2, 2], True, [True, 2], [True, True, True]])
+        async def text_in_place():
+            await start_text(.3)
+            await pg.keyboard.type('Rome'); await press('Escape')
+            async def write_at(changes): await pg.evaluate(f"(textBox => {{ setText(textBox, ({changes})(textBox.text)); writeText(textBox) }})($('text-boxes').lastChild)")   # the text put there, and written in
+            left_right = lambda: pg.evaluate("(({ x, w }) => [x, x + w])($('text-boxes').lastChild.text)")
+            await write_at("({ w }) => ({ x: round(cropBox.x + cropBox.w - w / 2) })"); at_edge = await left_right()
+            await pg.evaluate("$('text-color').dispatchEvent(new Event('input', { bubbles: true }))"); await press('Escape'); left_alone = await left_right()
+            await write_at("() => ({})"); await pg.keyboard.type(' again'); longer = await left_right(); await press('Escape')
+            await write_at("({ w }) => ({ x: round(cropBox.x + (cropBox.w - w) / 2), center: true })"); await pg.keyboard.type(' too'); centered = await left_right()
+            middle = await pg.evaluate("cropBox.x + cropBox.w / 2")
+            await press('Escape'); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            return [left_alone == at_edge, longer[0] < at_edge[0], abs(longer[1] - at_edge[1]) < .001, abs(sum(centered) / 2 - middle) < .001]
+        check('a text put past the right edge: written in, or its color set, it isn’t moved; more words, it grows to the left; a centered one grows both ways', await text_in_place(), [True] * 4)
         check('a text’s HTML from a file: only bold, italic and underline kept', await pg.evaluate("textBoxFrom({ content: '<b>a</b><img src=x onerror=alert()><i onclick=alert()>b</i>' }).innerHTML"), '<b>a</b>b')
         await press('Escape'); await html.scroll_into_view_if_needed()
         async def copied_html(_):
