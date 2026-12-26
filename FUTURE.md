@@ -16,3 +16,4 @@ Known issues, and things to consider later.
 12. **To look at on Windows: text typed on an image.** Its line breaks and the popup above it have only been seen on a Mac.
 13. **An edited photo can go back to its original.** If a photo is edited while its collage is closed, and a copy of the original is in the folder too, the collage opens with the original: it's the one with the length saved. With the collage open, ↻ and then Save keeps the edited one.
 14. **Hidden photos that were moved or renamed show again.** Only the photos in the collage and tray have their length saved, to be found again by.
+15. **In the crop editor, undo leaves out the HTML.** ⌘Z takes back what's typed in its box, but not the HTML a sample replaced: only the crop box comes back. Closing the editor without Apply keeps the old HTML.

@@ -153,7 +153,7 @@ async def run_group(p, group):
         return !collageTiles().length || Object.values(places).every(list => Math.max(...list) - Math.min(...list) < 1)
             && Object.entries(collageEdges).every(([side, edge]) => Math.abs(places[edge][0] - whole[side]) - half < 1) })()"""
     # What the gesture rules look at, in one call
-    rule_state = lambda: pg.evaluate(f"""({{ layout: layout(), undos: undos.length, slides, nothingShown: ({NOTHING_SHOWN}), aligned: ({ALIGNED}),
+    rule_state = lambda: pg.evaluate(f"""({{ layout: layout(), undos: collageHistory.undos.length, slides, nothingShown: ({NOTHING_SHOWN}), aligned: ({ALIGNED}),
         selection: {SELECTION}, tileSelected: !!document.querySelector('.tile.selected') }})""")
 
     restore_to = lambda text: pg.evaluate("text => restore(JSON.parse(text))", text)   # a layout() put back
@@ -355,7 +355,7 @@ async def run_group(p, group):
 
         # ── What's not saved, cut off or can't be shown, said ──
         dot = lambda: pg.evaluate("$('readout').matches('.unsaved')")
-        await press('ControlOrMeta+s'); await pg.wait_for_function("!unsaved()"); marks = [await dot()]
+        await pg.wait_for_function("!unsaved()"); marks = [await dot()]
         await set_border(int(await pg.input_value('#collage-border')) + 1); marks.append(await dot()); await press('ControlOrMeta+z'); marks.append(await dot())
         first = pg.locator('#collage > .tile >> nth=0'); await first.hover(); await pg.keyboard.down('Space'); await pg.mouse.wheel(0, -200); await pg.keyboard.up('Space')
         await pg.wait_for_function("unsaved()"); await pg.wait_for_function("$('readout').matches('.unsaved')", timeout=3000)
@@ -1148,6 +1148,34 @@ async def run_group(p, group):
         check('a text: ↔ puts it in the middle of the crop, its lines not centered, and typing goes on; its shadow on, another behind light letters than behind dark ones, in the tile’s picture too; '
               '⌘-dragged, as it’s written or not, it leaves a copy where it was; its ×, there with the pointer on it but not as it’s written, takes out only it, the editor still open', await text_tools(),
               [[True, False], True, ['Oslo', 'Oslo'], True, True, 2, 3, [True, False, False], [2, True, False, True]])
+        async def crop_smaller(): grip = await pg.locator('#crop-box [data-grip=se]').bounding_box(); await drag_by(grip['x'] + 5, grip['y'] + 5, -60, -40)   # in the crop editor
+        async def editor_undone():
+            now = lambda: pg.evaluate("JSON.stringify([textsShown(), cropBox])"); steps = await pg.evaluate("collageHistory.undos.length")
+            async def text_at(): box = await pg.locator('.text-box >> nth=-1').bounding_box(); return box['x'] + 10, box['y'] + 10
+            async def move(): await drag_by(*await text_at(), 30, 30)
+            async def write(): await pg.mouse.click(*await text_at()); await pg.keyboard.type(' more'); await pg.click('label:has(#text-shadow-on)'); await press('Escape')
+            async def take_out(): await pg.mouse.move(*await text_at()); await pg.click('#text-layer .x-btn')
+            await start_text(.3); await pg.keyboard.type('Rome'); await press('Escape'); been = [await now()]
+            for do in (move, write, crop_smaller, lambda: pg.click('#reset-crop'), take_out):
+                await do(); been.append(await now())
+            await pg.mouse.click(*await text_at()); await press('Escape'); back, again = [], []   # (a click in a text that changes nothing: no step)
+            for _ in been[1:]: await press('ControlOrMeta+z'); back.append(await now())
+            for _ in been[1:]: await press('ControlOrMeta+Shift+z'); again.append(await now())
+            await press('ControlOrMeta+z'); await pg.mouse.click(*await text_at()); await pg.keyboard.type('x'); await press('ControlOrMeta+z'); typing = await pg.evaluate("[!!textWritten(), textWritten()?.textContent.endsWith('x')]")
+            await press('Escape'); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden'); await pg.wait_for_function("!editorHistory.undos.length")   # (`close` comes just after)
+            return [len(set(been)), back == been[-2::-1], again == been[1:], typing, await pg.evaluate("collageHistory.undos.length") == steps]
+        check('in the crop editor, ⌘Z takes back one by one a text moved, written in (its words and look one step), the crop box resized and reset, and a text deleted, and ⇧⌘Z does them again; while a text is written in, only the typing; '
+              'closed, its steps are gone and the collage has none', await editor_undone(), [6, True, True, [True, False], True])
+        async def undone_after_typing():   # with the focus last in a box to type in
+            await start_text(.3); await pg.keyboard.type('Rome'); await pg.click('#text-size'); await press('Escape'); written = await pg.evaluate("textsShown().length")
+            await press('ControlOrMeta+z'); taken_back = written - await pg.evaluate("(textsShown() ?? []).length")
+            if not await pg.is_visible('#html-text'): await pg.click('#html-toggle'); await settle()
+            await pg.click('#html-text'); await pg.keyboard.type('Hi'); typed = await pg.input_value('#html-text'); box_was = await pg.evaluate("JSON.stringify(cropBox)")
+            await crop_smaller(); cropped = await pg.evaluate("JSON.stringify(cropBox)")
+            await press('ControlOrMeta+z'); after = [cropped != box_was, await pg.evaluate("JSON.stringify(cropBox)") == box_was, await pg.input_value('#html-text') == typed]
+            await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            return [taken_back, after]
+        check('⌘Z just after a text’s size was typed takes back the text; and after the crop box is dragged with the HTML text box typed in last, the crop, not the typing', await undone_after_typing(), [1, [True, True, True]])
         check('a text’s HTML from a file: only bold, italic and underline kept', await pg.evaluate("textBoxFrom({ content: '<b>a</b><img src=x onerror=alert()><i onclick=alert()>b</i>' }).innerHTML"), '<b>a</b>b')
         await press('Escape'); await html.scroll_into_view_if_needed()
         async def copied_html(_):
@@ -1290,8 +1318,8 @@ async def run_group(p, group):
         await gesture('…with Shift held: both keep their centers (unless the image has no more on one side)', shift_drag, centered, [True, True], moves=False)
 
         # ── Size ── typed, then a shortcut straight from the box: ⌘Z undoes what's typed, ⌘S (its dialog closed again) sets it first
-        width_was = await pg.input_value('#size-w'); steps = await pg.evaluate("undos.length")
-        await pg.fill('#size-w', '5000'); await press('ControlOrMeta+z'); undone = [await pg.input_value('#size-w'), await pg.evaluate("undos.length") - steps]
+        width_was = await pg.input_value('#size-w'); steps = await pg.evaluate("collageHistory.undos.length")
+        await pg.fill('#size-w', '5000'); await press('ControlOrMeta+z'); undone = [await pg.input_value('#size-w'), await pg.evaluate("collageHistory.undos.length") - steps]
         await pg.fill('#size-w', '5000'); await press('ControlOrMeta+s'); await pg.wait_for_selector('#collage-dialog[open]'); await press('Escape')
         check('a width typed, then ⌘Z in the box: it’s undone; then ⌘S: it’s set before it’s saved', [undone, await pg.evaluate("settings.size.width")], [[width_was, 0], 5000])
         await press('ControlOrMeta+z')
@@ -1316,7 +1344,7 @@ async def run_group(p, group):
         await press('ControlOrMeta+z')
 
         # ── The Size menu: a choice sets the size shown on it or in its tooltip; My screen its own size; Any use a new collage's; the one set is blue ──
-        size_was = await layout(); steps = await pg.evaluate("undos.length"); as_shown = []
+        size_was = await layout(); steps = await pg.evaluate("collageHistory.undos.length"); as_shown = []
         async def choose(choice):   # the numbers on it, or in its tooltip if it's named by its shape; the size it sets; whether it's blue in the menu then
             await pg.click('#size-btn'); shown = await choice.evaluate("choice => (choice.textContent ? choice.title : getComputedStyle(choice, '::after').content).match(/[0-9]+/g).slice(0, 2).map(Number)")
             await choice.click(); size = await pg.evaluate("[settings.size.width, settings.size.height ?? null]")
@@ -1330,7 +1358,7 @@ async def run_group(p, group):
         mine = await choose(pg.locator('#my-screen')); any_use = await choose(pg.locator('#any-use'))
         screen_size = await pg.evaluate("[screen.width, screen.height].map(length => length * devicePixelRatio)"); new_width = await pg.evaluate("collageDefaults.size.width")
         check('the Size menu: each shape sets the size in its tooltip, which is that shape, Email its width and no height, My screen its own size, Any use what a new collage starts with; the one set is blue; each one undo step',
-              [len(as_shown) > 1 and all(as_shown), mine, any_use, await pg.evaluate("undos.length") - steps],
+              [len(as_shown) > 1 and all(as_shown), mine, any_use, await pg.evaluate("collageHistory.undos.length") - steps],
               [True, [screen_size, screen_size, True], [[new_width], [new_width, None], True], len(as_shown) + 2])
         await restore_to(size_was)
 
@@ -1359,12 +1387,12 @@ async def run_group(p, group):
         # The Zoom slider: its place in its range (0: its left end), and whether it's grayed
         slider_at = lambda: pg.evaluate("(({ min, value, disabled }) => [+((value - min) / (1 - min)).toFixed(2), disabled])($('view-zoom'))")
         async def slid(to): await pg.evaluate("to => { const slider = $('view-zoom'); slider.value = +slider.min + to * (1 - slider.min); slider.oninput({ target: slider }) }", to); await settle()
-        steps_were = await pg.evaluate("undos.length"); at_full = await slider_at(); await pg.mouse.dblclick(*beside); await settle(); at_whole = await slider_at()
+        steps_were = await pg.evaluate("collageHistory.undos.length"); at_full = await slider_at(); await pg.mouse.dblclick(*beside); await settle(); at_whole = await slider_at()
         await slid(0.5); half_way = [full > await width(), await whole_in_view(), await slider_at()]
         await slid(0); whole = await whole_in_view(); await slid(1); back = round(await width()) == round(full)
         await pg.set_viewport_size({**window_size, 'height': 6000}); await settle(); all_fits = await slider_at(); await pg.set_viewport_size(window_size); await settle()
         check('the Zoom slider: at its right end at full width, its left with the whole collage in view (a double-click moves it); it zooms the view between them; grayed at its right end if it all fits; no undo step',
-              [at_full, at_whole, half_way, whole, back, all_fits, await slider_at(), await pg.evaluate("undos.length") == steps_were],
+              [at_full, at_whole, half_way, whole, back, all_fits, await slider_at(), await pg.evaluate("collageHistory.undos.length") == steps_were],
               [[1, False], [0, False], [True, False, [0.5, False]], True, True, [1, True], [1, False], True])
 
         # ── Full screen: F, and F again to leave (Esc there is Chrome's own, and never reaches the page) ──
@@ -1535,16 +1563,16 @@ async def run_group(p, group):
         check('scrolled to the top, ⌘Z of a change at the bottom: the view goes to it (not left at the top)',
               [await pg.evaluate("main.scrollHeight > main.clientHeight * 1.5"), in_view, await layout() == after], [True, True, True])
         await pg.evaluate("main.scrollTo(0, 0)"); await press('Escape')   # back where the checks below expect it
-        box = await tile(top_left).bounding_box(); steps = await pg.evaluate("undos.length")
+        box = await tile(top_left).bounding_box(); steps = await pg.evaluate("collageHistory.undos.length")
         async def two_turns():
             await pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
             await pg.keyboard.down('Space'); await pg.mouse.wheel(0, -100); await pg.mouse.wheel(0, -100); await pg.keyboard.up('Space')
-        await gesture('a zoom gesture (two wheel turns) is one undo step', two_turns, lambda _: pg.evaluate("undos.length"), steps + 1, moves=False)
+        await gesture('a zoom gesture (two wheel turns) is one undo step', two_turns, lambda _: pg.evaluate("collageHistory.undos.length"), steps + 1, moves=False)
         await press('ControlOrMeta+z')
         async def in_and_out():
             await tile(1).hover()   # in the tray, uncropped
             await pg.keyboard.down('Space'); await pg.mouse.wheel(0, -100); await pg.mouse.wheel(0, 300); await pg.keyboard.up('Space')
-        await gesture('an uncropped tile zoomed in and back out in one gesture: no undo step', in_and_out, lambda _: pg.evaluate("undos.length"), steps, moves=False)
+        await gesture('an uncropped tile zoomed in and back out in one gesture: no undo step', in_and_out, lambda _: pg.evaluate("collageHistory.undos.length"), steps, moves=False)
         placed = await in_collage()
         async def all_in_tray(_): return [await rows(), (await in_tray())[:len(placed)], await pg.is_disabled('#all-to-tray')]
         await gesture('Collage ▸ All to tray: the collage, in order, at the front of the tray; the item off', lambda: collage_menu('all-to-tray'),
@@ -1570,24 +1598,24 @@ async def run_group(p, group):
               [by_place, in_box], [[sorted(map(str, await in_collage())), sorted(map(str, await in_tray())), sorted(fresh)], sorted(fresh)])
 
         # ── Shuffle: Collage ▸ Shuffle, or R ── no height set first (with one, Shuffle's fitting gives the tiles layout crops)
-        collage_before, tray_before = sorted(await in_collage()), await in_tray(); steps_were = await pg.evaluate("undos.length")
+        collage_before, tray_before = sorted(await in_collage()), await in_tray(); steps_were = await pg.evaluate("collageHistory.undos.length")
         had = await pg.evaluate("[tray.children.length > 0, collageTiles().some(tile => tile.resized)]")   # tiles in the tray, and a layout crop, to begin with
         await set_height('')
         async def shuffled(): return [sorted(await in_collage()), await in_tray(), await pg.evaluate("collageTiles().some(tile => tile.resized)")]
         await gesture('Collage ▸ Shuffle: the collage’s tiles in a new layout, the tray as it was; the layout’s crops dropped',
                       lambda: collage_menu('shuffle'), lambda _: awaited(had, shuffled()), [[True, True], [collage_before, tray_before, False]], moves=True)
         await press('ControlOrMeta+z')
-        steps = await pg.evaluate("undos.length")
-        await pg.dispatch_event('#size-w', 'keydown', {'key': 'r'}); in_box = await pg.evaluate("undos.length") - steps
-        await pg.keyboard.press('r'); await settle(); by_key = [await pg.evaluate("undos.length"), await in_tray()]
+        steps = await pg.evaluate("collageHistory.undos.length")
+        await pg.dispatch_event('#size-w', 'keydown', {'key': 'r'}); in_box = await pg.evaluate("collageHistory.undos.length") - steps
+        await pg.keyboard.press('r'); await settle(); by_key = [await pg.evaluate("collageHistory.undos.length"), await in_tray()]
         await press('ControlOrMeta+z')
         check('R shuffles, as Collage ▸ Shuffle does; not while typing in a box', [in_box, by_key], [0, [steps + 1, tray_before]])
-        steps = await pg.evaluate("undos.length"); before_delete = await layout(); first, second, *others = await in_collage(); was_in_tray = await in_tray()
+        steps = await pg.evaluate("collageHistory.undos.length"); before_delete = await layout(); first, second, *others = await in_collage(); was_in_tray = await in_tray()
         await pg.click('#size-w')   # the keys act on the tiles once one's pressed, not in the box
         await pg.locator('#collage > .tile').nth(0).click(); await pg.locator('#collage > .tile').nth(1).click(modifiers=['ControlOrMeta'])
-        await pg.dispatch_event('#size-w', 'keydown', {'key': 'Delete'}); in_box = await pg.evaluate("undos.length") - steps
+        await pg.dispatch_event('#size-w', 'keydown', {'key': 'Delete'}); in_box = await pg.evaluate("collageHistory.undos.length") - steps
         await press('Delete'); await settle(); once = [sorted(await in_collage()), await in_tray(), await selection()]
-        await press('Backspace'); await settle(); twice = [await in_tray(), await pg.evaluate("undos.length") - steps]
+        await press('Backspace'); await settle(); twice = [await in_tray(), await pg.evaluate("collageHistory.undos.length") - steps]
         await press('ControlOrMeta+z'); await press('ControlOrMeta+z')
         check('Delete or Backspace acts as × on the selection: from the collage to the tray, selected there, then out of it; not while typing in a box; undone',
               [in_box, once, twice, await layout() == before_delete], [0, [sorted(others), [first, second, *was_in_tray], [first, second]], [was_in_tray, 2], True])
@@ -1595,7 +1623,7 @@ async def run_group(p, group):
         await collage_menu('shuffle'); fitted_to = (await readout())[2]
         trimmed = await pg.evaluate("""collageTiles().map(tile => [tile.crop, shownCrop(tile)]).every(([own, shown]) =>   // each tile's own crop, its top kept, little changed
             Math.abs(shown.y - own.y) < 1e-3 && Math.abs((shown.h / own.h) * (own.w / shown.w) - 1) <= 0.06)""")
-        while await pg.evaluate("undos.length") > steps_were: await press('ControlOrMeta+z')   # the shuffle and the heights set
+        while await pg.evaluate("collageHistory.undos.length") > steps_were: await press('ControlOrMeta+z')   # the shuffle and the heights set
         check('with a height set, Shuffle fits the collage to it, trimming little and only from the bottom (or sides)', [fitted_to.endswith('✓'), trimmed], [True, True])
         await pg.evaluate("main.scrollTo(0, 0)"); was = await rows(); a, b = was[1][0], was[0][0]
         swapped = [[{a: b, b: a}.get(n, n) for n in row] for row in was]; own_crops = lambda: pg.evaluate("Object.fromEntries(allTiles().map(tile => [tileName(tile), tile.crop]))")
@@ -1653,11 +1681,11 @@ async def run_group(p, group):
 
         # ── Undo goes back through things in the order they were done, whatever was left unfinished ──
         async def back_in_order(*actions):   # how many steps the actions made, and whether ⌘Z goes back through the layouts between them
-            been, back, steps = [await layout()], [], await pg.evaluate("undos.length")
+            been, back, steps = [await layout()], [], await pg.evaluate("collageHistory.undos.length")
             for action in actions:
                 await action(); await settle()
                 if (now := await layout()) != been[-1]: been.append(now)
-            made = await pg.evaluate("undos.length") - steps
+            made = await pg.evaluate("collageHistory.undos.length") - steps
             for _ in range(made): await press('ControlOrMeta+z'); back.append(await layout())
             return [made, back == been[-2::-1]]
         async def border_there_and_back():

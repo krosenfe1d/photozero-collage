@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-26 08:01 -->
+<!-- 2026-12-26 08:26 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -746,7 +746,7 @@ let screenCopies = new Map();   // a photo's key → its screen copy (a promise 
                                 // shown by every tile of it
 let dragLimit = 50;   // most photos dragged from the picker at once (the tests lower it)
 
-// A tile as saved (see layout), as undo compares them (see undoOrRedo), and what a tile is made from (see tileFrom): a
+// A tile as saved (see layout), as undo compares them (see collageHistory), and what a tile is made from (see tileFrom): a
 // photo's key, shape (for a stand-in, should it go: see restore) and length in bytes, or an HTML tile's name and page;
 // its HTML and texts; its crops (`resized` only if it differs). A stand-in's is its photo's (see entryStoodFor).
 const round = n => Math.round(n * 1e4) / 1e4;   // fractions to 4 places: enough for any size, short to save
@@ -909,8 +909,8 @@ function grayButtons() {
   $('clear-tray').disabled = !inTray;
   $('collage-btn').disabled = !inCollage && !inTray;
   $('fit-height').disabled = !inCollage || !settings.size.height;
-  $('undo').disabled = !undos.length;
-  $('redo').disabled = !redos.length;
+  $('undo').disabled = !collageHistory.undos.length;
+  $('redo').disabled = !collageHistory.redos.length;
   showUnsaved();
 }
 // A dot after the collage's name, while it has changes that aren't saved.
@@ -1135,8 +1135,7 @@ function closeCollage() {
   tray.replaceChildren();
   freeScreenCopies();
   setZapped([]);
-  undos.length = redos.length = 0;
-  currentStep = null;
+  collageHistory.clear();
   setViewZoom(1);
   setSaved('');   // nothing to save meanwhile
 }
@@ -1767,10 +1766,10 @@ function showDropLabel(answer, e) {
 // Space-drag: the image moves inside its tile, and that becomes its own crop. One undo step.
 function pan({ item: tile }, e) {
   const startCrop = shownCrop(tile);
-  undoStep();
+  collageHistory.beginStep();
   track(tile, e, (e, dx, dy) => {
     setOwnCrop(tile, inImage({ ...startCrop, x: startCrop.x - dx / tile.cropped.clientWidth * startCrop.w, y: startCrop.y - dy / tile.cropped.clientHeight * startCrop.h }));
-  }, endStep, 'move');
+  }, collageHistory.endStep, 'move');
 }
 
 // A drag near the top or bottom of the collage's space (main) scrolls it, as the collage can be taller than the window: a
@@ -1935,7 +1934,7 @@ function fit() {
   showReadout();
 }
 // Whether every tile shows. Some shapes can't all be kept, among interlocked tiles (see Rows and stacks) or with wide
-// borders: a tile would come out with no width or height, or less. A change that does that isn't made (see undoStep).
+// borders: a tile would come out with no width or height, or less. A change that does that isn't made (see collageHistory).
 function allShow() {
   const spots = spotsNow(), positions = positionsOf(spots);
   return spots.every(spot => smallerSide(spot, positions) > minExtent / 10);   // any lower or narrower, and it can't be seen
@@ -2185,7 +2184,7 @@ $('shuffle').onclick = () => undoable(() => {
 
 // ── Pointer rules ── what the pointer does where it is (see pointerAt): the first of these that applies says the cursor,
 // whether the edge there lights up, and what a press and a double-click do. Nothing else decides any of it. A press on
-// empty space clears the selection, as in Finder; so does one on an edge (see undoStep and spanDrag).
+// empty space clears the selection, as in Finder; so does one on an edge (see collageHistory and spanDrag).
 // `edge`: it lights up, its cursor ↕ or ↔.
 const pointerRules = [
   /* on a ×: its own click */ { applies: p => p.onX, cursor: 'pointer' },
@@ -2303,7 +2302,7 @@ function ownCropsAt(edge) {
 // in the JPEG (`.resizing`).
 function resizeDrag(edge, e) {
   const wide = isWide(edge.side);
-  undoStep();
+  collageHistory.beginStep();
   const sides = sidesOf(edge).map((blocks, i) => ({ tileShares: blocks.flatMap(block => shares(block, wide)), sign: i ? -1 : 1 }));
   const tileShares = sides.flatMap(side => side.tileShares);   // every tile it changes
   const showSizes = on => tileShares.forEach(({ tile }) => tile.classList.toggle('resizing', on));
@@ -2319,7 +2318,7 @@ function resizeDrag(edge, e) {
   }, () => {
     mark(null);
     showSizes(false);
-    endStep();
+    collageHistory.endStep();
   }, resizeCursor(edge));
 }
 
@@ -2567,9 +2566,9 @@ new ResizeObserver(showTrayArrows).observe(tray);
 // ── Zooming in a tile ── with Space (held, or tapped: see spaceOn), scroll or pinch (Chrome sends it as Ctrl + wheel),
 // about the pointer. Without it a pinch zooms the collage (see there), and plain scrolling still scrolls the page. One
 // undo step per gesture: wheel events on one tile less than 0.5 s apart.
-let zoomStep, zoomTile, zoomTime = 0;   // the gesture's undo step (see undoStep), its tile, and its last wheel event
+let zoomStep, zoomTile, zoomTime = 0;   // the gesture's undo step (see undoHistory), its tile, and its last wheel event
 function zoomInTile(tile, zoom, e) {
-  zoomStep = tile === zoomTile && e.timeStamp - zoomTime <= 500 ? goOnWith(zoomStep) : undoStep();
+  zoomStep = tile === zoomTile && e.timeStamp - zoomTime <= 500 ? collageHistory.goOnWith(zoomStep) : collageHistory.beginStep();
   zoomTile = tile;
   zoomTime = e.timeStamp;
   const c = shownCrop(tile), r = tile.cropped.getBoundingClientRect();
@@ -2634,10 +2633,11 @@ function zoomViewAt(to, y) {
 }
 
 // ── Full screen ── F: only the collage, whole, as large as fits, centered; everything in it works as in the window.
-// Fitted again after each change (see undoStep and goBackTo) and as the window is resized (see viewFitter), not during a
-// drag: it would move under the pointer. F again, or Esc (Chrome's own: the page isn't told of the key), goes back to the
-// view as it was. The window can grow or shrink only after Chrome says it's full screen, or no longer (on a Mac): so the
-// collage is shown alone (.full-screen) from the press of F until the window has shrunk back, scaling with it meanwhile.
+// Fitted again after each change (see collageHistory and goBackTo) and as the window is resized (see viewFitter), not
+// during a drag: it would move under the pointer. F again, or Esc (Chrome's own: the page isn't told of the key), goes
+// back to the view as it was. The window can grow or shrink only after Chrome says it's full screen, or no longer (on a
+// Mac): so the collage is shown alone (.full-screen) from the press of F until the window has shrunk back, scaling with
+// it meanwhile.
 const inFullScreen = () => document.body.matches('.full-screen');
 let windowView;   // the view's zoom and scroll in the window, to go back to, and the window's height
 function toggleFullScreen() {
@@ -2816,6 +2816,7 @@ $('stage').onpointerdown = e => {
   if (e.target.matches('.x-btn')) return finishText();   // its click deletes its text
   const textBox = $('text-frame').contains(e.target) ? textWritten() : e.target.closest('.text-box');
   if (!textBox && textWritten()) return finishText();
+  if (!textWritten()) document.activeElement.blur();   // out of the HTML text box, say: ⌘Z is for the image now
   if (!textBox && !$('crop-box').contains(e.target)) return;
   const grip = e.target.dataset.grip ?? '', start = textBox ? textBox.text : cropBox;
   const copy = textBox && !grip && textBoxFrom({ ...start, content: cleanContent(textBox.innerHTML) });
@@ -2845,6 +2846,15 @@ $('apply').onclick = () => {
     if (unplaced) place([editing], { zone: 'tray' });
   }, { moves: unplaced });
 };
+// The editor's own undo and redo, until it's closed (see undoHistory; Apply is one step of the collage's): of the texts and
+// the crop box, not of the HTML. Everything done to them starts with a press, so a step does too; not while a text is
+// written in: ⌘Z is Chrome's then, for the typing.
+const editorHistory = undoHistory(() => JSON.stringify([textsShown() ?? [], cropBox]), before => {
+  const [texts, box] = JSON.parse(before);
+  $('text-boxes').replaceChildren(...texts.map(textBoxFrom));
+  setCropBox(box);
+});
+$('crop-editor').addEventListener('pointerdown', () => textWritten() || editorHistory.beginStep(), true);   // before what the press does
 
 // ── Texts ── words written straight on a tile's image, in the crop editor. A tile's `texts`: a list of {x, y, w}, the
 // text box's place and width; `content`, its words as HTML, only <b>, <i> and <u> in it, and "\n" at a line's end;
@@ -2938,10 +2948,12 @@ function finishText() {
   if (!textBox.textContent) textBox.remove();
   $('text-look').hidePopover();
   getSelection().removeAllRanges();   // written in again, it starts at its end (see caretToText)
+  document.activeElement.blur();   // out of the popup too: ⌘Z is the editor's now
+  editorHistory.beginStep();   // what was done in it is one step; what comes next, another
 }
 // The text the pointer's on, or was as it went onto its ×: `pointed`.
 const textPointed = () => $('text-boxes').querySelector('.pointed');
-$('crop-editor').onpointerover = ({ target }) => {
+$('crop-editor').onpointerover = $('crop-editor').onpointerleave = ({ target }) => {
   if (target.matches('#text-layer .x-btn')) return;
   textPointed()?.classList.remove('pointed');
   target.closest('.text-box')?.classList.add('pointed');
@@ -2972,7 +2984,10 @@ $('text-boxes').onbeforeinput = e => {
 $('crop-editor').onkeydown = e => {   // Esc: done writing; again, it closes the editor
   if (e.key === 'Escape' && textWritten()) e.preventDefault(), finishText();
 };
-$('crop-editor').onclose = finishText;
+$('crop-editor').onclose = () => {
+  finishText();
+  editorHistory.clear();
+};
 // The popup: the look of the text being written, and of the next one. Each control sets only its own, by its `name`.
 const popupLook = () => ({ font: $('text-font').value, size: numberIn($('text-size')) / textPageWidth || newText.size, color: $('text-color').value, center: $('text-center').checked, shadow: $('text-shadow-on').checked });
 $('text-look').oninput = ({ target: { name } }) => {
@@ -3031,14 +3046,14 @@ function setSettings(changes) {
   fit();
   grayButtons();   // Fit
 }
-let adjustStep;   // a slider or color-picker drag's undo step (see undoStep): one, when it ends
+let adjustStep;   // a slider or color-picker drag's undo step (see undoHistory): one, when it ends
 function adjust(changes) {
-  adjustStep = goOnWith(adjustStep);
+  adjustStep = collageHistory.goOnWith(adjustStep);
   setSettings(changes);
 }
 for (const [name, slider] of Object.entries(sliders)) slider.oninput = () => adjust({ [name]: slider.value / 1000 });
 $('collage-color').oninput = () => adjust({ collageColor: $('collage-color').value });
-for (const control of [...Object.values(sliders), $('collage-color')]) control.onchange = endStep;
+for (const control of [...Object.values(sliders), $('collage-color')]) control.onchange = () => collageHistory.endStep();
 for (const box of Object.values(sizeBoxes)) box.onchange = () => {
   undoable(() => setSettings({ size: { width: numberIn(sizeBoxes.width), height: numberIn(sizeBoxes.height) } }));
 };
@@ -3066,44 +3081,81 @@ $('size-menu').onclick = e => {
   if (choice) undoable(() => setSettings({ size: choiceSize(choice) }));
 };
 
-// ── Undo and redo ── a step is the layout() from before a change, and whether the change `moves` tiles (places
-// them, takes them out, swaps them, spans them): then it slides, and so do its undo and redo; a change only to sizes
-// or crops is instant, as while dragging. Tiles on screen are reused (see restore), so going back slides them back.
-const undos = [], redos = [];
-// The step begun and not ended yet, only ever one: beginning another, or an undo or redo, ends it first, so the steps are
-// always in the order things were done. It's called to keep it so far.
-let currentStep = null;
-function endStep() {
-  const keep = currentStep;
-  currentStep = null;
-  keep?.();
+// ── Undo and redo ── the collage and the crop editor each have a history, with its own steps: undoHistory makes one, the
+// rules the same for both. A step is what's there as text, from before a change: `now()` gives it, `putBack(before)`
+// puts it back. A gesture begins one as it starts (a press, a first input, a first wheel event) and ends it as it ends.
+// Only one is ever open: beginning another, or an undo or redo, ends it first, so the steps are always in the order things
+// were done. Ended, it's kept if anything has changed since, and there's nothing to redo any more. beginStep returns what
+// ends it, for a gesture whose end can't be told (a zoom), which calls it at every event: kept once, dropped if it's back
+// where it began. Only the collage's has the rest: what's done before each step and after it, whether a change may be kept
+// (or else it's not made: back to before), and how an undo or redo is shown, by whether the step `moves` tiles.
+function undoHistory(now, putBack, { beforeStep = () => {}, mayKeepStep = () => true, afterStep = () => {}, showUndoRedo = change => change() } = {}) {
+  const undos = [], redos = [];
+  let openStep = null;   // begun and not ended yet: called to keep it so far
+  function endStep() {
+    const keep = openStep;
+    openStep = null;
+    keep?.();
+  }
+  function beginStep(moves) {
+    endStep();
+    beforeStep();
+    const before = now();
+    let kept = false;
+    return openStep = () => {
+      const changed = now() !== before;
+      if (changed && !kept) {
+        if (!mayKeepStep()) return putBack(before);
+        undos.push({ before, moves });
+        redos.length = 0;
+      } else if (kept && !changed) undos.pop();
+      kept = changed;
+      afterStep();
+    };
+  }
+  // The gesture's own `step`, if it's still the open one; or else, something else done since, a new one.
+  const goOnWith = step => step === openStep ? step : beginStep();
+  // Undo: from the undos, the way back put on the redos; redo: the other way round.
+  function undoOrRedo(from, to) {
+    endStep();
+    const step = from.pop();
+    if (step) showUndoRedo(() => {
+      to.push({ before: now(), moves: step.moves });
+      putBack(step.before);
+    }, step.moves);
+  }
+  return { undos, redos, beginStep, goOnWith, endStep,
+    undo: () => undoOrRedo(undos, redos), redo: () => undoOrRedo(redos, undos),
+    clear() { undos.length = redos.length = 0; openStep = null; } };
 }
-// A step begun: the selection cleared (an action leaves none; deletion selects what it leaves to act on next: see
-// newTile and removeTiles), and the layout now. Called, it's kept, if the layout has changed since; or if a tile has
-// no room to show now, the change isn't made: back to the layout before. A gesture begins one as it starts (a press, a
-// first input, a first wheel event) and ends it as it ends; a zoom, whose end can't be told, calls it at every wheel event:
-// kept once, dropped if it's back where it began.
-function undoStep(moves = false) {
-  endStep();
-  unselectAll();
-  const before = layout();
-  let kept = false;
-  return currentStep = () => {
-    const changed = layout() !== before;
-    if (changed === kept) return showUnsaved();   // (a zoom may be back to as it was saved)
-    if (kept) undos.pop();
-    else {
-      if (!allShow()) return goBackTo(before), unselectAll(), say('No room for that');
-      fitToScreen();
-      undos.push({ layout: before, moves });
-      redos.length = 0;
-    }
-    kept = changed;
+// The collage's: a step is the layout() before a change, and whether the change `moves` tiles (places them, takes them out,
+// swaps them, spans them): then it slides, and so do its undo and redo; a change only to sizes or crops is instant, as
+// while dragging. Tiles on screen are reused (see restore), so going back slides them back.
+const collageHistory = undoHistory(layout, goBackTo, {
+  beforeStep: unselectAll,   // an action leaves nothing selected; deletion selects what it leaves to act on next (see newTile and removeTiles)
+  mayKeepStep() {   // not if a tile has no room to show
+    if (allShow()) return true;
+    unselectAll();
+    say('No room for that');
+  },
+  afterStep() {
+    fitToScreen();
     grayButtons();
-  };
-}
-// The gesture's own `step`, if it's still the open one; or else, something else done since, a new one.
-const goOnWith = step => step === currentStep ? step : undoStep();
+  },
+  // The selection's cleared (restore leaves tiles unselected; thumbnails too, as any action does). The first tile whose
+  // place or entry (crops, HTML…) changed is scrolled to, if it's out of sight.
+  showUndoRedo(change, moves) {
+    unselectAll();
+    // Its place: in the tray, or its edges; and its entry
+    const where = tile => JSON.stringify([tile.closest('#tray') ? [...tray.children].indexOf(tile) : tile.edges, entry(tile)]);
+    const was = new Map(allTiles().map(tile => [tile, where(tile)]));
+    const run = () => {
+      change();
+      allTiles().find(tile => was.get(tile) !== where(tile))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    moves ? slide(run) : run();
+  },
+});
 // The layout (as layout() gives it) put back, the view where it was: emptied by restore, the collage and tray would scroll
 // back to the start.
 function goBackTo(earlier) {
@@ -3114,33 +3166,16 @@ function goBackTo(earlier) {
 }
 // `change` as one step, sliding if it `moves` tiles.
 function undoable(change, { moves = false } = {}) {
-  const run = () => { undoStep(moves); change(); endStep(); };
+  const run = () => { collageHistory.beginStep(moves); change(); collageHistory.endStep(); };
   moves ? slide(run) : run();
 }
-// Undo: undoOrRedo(undos, redos); redo: undoOrRedo(redos, undos). Each records the way back on the other stack, and
-// clears the selection (restore leaves tiles unselected; thumbnails too, as any action does). The first tile whose place
-// or entry (crops, HTML…) changed is scrolled to, if it's out of sight.
-function undoOrRedo(from, to) {
-  endStep();
-  const back = from.pop();   // {layout, moves}
-  if (!back) return;
-  unselectAll();
-  // Its place: in the tray, or its edges; and its entry
-  const where = tile => JSON.stringify([tile.closest('#tray') ? [...tray.children].indexOf(tile) : tile.edges, entry(tile)]);
-  const was = new Map(allTiles().map(tile => [tile, where(tile)]));
-  const run = () => {
-    to.push({ layout: layout(), moves: back.moves });
-    goBackTo(back.layout);
-    allTiles().find(tile => was.get(tile) !== where(tile))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  };
-  back.moves ? slide(run) : run();
-}
 // Undo and Redo in the toolbar (the keys press them).
-$('undo').onclick = () => undoOrRedo(undos, redos);
-$('redo').onclick = () => undoOrRedo(redos, undos);
+$('undo').onclick = collageHistory.undo;
+$('redo').onclick = collageHistory.redo;
 
-// ── Keyboard ── not while a dialog is open (cropping or writing: ⌘Z there undoes typing). Esc calls off a drop or
-// a span being dragged, or else clears the selection.
+// ── Keyboard ── not while a dialog is open. Esc calls off a drop or a span being dragged, or else clears the selection.
+// In the crop editor ⌘Z and ⇧⌘Z are its own undo and redo, but typing they're Chrome's (here, as nothing in the editor may
+// have the focus, and it wouldn't hear them).
 // R alone shuffles, F alone is full screen, Delete or Backspace does what × does to the selection (not held down: once a
 // press), ⌘A selects everything where the pointer is (see selectAll); none of them while typing in a number box. The
 // command key: ⌘ on a Mac (where Ctrl-click is a right-click), Ctrl elsewhere; for shortcuts, adding to the selection,
@@ -3161,7 +3196,12 @@ addEventListener('keydown', e => {
     else selected().find(item => item.offsetWidth && !item.matches('.used'))?.querySelector('.x-btn').click();   // (none on a used thumbnail; nor what's out of sight: in a hidden tray or sidebar, or in full screen)
     return;
   }
-  const shortcut = { z: () => $(e.shiftKey ? 'redo' : 'undo').click(), y: () => $('redo').click(), s: () => saveCollage(), a: selectAll }[letter];
+  const undoKey = { z: e.shiftKey ? 'redo' : 'undo', y: 'redo' }[letter];
+  if ($('crop-editor').open && commandKey(e) && undoKey && !textWritten() && !trackedMove && !e.target.matches('textarea, input')) {
+    e.preventDefault();
+    editorHistory[undoKey]();
+  }
+  const shortcut = undoKey ? () => $(undoKey).click() : { s: () => saveCollage(), a: selectAll }[letter];
   if (!commandKey(e) || inDialog || !shortcut || letter === 'a' && inNumberBox) return;   // (⌘A in a box: its text)
   e.preventDefault();
   if (inNumberBox) e.target.blur();   // what's typed is set first, to be undone or saved
