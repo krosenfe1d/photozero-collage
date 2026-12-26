@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-26 08:32 -->
+<!-- 2026-12-26 09:34 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -108,7 +108,7 @@
   #notice { flex-basis: 100%; display: flex; gap: 8px; align-items: start; padding: 4px 4px 4px 12px; border-radius: 6px;
             white-space: pre-line; background: #3a3222; border: 1px solid #5c4b2a; color: #ddd;
     &[hidden] { display: none; }
-    span { flex: 1; }
+    span { flex: 1; padding: 6px 0; }   /* its first line level with the × */
     button { font-size: 16px; color: inherit; } }
 
   /* ── First screen ── until a folder is chosen (the picker has its line from then on): in the collage's place, no toolbar, picker or tray */
@@ -306,8 +306,9 @@
   #crop-image { display: block; max-width: 100%; max-height: var(--image-height); }
   #crop-layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* its HTML, over the image */
   #shade { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the grips; over the texts */
-  #hole { position: absolute; box-shadow: 0 0 0 100vmax #000a; }
-  #crop-box { position: absolute; box-sizing: border-box; border: 1px solid #fff; cursor: move;
+  #hole, #crop-box { position: absolute; left: calc(var(--crop-x) * 100%); top: calc(var(--crop-y) * 100%); width: calc(var(--crop-w) * 100%); height: calc(var(--crop-h) * 100%); }   /* (see setCropBox) */
+  #hole { box-shadow: 0 0 0 100vmax #000a; }
+  #crop-box { box-sizing: border-box; border: 1px solid #fff; cursor: move;
     &.whole { cursor: text; }   /* nothing to move: a click types */
     i { position: absolute; z-index: 3; top: 50%; left: 50%; width: 14px; height: 14px; margin: -8px; border: 1px solid #000; background: #fff; }   /* its grips */
     [data-grip*=n] { top: 0; } [data-grip*=s] { top: 100%; } [data-grip*=w] { left: 0; } [data-grip*=e] { left: 100%; }
@@ -322,7 +323,15 @@
     &.preview {   /* a photo previewed: just it, as big as fits, and × */
       #image-area { display: contents; }
       #stage { max-width: none; }
-      :is(#crop-layer, #shade, #crop-box, #text-layer, #type-hint, #html-pane, #html-toggle, #reset-crop, #apply) { display: none; } } }
+      :is(#crop-layer, #shade, #crop-box, #text-layer, #type-hint, #html-pane, #html-toggle, label:has(#crop-zoom), #reset-crop, #apply) { display: none; } }
+    /* Crop zoom: only the crop, as large as fits: the image enlarged, shifted to center the crop across, and clipped to it */
+    &:has(#crop-zoom:checked) {
+      #image-area { grid-template-columns: 100%; container-type: inline-size; overflow: clip; }
+      #stage { max-width: none; translate: calc((.5 - var(--crop-x) - var(--crop-w) / 2) * 100%) calc(var(--crop-y) * -100%);
+               clip-path: xywh(calc(var(--crop-x) * 100%) calc(var(--crop-y) * 100%) calc(var(--crop-w) * 100%) calc(var(--crop-h) * 100%)); }
+      #crop-image { max-width: calc(100cqw / var(--crop-w)); max-height: calc(var(--image-height) / var(--crop-h)); }
+      #crop-box { border: 0; cursor: text; }
+      :is(#crop-box i, #type-hint) { display: none; } } }
 
   /* ── Texts ── over the image in the crop editor, laid out on a page of one width, as in a tile's picture (textPageWidth),
      and scaled to the image: their lines break in the same places at any size */
@@ -605,6 +614,7 @@
       <p><button id="html-toggle" title="Show or hide the HTML editor">◧ HTML</button></p>
       <span id="crop-name"></span>
       <p>
+        <label title="Show only the cropped part"><input id="crop-zoom" type="checkbox">Crop zoom</label>
         <button id="reset-crop" title="Reset the crop to the whole image">Reset</button>
         <button id="apply" title="Apply your changes">Apply</button>
         <button class="icon" id="close-btn" commandfor="crop-editor" command="close" title="Close and discard changes (Esc)">×</button>
@@ -727,7 +737,7 @@ async function inParallel(items, n, work) {
 // (see Texts). The picker (#picks) has a `.folder` line for each folder and a small `.thumbnail` for each photo in the
 // folders read, each with its `key`, in name order (a folder's photos, then its subfolders), marked used while a tile
 // of it is in the collage or tray.
-let dir, saved;   // the folder, and the collage's layout as last saved or read (to tell whether there are changes to save)
+let dir;   // the folder
 let collageId = 0;   // the collage open: another number for each, so work that finishes later can tell if its own is still open
 let collageFile = '';   // the collage's file in the folder ("Holiday.pz.json"); none: a new collage, not saved yet
 let zapped = new Set();   // the keys of the photos zapped by × in the picker ("hidden" on screen; not the `hidden`
@@ -774,7 +784,7 @@ function layout() {
   }, null, 2).replace(/\{\n[^{}[\]]*\}/g, plain => plain.replace(/\s*\n\s*/g, ' '))
     .replace(/\[\n([\d\s,]*)\]/g, (_, numbers) => `[${numbers.trim().replace(/\s+/g, ' ')}]`);   // an interlocked part's edges
 }
-const unsaved = () => dir && layout() !== saved;
+const unsaved = () => dir && collageHistory.isChanged();   // since it was last saved or read
 onbeforeunload = e => { if (unsaved()) e.preventDefault(); };
 
 // The collage and tray as `plan` (a layout(): a collage's file, the intro's or an undo step) has them, and the
@@ -1140,9 +1150,9 @@ function closeCollage() {
   setSaved('');   // nothing to save meanwhile
 }
 // The collage as saved in `file` (none: a new one, not saved yet), its layout `text`; its name shown.
-function setSaved(file, text = layout()) {
+function setSaved(file, text) {
   collageFile = file;
-  saved = text;
+  collageHistory.setBaseline(text);
   showName();
   showUnsaved();
 }
@@ -2677,7 +2687,8 @@ function fitToScreen() {
 // tile. ↻ draws them, not typing (half-typed HTML would show); the crop box is kept (it's fractions of the page). A click
 // outside doesn't close it: what's been typed would be lost. Apply: the crop box is the tile's own crop; a new tile (from
 // HTML Tile, not yet placed) goes to the front of the tray; one undo step. × or Esc: nothing kept, a new tile dropped. The
-// same dialog previews a thumbnail's photo.
+// same dialog previews a thumbnail's photo. Crop zoom shows only the crop, to see it and write on it, not to change it;
+// not ticked to start.
 let editing, cropBox;   // the tile being cropped, and the crop box as edited ({x, y, w, h} fractions; a new one on each change)
 function openCropEditor(tile) {
   editing = tile;
@@ -2689,6 +2700,9 @@ function openCropEditor(tile) {
   setSrc($('crop-layer'), tile.html && htmlImage(tile.html, pageOf(tile)));   // without the texts: they're live here
   showTexts(tile);
   setCropBox(shownCrop(tile));
+  editorHistory.setBaseline();
+  editorHistory.beginStep();   // for HTML typed at once, with no press before it
+  grayApply();
   showCropEditor(tile, tile.image.src, true);
 }
 // A thumbnail's photo (the thumbnail double-clicked) in the same dialog, at the same size: its screen copy.
@@ -2705,6 +2719,7 @@ async function showCropEditor(item, src, cropping) {
   unselectAll();
   $('crop-name').textContent = item.dataset.name;
   $('crop-editor').classList.toggle('preview', !cropping);
+  $('crop-zoom').checked = false;
   $('crop-editor').closedBy = cropping ? 'closerequest' : 'any';
   $('crop-image').src = src;
   await Promise.allSettled([$('crop-image'), ...cropping ? [$('crop-layer')] : []].map(img => img.decode()));
@@ -2792,10 +2807,8 @@ ${requestWritten()}`);
 };
 function setCropBox(box) {
   cropBox = box;
-  const bounds = { left: `${cropBox.x * 100}%`, top: `${cropBox.y * 100}%`, width: `${cropBox.w * 100}%`, height: `${cropBox.h * 100}%` };
-  Object.assign($('crop-box').style, bounds);
-  Object.assign($('hole').style, bounds);
-  $('crop-box').classList.toggle('whole', cropBox.w * cropBox.h === 1);
+  for (const side in cropBox) $('crop-editor').style.setProperty(`--crop-${side}`, cropBox[side]);   // the stylesheet does the rest
+  $('reset-crop').disabled = $('crop-box').classList.toggle('whole', cropBox.w * cropBox.h === 1);
 }
 // The crop box dragged from `start`, by dx, dy (fractions of the image): by a grip, or else by its inside.
 function cropBoxDragged({ x, y, w, h }, grip, dx, dy) {
@@ -2806,10 +2819,10 @@ function cropBoxDragged({ x, y, w, h }, grip, dx, dy) {
   if (grip.includes('s')) box.h = clamp(h + dy, minCrop, 1 - y);
   setCropBox(box);
 }
-// A press on the image: on a text (or the frame of the one being written) it drags that, or in the crop box, the box;
-// anywhere else, nothing. A click writes in the text, or starts one there. With one being written, a press off it only
-// finishes it. What's pressed follows the drag, so the cursor stays. With ⌘/Ctrl held, a text dragged leaves a copy where
-// it was.
+// A press on the image: on a text (or the frame of the one being written) it drags that, or in the crop box, the box (not
+// with Crop zoom, where it isn't seen); anywhere else, nothing. A click writes in the text, or starts one there. With one
+// being written, a press off it only finishes it. What's pressed follows the drag, so the cursor stays. With ⌘/Ctrl held,
+// a text dragged leaves a copy where it was.
 $('stage').onpointerdown = e => {
   $('type-hint').hidden = true;
   if (e.target.closest('[contenteditable]')) return;   // Chrome's own caret and selection
@@ -2826,7 +2839,7 @@ $('stage').onpointerdown = e => {
     dx /= $('stage').clientWidth, dy /= $('stage').clientHeight;   // as fractions of the image
     if (copy) commandKey(e) ? textBox.before(copy) : copy.remove();
     if (textBox) textDragged(textBox, start, grip, dx, dy);
-    else cropBoxDragged(start, grip, dx, dy);
+    else if (!$('crop-zoom').checked) cropBoxDragged(start, grip, dx, dy);
   }, () => {
     if (dragStarted) return;
     if (!textBox) startText(e);
@@ -2846,14 +2859,26 @@ $('apply').onclick = () => {
     if (unplaced) place([editing], { zone: 'tray' });
   }, { moves: unplaced });
 };
-// The editor's own undo and redo, until it's closed (see undoHistory; Apply is one step of the collage's): of the texts and
-// the crop box, not of the HTML. Everything done to them starts with a press, so a step does too; not while a text is
-// written in: ⌘Z is Chrome's then, for the typing.
-const editorHistory = undoHistory(() => JSON.stringify([textsShown() ?? [], cropBox]), before => {
-  const [texts, box] = JSON.parse(before);
+// The editor's own undo and redo, until it's closed (see undoHistory; Apply is one step of the collage's), of all that
+// Apply keeps: the texts, the crop box, and what's in the HTML pane's boxes. A step starts as it opens, and with every
+// press; not while a text is written in: ⌘Z is Chrome's then, for the typing (and in the HTML text box and number boxes).
+const paneIds = ['html-text', 'page-w', 'page-h', 'page-color'];
+const editorHistory = undoHistory(() => JSON.stringify([textsShown() ?? [], cropBox, paneIds.map(id => $(id).value)]), before => {
+  const [texts, box, pane] = JSON.parse(before);
   $('text-boxes').replaceChildren(...texts.map(textBoxFrom));
   setCropBox(box);
+  if (paneIds.some((id, n) => $(id).value !== pane[n])) {   // (or else HTML half-typed isn't drawn)
+    paneIds.forEach((id, n) => $(id).value = pane[n]);
+    readyToCopy();
+    $('redraw').onclick();
+  }
+  grayApply();
 });
+// Apply, grayed while nothing differs from how the editor opened; never for a new tile, which Apply places. Asked after
+// each click and all typing in the dialog (a preview's too: maybe with no tile edited yet), and each undo and redo.
+const grayApply = () => $('apply').disabled = editing?.isConnected && !editorHistory.isChanged();
+$('crop-editor').addEventListener('click', grayApply);
+$('crop-editor').addEventListener('input', grayApply);
 $('crop-editor').addEventListener('pointerdown', () => textWritten() || editorHistory.beginStep(), true);   // before what the press does
 
 // ── Texts ── words written straight on a tile's image, in the crop editor. A tile's `texts`: a list of {x, y, w}, the
@@ -2881,15 +2906,19 @@ function textBoxFrom(text) {
   setText(textBox, text);
   return textBox;
 }
-// A tile's texts in the crop editor, and as they are there now. The next one starts out black on an HTML tile (they start
-// out white), its size a share of the crop's width.
+// A tile's texts in the crop editor, and as they are there now (one being written in as it is so far; an empty one isn't
+// one yet). The next one starts out black on an HTML tile (they start out white), its size a share of the crop's width.
 function showTexts(tile) {
   $('text-boxes').replaceChildren(...(tile.texts ?? []).map(textBoxFrom));
   $('type-hint').hidden = !!tile.texts;
   $('text-color').value = tile.htmlTile ? '#000000' : newText.color;
   $('text-size').value = fontSizeOf(newText.size * shownCrop(tile).w);
 }
-const textsShown = () => $('text-boxes').firstChild ? [...$('text-boxes').children].map(textBox => textBox.text) : undefined;
+function textsShown() {
+  const texts = [...$('text-boxes').children].filter(textBox => textBox.textContent)
+    .map(textBox => ({ ...textBox.text, content: cleanContent(textBox.innerHTML) }));
+  return texts.length ? texts : undefined;
+}
 // Texts as SVG, for a tile's layer (see htmlImage): laid out as in the editor, and scaled to the tile's page.
 function textsDrawn(texts, { width, height }) {
   const div = newElement('div'), scale = width / textPageWidth;
@@ -3087,11 +3116,14 @@ $('size-menu').onclick = e => {
 // Only one is ever open: beginning another, or an undo or redo, ends it first, so the steps are always in the order things
 // were done. Ended, it's kept if anything has changed since, and there's nothing to redo any more. beginStep returns what
 // ends it, for a gesture whose end can't be told (a zoom), which calls it at every event: kept once, dropped if it's back
-// where it began. Only the collage's has the rest: what's done before each step and after it, whether a change may be kept
-// (or else it's not made: back to before), and how an undo or redo is shown, by whether the step `moves` tiles.
+// where it began. Each also tells whether anything `isChanged` from its baseline: the collage as last saved or read, or the
+// tile as the crop editor opened. Only the collage's has the rest: what's done before each step and after it, whether a
+// change may be kept (or else it's not made: back to before), and how an undo or redo is shown, by whether the step `moves`
+// tiles.
 function undoHistory(now, putBack, { beforeStep = () => {}, mayKeepStep = () => true, afterStep = () => {}, showUndoRedo = change => change() } = {}) {
   const undos = [], redos = [];
   let openStep = null;   // begun and not ended yet: called to keep it so far
+  let baseline;
   function endStep() {
     const keep = openStep;
     openStep = null;
@@ -3126,6 +3158,7 @@ function undoHistory(now, putBack, { beforeStep = () => {}, mayKeepStep = () => 
   }
   return { undos, redos, beginStep, goOnWith, endStep,
     undo: () => undoOrRedo(undos, redos), redo: () => undoOrRedo(redos, undos),
+    isChanged: () => now() !== baseline, setBaseline(text = now()) { baseline = text; },
     clear() { undos.length = redos.length = 0; openStep = null; } };
 }
 // The collage's: a step is the layout() before a change, and whether the change `moves` tiles (places them, takes them out,
@@ -3197,7 +3230,7 @@ addEventListener('keydown', e => {
     return;
   }
   const undoKey = { z: e.shiftKey ? 'redo' : 'undo', y: 'redo' }[letter];
-  if ($('crop-editor').open && commandKey(e) && undoKey && !textWritten() && !trackedMove && !e.target.matches('textarea, input')) {
+  if ($('crop-editor').open && commandKey(e) && undoKey && !textWritten() && !trackedMove && !e.target.matches('textarea, [type=number]')) {
     e.preventDefault();
     editorHistory[undoKey]();
   }

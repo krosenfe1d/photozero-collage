@@ -1131,7 +1131,7 @@ async def run_group(p, group):
             all_texts = lambda: pg.evaluate("textsShown().map(({ content, x, y, shadow }) => ({ content, x, y, shadow }))")
             async def drag_frame(dy): frame = await pg.locator('#text-frame').bounding_box(); return await drag_by(frame['x'] + 30, frame['y'] + 1, 0, dy)
             shadow_drawn = lambda: pg.evaluate("getComputedStyle(textWritten()).textShadow")
-            await start_text(.2); before = len(await all_texts()) - 1
+            await start_text(.2); before = len(await all_texts())   # (not the new one, still empty)
             await pg.keyboard.type('Os'); await pg.evaluate("$('text-center').checked && $('text-center').click()"); await pg.click('#center-in-crop')
             centered = await pg.evaluate("(({ x, w, center }) => [Math.abs(x + w / 2 - cropBox.x - cropBox.w / 2) < .001, center])(textWritten().text)"); await pg.keyboard.type('lo')
             none = await shadow_drawn(); await pg.click('label:has(#text-shadow-on)'); shadows = [none]
@@ -1166,6 +1166,45 @@ async def run_group(p, group):
             return [len(set(been)), back == been[-2::-1], again == been[1:], typing, await pg.evaluate("collageHistory.undos.length") == steps]
         check('in the crop editor, ⌘Z takes back one by one a text moved, written in (its words and look one step), the crop box resized and reset, and a text deleted, and ⇧⌘Z does them again; while a text is written in, only the typing; '
               'closed, its steps are gone and the collage has none', await editor_undone(), [6, True, True, [True, False], True])
+        async def crop_zoomed():
+            crop = lambda: pg.evaluate("JSON.stringify(cropBox)")
+            async def seen(): image, box = await pg.locator('#crop-image').bounding_box(), await pg.locator('#crop-box').bounding_box(); return image['width'], box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+            await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]'); was = await crop()
+            await crop_smaller(); cropped = await crop(); width, _, _ = await seen(); grips = '#crop-box [data-grip=se]'
+            await pg.click('#crop-zoom'); zoomed_width, x, y = await seen(); zoomed = [zoomed_width > width, await pg.is_visible(grips)]
+            await drag_by(x, y, 40, 30); kept = await crop() == cropped
+            await pg.click('#crop-zoom'); back = [(await seen())[0] == width, await pg.is_visible(grips)]
+            await press('ControlOrMeta+z'); undone = await crop() == was   # (the focus on the checkbox)
+            await crop_smaller(); await pg.click('#crop-zoom'); await pg.click('#reset-crop'); reset = [await crop() == await pg.evaluate("JSON.stringify(wholeCrop)"), (await seen())[0] == width]
+            await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]'); ticked = await pg.is_checked('#crop-zoom')
+            await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            return [cropped != was, zoomed, kept, back, undone, reset, ticked]
+        check('Crop zoom: the image larger, no grips, a drag leaves the crop as it is; unticked, as before, and ⌘Z right after undoes the crop; Reset with it ticked shows the whole image; the editor opened again, not ticked',
+              await crop_zoomed(), [True, [True, False], True, [True, True], True, [True, True], False])
+        async def apply_grayed():
+            on = lambda button='#apply': pg.is_enabled(button)
+            html_shown = lambda: pg.evaluate("[$('html-text').value, $('crop-layer').src]")
+            await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]'); opened = await on(); was = await html_shown()
+            await crop_smaller(); cropped = [await on(), await on('#reset-crop')]; await press('ControlOrMeta+z'); cropped.append(await on())
+            await crop_smaller(); await pg.click('#reset-crop'); reset = await on('#reset-crop'); await press('ControlOrMeta+z'); await press('ControlOrMeta+z')
+            await pg.click('#crop-zoom'); await pg.click('#crop-zoom'); looked = await on()
+            texts_were = await pg.evaluate("$('text-boxes').childElementCount"); await pg.mouse.click(*await on_image(*await pg.evaluate("[cropBox.x + cropBox.w * .5, cropBox.y + cropBox.h * .9]"))); empty = [await pg.evaluate("$('text-boxes').childElementCount") - texts_were, await on()]
+            await pg.keyboard.type('A'); lettered = await on(); await press('Backspace'); await press('Escape'); emptied = await on()
+            await choose_sample('edge'); sample = [await html_shown() != was, await on()]; await press('ControlOrMeta+z'); sample += [await html_shown() == was, await on()]
+            await pg.locator('#html-text').press_sequentially('x'); typed = await on(); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            await new_html_tile(); new = await on(); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            return [opened, cropped, reset, looked, empty, [lettered, emptied], sample, typed, new]
+        async def new_tile_undone():
+            page_color = lambda: pg.input_value('#page-color')
+            await new_html_tile(); await pg.keyboard.type('Hi'); typed = await pg.input_value('#html-text'); await crop_smaller()
+            await press('ControlOrMeta+z'); await press('ControlOrMeta+z'); html = [typed, await pg.input_value('#html-text')]; await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            await new_html_tile(); was = await page_color(); await pg.fill('#page-color', '#112233'); color = [await page_color() != was]
+            await press('ControlOrMeta+z'); color.append(await page_color() == was); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            return [html, color]
+        check('⌘Z takes back HTML typed as soon as the editor opened, once the crop after it is undone; and a color just picked', await new_tile_undone(), [['Hi', ''], [True, True]])
+        check('Apply is grayed with nothing to apply: as the editor opens, after ⌘Z, Crop zoom, or a text left empty; not once cropped, written on or its HTML changed, nor for a new HTML tile; Reset, while the crop is the whole image; '
+              '⌘Z after a sample brings back the HTML, drawn', await apply_grayed(), [False, [True, True, False], False, False, [1, False], [True, False], [True, True, True, False], True, True])
         async def undone_after_typing():   # with the focus last in a box to type in
             await start_text(.3); await pg.keyboard.type('Rome'); await pg.click('#text-size'); await press('Escape'); written = await pg.evaluate("textsShown().length")
             await press('ControlOrMeta+z'); taken_back = written - await pg.evaluate("(textsShown() ?? []).length")
