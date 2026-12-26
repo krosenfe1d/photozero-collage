@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-25 14:26 -->
+<!-- 2026-12-26 06:44 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -55,14 +55,14 @@
     &::-webkit-color-swatch { border: 1px solid var(--button-border); border-radius: 6px; } }
   [type=number], #new-name { height: 28px; padding: 0 8px; color: CanvasText; }
   /* Size: up to 5 digits, no spinners */
-  [type=number] { width: 6ch;
+  [type=number] { width: 5ch;
     &::-webkit-inner-spin-button { appearance: none; } }
-  /* Border, Corners, Color and Zoom: the name small, above the control, at the toolbar's foot */
+  /* Border, Corners, Shadow, Color and Zoom: the name small, above the control, at the toolbar's foot */
   .name-above { display: block; align-self: end; font-size: 12px; line-height: 1;
-    span { margin-left: 4px; font-variant-numeric: tabular-nums; }   /* Border's and Corners' px in the JPEG */
+    span { margin-left: 4px; font-variant-numeric: tabular-nums; }   /* Border's and Corners' px in the JPEG, Shadow's strength */
     input { display: block; margin: 3px 0 0; }
     [type=range] { width: 70px; }
-    [type=color] { width: 40px; height: 16px; &::-webkit-color-swatch { border-radius: 3px; } } }
+    [type=color] { width: 30px; height: 16px; &::-webkit-color-swatch { border-radius: 3px; } } }
   .icon { width: 30px; padding: 0; font-size: 16px;
     svg { display: block; width: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } }   /* Undo and Redo: drawn, not characters */
   #zoom-and-help { margin-left: auto; display: flex; gap: 12px; align-items: center; }   /* Zoom, for the view only, apart from what changes the collage; and ? */
@@ -181,6 +181,7 @@
   .tile { aspect-ratio: var(--aspect); overflow: hidden; view-transition-name: match-element; }
   #collage .tile { position: absolute; left: calc(100cqw * var(--left)); top: calc(100cqw * var(--top)); width: calc(100cqw * var(--width));
                    border-radius: calc(100cqw * var(--corner-radius));   /* Corners: a share of the collage's width, every tile alike */
+                   box-shadow: 0 0 calc(100cqw * var(--shadow-blur)) var(--shadow-color);   /* Shadow (see tileShadow) */
                    container-type: size; }   /* so its size label can go by its own size, below */
   .cropped { position: absolute; inset: 0; overflow: hidden; background: #8884; }
   .tile img { position: absolute; pointer-events: none; }
@@ -371,7 +372,7 @@
   <button id="file-btn" popovertarget="file-menu" title="Start, open or save a collage, or open a folder of photos">File ⏷</button>
   <!-- Everything but File, Zoom and Help: grayed until a folder is open, and while a collage loads (busy) -->
   <fieldset id="tools" disabled>
-    <button id="export" title="Download the collage as a JPEG image">Export JPEG</button>
+    <button id="export" title="Download the collage as a JPEG image">Export</button>
     <button class="icon" id="undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 9l5 4M4 9h9a5 5 0 0 1 5 5v2"/></svg></button>
     <button class="icon" id="redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 4-5 4m5-4h-9a5 5 0 0 0-5 5v2"/></svg></button>
     <span class="sep"></span>
@@ -380,6 +381,7 @@
     <span class="sep"></span>
     <label class="name-above" title="Border width. The number is its width in pixels in the JPEG">Border<span id="border-px"></span><input id="collage-border" type="range" min="0" max="50"></label>
     <label class="name-above" title="Rounds the corners of the tiles. The number is their radius in pixels in the JPEG">Corners<span id="corner-px"></span><input id="corner-radius" type="range" min="0" max="20" step="0.1"></label>
+    <label class="name-above" title="A soft shadow around each tile, so it stands out from the border. The number is its strength, from 0 (none) to 10">Shadow<span id="shadow-number"></span><input id="shadow-strength" type="range" min="0" max="1000" step="100"></label>
     <label class="name-above" title="Border color">Color<input id="collage-color" type="color"></label>
     <span class="sep"></span>
     <button id="size-btn" popovertarget="size-menu" title="Choose a size for a screen, for sharing or for a print">Size ⏷</button>
@@ -550,7 +552,7 @@
       <hr>
       <p>This collage is set to<br>
         <span id="start-size"></span><br>
-        Border <span id="start-border"></span>, <span id="start-color"></span> / Corners <span id="start-corners"></span><br>
+        Border <span id="start-border"></span>, <span id="start-color"></span> / Corners <span id="start-corners"></span> / Shadow <span id="start-shadow"></span><br>
         Change these in the toolbar at any time</p>
       <p id="start-left-out"></p>
     </div>
@@ -750,7 +752,7 @@ const entry = tile => {
 };
 
 // The layout as saved in the folder, and as each undo step: what the file is (its schema and version), the collage's
-// settings (its border, corners, color and size: see Settings), the rows of tiles and the tray (see entry), and the
+// settings (its border, corners, shadow, color and size: see Settings), the rows of tiles and the tray (see entry), and the
 // photos zapped. An object of plain values (a page, a crop, the size) on one line, to read easily: the text's only line
 // breaks are its own, those in strings being written \n.
 function layout() {
@@ -772,12 +774,12 @@ onbeforeunload = e => { if (unsaved()) e.preventDefault(); };
 // reused by name, in order (so undo slides the same tiles back), others made. A photo without a screen copy (no longer
 // in the folder, or unreadable) gets a stand-in; the notice counts those that weren't stand-ins already. What the plan
 // leaves out is as in a new collage: no crop, the whole image; no page, or part of one, as newPage's; the border,
-// corners, color and size as at first.
+// corners, shadow, color and size as at first.
 function restore(plan) {
   const onScreen = Map.groupBy(allTiles(), tileName), missing = new Set();
   collage.replaceChildren();   // first: the tiles are drawn out of it, and it's fitted once, by setSpots(), to its new border
-  const { collageBorder, cornerRadius, collageColor, size } = { ...collageDefaults, ...plan };
-  setSettings({ collageBorder, cornerRadius, collageColor, size });
+  const { collageBorder, cornerRadius, shadowStrength, collageColor, size } = { ...collageDefaults, ...plan };
+  setSettings({ collageBorder, cornerRadius, shadowStrength, collageColor, size });
   const toTile = item => {
     item = orStandIn(item);
     if (item.standsFor && !onScreen.has(item.htmlTile)) missing.add(item.htmlTile);
@@ -1097,8 +1099,8 @@ $('notice').lastChild.onclick = clearNotice;
 // copies; hidden photos; undo steps; the view's zoom).
 const collageNameOf = file => file.replace(/\.pz\.json$/, '');   // its name on screen: "Holiday"
 const collageName = () => collageNameOf(collageFile) || 'Untitled';
-// A new collage's border, corners, color and size; also what a file leaves out.
-const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, collageColor: '#ffffff', size: { width: 3840 } };
+// A new collage's border, corners, shadow, color and size; also what a file leaves out.
+const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, shadowStrength: 0, collageColor: '#ffffff', size: { width: 3840 } };
 // The collage intro: a collage's file like any other, but in this page (at its end).
 const introPlan = () => JSON.parse($('collage-intro').textContent);
 // Changes not saved: carry on only if the user says so.
@@ -2956,12 +2958,22 @@ $('text-look').oninput = ({ target: { name } }) => {
 $('text-look').onchange = e => { if (e.target.name !== 'size' && textWritten()) caretToText(); };   // (the color picker can close after the text is done)
 $('text-size').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(), caretToText(); };
 
-// ── Settings ── the collage's border, corners, color and size, named as in its file (see layout): the border's width and
-// the corners' radius, each a share of the collage's width; and the JPEG's {width, height} (no height: as tall as the
-// rows make it; see Size). Kept here, not only in their controls, which run ahead while being dragged.
+// ── Settings ── the collage's border, corners, shadow, color and size, named as in its file (see layout): the border's
+// width and the corners' radius, each a share of the collage's width; the shadow's strength, 0 to 1 (0 to 10 on screen);
+// and the JPEG's {width, height} (no height: as tall as the rows make it; see Size). Kept here, not only in their
+// controls, which run ahead while being dragged.
 let settings = collageDefaults;
-const sliders = { collageBorder: $('collage-border'), cornerRadius: $('corner-radius') };   // in thousandths of the width: Border's whole, 50 at most; Corners' in tenths, 20 at most
+// In thousandths, of the width: Border's whole, 50 at most, Corners' in tenths, 20 at most; of full strength: Shadow's.
+const sliders = { collageBorder: $('collage-border'), cornerRadius: $('corner-radius'), shadowStrength: $('shadow-strength') };
 const sizeBoxes = { width: $('size-w'), height: $('size-h') };
+// The shadow round each tile in the collage: white on a border darker than mid gray, or else black; its blur, a share
+// of the collage's width, is half the border's, so it never reaches another tile.
+function tileShadow() {
+  const { shadowStrength, collageColor, collageBorder } = settings;
+  const [r, g, b] = collageColor.match(/\w\w/g).map(pair => parseInt(pair, 16));
+  const blackOrWhite = 0.299 * r + 0.587 * g + 0.114 * b < 128 ? '255 255 255' : '0 0 0';
+  return { color: `rgb(${blackOrWhite} / ${shadowStrength})`, blur: collageBorder / 2 };
+}
 // Any of them changed: shown in their controls, each as its control takes it (within its limits), and on the collage.
 function setSettings(changes) {
   settings = { ...settings, ...changes };
@@ -2982,6 +2994,9 @@ function setSettings(changes) {
   $('collage-space').style.setProperty('--target-height', settings.size.height / settings.size.width);   // a share of the width, as --collage-height
   collage.style.setProperty('--corner-radius', settings.cornerRadius);
   collage.style.setProperty('--collage-color', settings.collageColor);
+  const shadow = tileShadow();
+  collage.style.setProperty('--shadow-color', shadow.color);
+  collage.style.setProperty('--shadow-blur', shadow.blur);
   fit();
   grayButtons();   // Fit
 }
@@ -3127,12 +3142,14 @@ addEventListener('focusin', e => e.target.matches('[type=number]') && e.target.s
 // ── Size ── the JPEG's width, and the height to fit the collage to (none: as tall as its rows make it). The readout
 // says how many photos and HTML tiles are in the collage; its name (Untitled until it's saved); how tall it comes
 // out at that width, and how far that is from the height set. The border's width and the corners' radius there are
-// beside their sliders. An empty collage's message says the same settings (see #how-to-start).
+// beside their sliders, and the shadow's strength beside its own. An empty collage's message says the same settings (see
+// #how-to-start).
 const jpegHeight = () => Math.round(heightOf(positionsOf()) * settings.size.width);
 function showReadout() {
-  const { size, collageBorder, cornerRadius, collageColor } = settings, list = collageTiles();
+  const { size, collageBorder, cornerRadius, shadowStrength, collageColor } = settings, list = collageTiles();
   $('border-px').textContent = $('start-border').textContent = Math.round(size.width * collageBorder);
   $('corner-px').textContent = $('start-corners').textContent = Math.round(size.width * cornerRadius);
+  $('shadow-number').textContent = $('start-shadow').textContent = Math.round(shadowStrength * 10);
   $('start-size').textContent = size.height ? `${size.width} × ${size.height} px` : `${size.width} px wide, any height`;
   $('start-color').textContent = collageColor === '#ffffff' ? 'white' : collageColor;
   const height = list.length && jpegHeight(), off = list.length && size.height ? height - size.height : 0, fits = Math.abs(off) <= 1;
@@ -3169,7 +3186,7 @@ $('export').onclick = async () => {
     // The name, the settings, and every tile's place, crop and photo's file, as at the click: the collage may change, or
     // another be opened (in another folder, even), while the files are read
     const name = `${collageFile ? collageName() : 'collage'}.jpg`, unreadable = new Set();   // photos' keys
-    const { size, collageColor, cornerRadius } = settings, positions = positionsOf();
+    const { size, collageColor, cornerRadius } = settings, shadow = tileShadow(), positions = positionsOf();
     const toDraw = spotsNow().map(spot => [spot.tile, shareBox(spot, positions), shownCrop(spot.tile),
       spot.tile.photoTile && fileOf(spot.tile.photoTile).catch(() => null)]);
     const height = jpegHeight(), canvas = new OffscreenCanvas(size.width, size.height ?? height), off = height - canvas.height;
@@ -3189,7 +3206,11 @@ $('export').onclick = async () => {
         : await photoFile.then(file => decodePhoto(file, Math.ceil(Math.max(to[2] / w, to[3] / h * tile.photoRatio)))).catch(() => {});
       if (!source) return unreadable.add(tile.photoTile);
       ctx.save();
-      ctx.beginPath(); ctx.roundRect(...to, cornerRadius * size.width); ctx.clip();   // its corners, as on screen
+      ctx.beginPath(); ctx.roundRect(...to, cornerRadius * size.width);   // its corners, as on screen
+      ctx.shadowColor = shadow.color; ctx.shadowBlur = shadow.blur * size.width;
+      ctx.fill();   // only for its shadow: the image covers the rest
+      ctx.shadowColor = 'transparent';
+      ctx.clip();
       for (const img of [source, tile.layer.src && tile.layer]) if (img) {
         const W = img.naturalWidth ?? img.displayWidth, H = img.naturalHeight ?? img.displayHeight;   // an <img>, or a photo decoded
         ctx.drawImage(img, x * W, y * H, w * W, h * H, ...to);
@@ -3254,6 +3275,7 @@ tab's and Undo's icons. -->
   "version": "0.5",
   "collageBorder": 0.013,
   "cornerRadius": 0.01,
+  "shadowStrength": 0,
   "collageColor": "#1c1c1e",
   "size": { "width": 3840 },
   "rows": [

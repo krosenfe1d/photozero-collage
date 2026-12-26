@@ -335,10 +335,10 @@ async def run_group(p, group):
               [['Untitled', 'Untitled – trip'], [], defaults, [], True, True])
         check('Shuffle grayed with fewer than two tiles', await pg.is_disabled('#shuffle'), True)
         async def how_to_start():   # the empty collage's message, if shown: whether its settings are the toolbar's
-            return await pg.is_visible('#how-to-start') and await pg.evaluate("['border', 'corners'].every((name, i) => $('start-' + name).textContent === [$('border-px'), $('corner-px')][i].textContent)")
+            return await pg.is_visible('#how-to-start') and await pg.evaluate("['border', 'corners', 'shadow'].every((name, i) => $('start-' + name).textContent === [$('border-px'), $('corner-px'), $('shadow-number')][i].textContent)")
         empty = [await how_to_start()]; await set_border(30); empty.append(await how_to_start()); await press('ControlOrMeta+z')
         await file_menu('open-intro'); await loaded()
-        check('an empty collage says how to start, with the toolbar’s border and corners, as they change; not once it has tiles', [*empty, await how_to_start()], [True, True, False])
+        check('an empty collage says how to start, with the toolbar’s border, corners and shadow, as they change; not once it has tiles', [*empty, await how_to_start()], [True, True, False])
         check('File ▸ Open collage intro: Untitled, exactly as its file, nothing to undo; the gray and blue copied in it still the app’s',
               [await collage_name(), await layout() == intro, await pg.is_disabled('#undo'), await pg.evaluate("text => ['--bg', '--accent'].map(name => text.includes(getComputedStyle(document.documentElement).getPropertyValue(name)))", intro)],
               [['Untitled', 'Untitled – trip'], True, True, [True, True]])
@@ -376,6 +376,22 @@ async def run_group(p, group):
             await pg.evaluate("decodePhoto = decodeNow; waiting.forEach(go => go())"); await download.value
         await pg.wait_for_function("!$('export').disabled"); await press('Escape')
         check('Export stays grayed until it’s done, though a tile is clicked meanwhile', grayed, True)
+
+        # ── The shadow in the JPEG: how far from the border's color it is right beside the first tile, and halfway across the border to the next ──
+        was = await layout()
+        async def shadow_in_jpeg(color, strength):
+            await begin([[1, 2]], collageBorder=0.02, collageColor=color, shadowStrength=strength)
+            async with pg.expect_download() as download: await pg.click('#export')
+            jpeg = base64.b64encode(open(await (await download.value).path(), 'rb').read()).decode(); await pg.wait_for_function("!$('export').disabled")
+            beside, halfway = await pg.evaluate("""async jpeg => {
+              const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(jpeg)])), ctx = new OffscreenCanvas(image.width, image.height).getContext('2d'); ctx.drawImage(image, 0, 0);
+              const { x, y, w, h } = shareBox(spotsNow()[0], positionsOf()), border = settings.collageBorder;
+              return [border / 10, border / 2].map(off => ctx.getImageData((x + w + off) * image.width, (y + h / 2) * image.width, 1, 1).data[0] - parseInt(settings.collageColor.slice(1, 3), 16)) }""", jpeg)
+            return ['darker' if beside < -20 else 'lighter' if beside > 20 else 'none', abs(halfway) < 8]
+        in_jpeg = [await shadow_in_jpeg(*how) for how in (('#ffffff', 1), ('#000000', 1), ('#ffffff', 0))]
+        check('the shadow in the JPEG: dark on a white border, light on a black one, none at 0; it never reaches halfway across the border',
+              in_jpeg, [['darker', True], ['lighter', True], ['none', True]])
+        await pg.evaluate("was => restore(JSON.parse(was))", was); await settle()
 
         # ── Another collage opened while the last one is still being saved or exported; what's under way stays said ──
         file_text = lambda name: pg.evaluate("async name => (await (await dir.getFileHandle(name)).getFile()).text()", f'{name}.pz.json')
@@ -1169,11 +1185,13 @@ async def run_group(p, group):
         check('a collage of one tile says why it’s so wide; not with two; again back to one', said_why, [True, False, True])
         await restore_to(start); await settle()
 
-        # ── Border and corners ──
+        # ── Border, corners and shadow ──
         await gesture('border 20 = 2% of the collage’s width', lambda: pg.fill('#collage-border', '20'), lambda _: border_share(), 0.02, moves=False)
         corners = lambda: pg.evaluate("[...new Set([...collage.querySelectorAll('.tile')].map(tile => +(parseFloat(getComputedStyle(tile).borderTopLeftRadius) / collage.offsetWidth).toFixed(4)))]")
         await gesture('Corners 6.1: every collage tile’s corners 0.61% of the collage’s width', lambda: pg.fill('#corner-radius', '6.1'),
                       lambda _: awaited(corners(), pg.evaluate("JSON.parse(layout()).cornerRadius")), [[0.0061], 0.0061], moves=False)
+        await gesture('Shadow 4 of 10: 0.4 in the file, and its number', lambda: pg.fill('#shadow-strength', '400'),
+                      lambda _: awaited(pg.evaluate("JSON.parse(layout()).shadowStrength"), pg.text_content('#shadow-number')), [0.4, '4'], moves=False)
 
         # ── The collage's width, and the same layout at any window width ──
         proportions = lambda: pg.evaluate("(box => [+(parseFloat(getComputedStyle(collage).paddingTop) / box.width).toFixed(4), box.height / box.width])(collage.getBoundingClientRect())")
