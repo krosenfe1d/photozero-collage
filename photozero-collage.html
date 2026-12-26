@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
-<!-- 2026-12-26 06:44 -->
+<!-- 2026-12-26 08:01 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -329,15 +329,19 @@
   #text-layer { --text-page-width: 400px; position: absolute; inset: 0; container-type: size; pointer-events: none; }
   #text-boxes { position: absolute; z-index: 1; width: var(--text-page-width); height: calc(var(--text-page-width) * (100cqh / 100cqw)); overflow: clip; scale: calc(100cqw / var(--text-page-width)); transform-origin: 0 0; }
   .text-box { cursor: move; pointer-events: auto;
-    &:hover { outline: 1px dashed var(--accent); }
+    &.pointed { anchor-name: --pointed-text; outline: 1px dashed var(--accent); }   /* the pointer's on it, or on its × */
     &[contenteditable] { anchor-name: --text-box; outline: none; cursor: text; user-select: text; } }
+  /* The × of the text the pointer's on, on its corner (or the image's edge, if it's past it): not while it's written in or
+     dragged */
+  #text-layer .x-btn { position-anchor: --pointed-text; z-index: 3; top: max(0px, anchor(top)); right: max(0px, anchor(right)); margin: -12px; pointer-events: auto; }
+  #text-layer:has(.pointed:not([contenteditable], :active)) .x-btn { display: block; }
   /* Round the text being written, behind it: drag it to move the text, its right edge to widen it. The crop box has no
      grips meanwhile. */
   #text-frame { display: none; position: absolute; position-anchor: --text-box; border: 2px dashed var(--accent); border-right: 0; cursor: move; pointer-events: auto;
     inset: anchor(inside); margin: -12px -16px -12px -12px;
     i { position: absolute; inset: -2px 0 -2px auto; width: 16px; box-sizing: border-box; border-right: 6px solid var(--accent); cursor: ew-resize; } }
   #stage:has([contenteditable]) { #text-frame { display: block; } #crop-box i { display: none; } }
-  /* Its font, size, color and centering: above it, or below if there's no room; hidden while it's dragged */
+  /* Its font, size, color, centering and shadow, and ↔: above it, or below if there's no room; hidden while it's dragged */
   #text-look, #type-hint { border-radius: 6px; background: color-mix(in srgb, var(--bg) 80%, transparent); color: var(--muted); font-size: 12px; }
   #text-look { border: 0; user-select: none; position-anchor: --text-box; position-area: top span-right; position-try-fallbacks: flip-block; margin: 18px 0; padding: 3px 6px;
     &:popover-open { display: flex; gap: 6px; align-items: center; }
@@ -348,7 +352,9 @@
     [type=color] { width: 14px; height: 14px; &::-webkit-color-swatch { border-radius: 3px; } }
     label { padding: 4px; &:has(:checked) { color: var(--accent); } &:focus-within { outline: 1px solid; } }
     [type=checkbox] { appearance: none; margin: 0; outline: none; }   /* its icon shows it */
-    svg { width: 14px; stroke: currentColor; stroke-width: 1.5; } }
+    svg { width: 14px; stroke: currentColor; stroke-width: 1.5; }
+    b { font-size: 14px; line-height: 1; text-shadow: 1.5px 1.5px 0 #777; }   /* the shadow's A */
+    button { height: 14px; padding: 0 2px; border-color: currentColor; border-radius: 3px; background: none; color: inherit; font-size: 12px; line-height: 1; } }
   #stage:has(#text-frame:active) ~ #text-look { visibility: hidden; }
   #type-hint { position: absolute; z-index: 3; bottom: 12%; left: 50%; translate: -50%; padding: 6px 12px; white-space: nowrap; pointer-events: none; }
 
@@ -622,6 +628,8 @@
         <input id="text-size" name="size" type="number" min="4" max="99" title="Enter value or press ↑ or ↓">
         <input id="text-color" name="color" type="color" title="Text color">
         <label title="Center the text in its box"><input id="text-center" name="center" type="checkbox"><svg viewBox="0 0 14 12"><path d="M0 1h14M3 4.3h8M0 7.7h14M3 11h8"/></svg></label>
+        <label title="Shadow behind the letters"><input id="text-shadow-on" name="shadow" type="checkbox"><b>A</b></label>
+        <button id="center-in-crop" title="Move the text to the middle of the crop, left to right">↔</button>
       </div>
     </div>
   </div>
@@ -1490,7 +1498,8 @@ function newTile(props) {
   });
   return tile;
 }
-// The × on a tile or a thumbnail: its tooltip, as it is when the pointer comes onto it, and what a click does.
+// The × on a tile or a thumbnail, or a text the pointer's on: its tooltip, as it is when the pointer comes onto it, and
+// what a click does.
 function addXBtn(item, tooltip, onclick) {
   const xBtn = newElement('button', { className: 'x-btn', onpointerenter: () => xBtn.title = tooltip(), onclick });
   item.append(xBtn);
@@ -2799,18 +2808,22 @@ function cropBoxDragged({ x, y, w, h }, grip, dx, dy) {
 }
 // A press on the image: on a text (or the frame of the one being written) it drags that, or in the crop box, the box;
 // anywhere else, nothing. A click writes in the text, or starts one there. With one being written, a press off it only
-// finishes it. What's pressed follows the drag, so the cursor stays.
+// finishes it. What's pressed follows the drag, so the cursor stays. With ⌘/Ctrl held, a text dragged leaves a copy where
+// it was.
 $('stage').onpointerdown = e => {
   $('type-hint').hidden = true;
   if (e.target.closest('[contenteditable]')) return;   // Chrome's own caret and selection
+  if (e.target.matches('.x-btn')) return finishText();   // its click deletes its text
   const textBox = $('text-frame').contains(e.target) ? textWritten() : e.target.closest('.text-box');
   if (!textBox && textWritten()) return finishText();
   if (!textBox && !$('crop-box').contains(e.target)) return;
   const grip = e.target.dataset.grip ?? '', start = textBox ? textBox.text : cropBox;
+  const copy = textBox && !grip && textBoxFrom({ ...start, content: cleanContent(textBox.innerHTML) });
   let dragStarted = !!grip;   // by a grip, at once: a click on one does nothing
   track(e.target, e, (e, dx, dy) => {
     if (!(dragStarted ||= isDrag(dx, dy))) return;
     dx /= $('stage').clientWidth, dy /= $('stage').clientHeight;   // as fractions of the image
+    if (copy) commandKey(e) ? textBox.before(copy) : copy.remove();
     if (textBox) textDragged(textBox, start, grip, dx, dy);
     else cropBoxDragged(start, grip, dx, dy);
   }, () => {
@@ -2835,18 +2848,20 @@ $('apply').onclick = () => {
 
 // ── Texts ── words written straight on a tile's image, in the crop editor. A tile's `texts`: a list of {x, y, w}, the
 // text box's place and width; `content`, its words as HTML, only <b>, <i> and <u> in it, and "\n" at a line's end;
-// `font`; `size`; `color`; and `center`, or at the left. x, y and w are fractions of the image, as a crop's, and size
-// of its width. What one leaves out is as newText's. They're part of the image: cropped, zoomed and resized with it. In
-// the editor each has a text box, `text` what it shows, changed only by setText; the one being written in is
-// `contenteditable`.
-const newText = { x: 0.1, y: 0.1, w: 0.8, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false };
+// `font`; `size`; `color`; `center`, or at the left; and `shadow`, a soft one behind the letters, or none. x, y and w are
+// fractions of the image, as a crop's, and size of its width. What one leaves out is as newText's. They're part of the
+// image: cropped, zoomed and resized with it. In the editor each has a text box, `text` what it shows, changed only by
+// setText; the one being written in is `contenteditable`.
+const newText = { x: 0.1, y: 0.1, w: 0.8, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false, shadow: false };
 const textPageWidth = cssPx('--text-page-width', $('text-layer'));   // the page texts are laid out on
 const fontSizeOf = size => Math.round(size * textPageWidth);   // a text's size as the popup has it: in px on that page
 const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
+// (The shadow is two: a tight one sharpens the letters, a wide one quiets what's behind them.)
 function setText(textBox, changes) {
-  const { x, y, w, font, size, color, center } = textBox.text = { ...textBox.text, ...changes };
+  const { x, y, w, font, size, color, center, shadow } = textBox.text = { ...textBox.text, ...changes };
   Object.assign(textBox.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`,
-    fontFamily: font, fontSize: `${size * textPageWidth}px`, color, textAlign: center ? 'center' : 'left' });
+    fontFamily: font, fontSize: `${size * textPageWidth}px`, color, textAlign: center ? 'center' : 'left',
+    textShadow: shadow ? ['.08em', '.3em'].map(blur => `0 0 ${blur} rgb(${blackOrWhiteBehind(color)} / .8)`).join() : '' });
 }
 function textBoxFrom(text) {
   text = { ...newText, ...text };
@@ -2904,12 +2919,13 @@ $('text-boxes').oninput = () => growText(textWritten());
 function writeText(textBox) {
   finishText();
   textBox.contentEditable = true;
-  const { w, font, size, color, center } = textBox.text;
+  const { w, font, size, color, center, shadow } = textBox.text;
   textBox.grows = Math.abs(w - fittedWidth(textBox)) < size / 2;
   $('text-font').value = font;
   $('text-size').value = fontSizeOf(size);
   $('text-color').value = color;
   $('text-center').checked = center;
+  $('text-shadow-on').checked = shadow;
   $('text-look').showPopover();
   caretToText();
 }
@@ -2923,6 +2939,14 @@ function finishText() {
   $('text-look').hidePopover();
   getSelection().removeAllRanges();   // written in again, it starts at its end (see caretToText)
 }
+// The text the pointer's on, or was as it went onto its ×: `pointed`.
+const textPointed = () => $('text-boxes').querySelector('.pointed');
+$('crop-editor').onpointerover = ({ target }) => {
+  if (target.matches('#text-layer .x-btn')) return;
+  textPointed()?.classList.remove('pointed');
+  target.closest('.text-box')?.classList.add('pointed');
+};
+addXBtn($('text-layer'), () => 'Delete the text', () => textPointed().remove());
 function caretToText() {   // where it was in the text, or else at its end
   const textBox = textWritten(), inText = textBox.contains(getSelection().anchorNode);
   textBox.focus();
@@ -2950,12 +2974,16 @@ $('crop-editor').onkeydown = e => {   // Esc: done writing; again, it closes the
 };
 $('crop-editor').onclose = finishText;
 // The popup: the look of the text being written, and of the next one. Each control sets only its own, by its `name`.
-const popupLook = () => ({ font: $('text-font').value, size: numberIn($('text-size')) / textPageWidth || newText.size, color: $('text-color').value, center: $('text-center').checked });
+const popupLook = () => ({ font: $('text-font').value, size: numberIn($('text-size')) / textPageWidth || newText.size, color: $('text-color').value, center: $('text-center').checked, shadow: $('text-shadow-on').checked });
 $('text-look').oninput = ({ target: { name } }) => {
   setText(textWritten(), { [name]: popupLook()[name] });
   growText(textWritten());
 };
 $('text-look').onchange = e => { if (e.target.name !== 'size' && textWritten()) caretToText(); };   // (the color picker can close after the text is done)
+$('center-in-crop').onclick = () => {   // once: it isn't kept there
+  setText(textWritten(), { x: round(cropBox.x + (cropBox.w - textWritten().text.w) / 2) });
+  caretToText();
+};
 $('text-size').onkeydown = e => { if (e.key === 'Enter') e.preventDefault(), caretToText(); };
 
 // ── Settings ── the collage's border, corners, shadow, color and size, named as in its file (see layout): the border's
@@ -2966,13 +2994,16 @@ let settings = collageDefaults;
 // In thousandths, of the width: Border's whole, 50 at most, Corners' in tenths, 20 at most; of full strength: Shadow's.
 const sliders = { collageBorder: $('collage-border'), cornerRadius: $('corner-radius'), shadowStrength: $('shadow-strength') };
 const sizeBoxes = { width: $('size-w'), height: $('size-h') };
-// The shadow round each tile in the collage: white on a border darker than mid gray, or else black; its blur, a share
-// of the collage's width, is half the border's, so it never reaches another tile.
+// The shadow's color behind something of this color, or on it: white if that's darker than mid gray, or else black.
+function blackOrWhiteBehind(color) {
+  const [r, g, b] = color.match(/\w\w/g).map(pair => parseInt(pair, 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? '255 255 255' : '0 0 0';
+}
+// The shadow round each tile in the collage: black, or white on a dark border; its blur, a share of the collage's width, is
+// half the border's, so it never reaches another tile.
 function tileShadow() {
   const { shadowStrength, collageColor, collageBorder } = settings;
-  const [r, g, b] = collageColor.match(/\w\w/g).map(pair => parseInt(pair, 16));
-  const blackOrWhite = 0.299 * r + 0.587 * g + 0.114 * b < 128 ? '255 255 255' : '0 0 0';
-  return { color: `rgb(${blackOrWhite} / ${shadowStrength})`, blur: collageBorder / 2 };
+  return { color: `rgb(${blackOrWhiteBehind(collageColor)} / ${shadowStrength})`, blur: collageBorder / 2 };
 }
 // Any of them changed: shown in their controls, each as its control takes it (within its limits), and on the collage.
 function setSettings(changes) {

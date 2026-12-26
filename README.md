@@ -19,7 +19,7 @@ Drag photos in and the collage fits itself: rows always fill the width however y
 - **Full quality, any size.** Export draws on the original files at whatever width you choose, or fits an exact size: type one, or pick one made for a screen, a phone, an email, Instagram or a print.
 - **Big folders.** Hundreds of photos are fine, weed out the ones you don't want as you go.
 - **iPhone photos as they are.** HEIC photos work without converting them, on any Mac and most Windows PCs.
-- **Write on a photo.** Double-click a photo in the collage, click anywhere on it and type. Move, size and color the text as you like.
+- **Write on a photo.** Double-click a photo in the collage, click anywhere on it and type. Move, copy, size and color the text as you like, with a soft shadow behind it where the photo is busy.
 - **Come back to it.** Save as many collages of a folder as you like (small json files in the folder), and every change can be undone.
 
 The **?** button in the page explains how.

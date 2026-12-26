@@ -1084,7 +1084,7 @@ async def run_group(p, group):
             return [hint, shown == was, writing, done, await texts() == was]
         check('opened again: no hint, its text as it was; a click on it writes in it, one off it only finishes; Esc closes the editor, nothing changed', await text_again(), [False, True, True, True, True])
         await tile(k).dblclick(); await pg.wait_for_selector('#crop-editor[open]')
-        await pg.mouse.click(*await on_image(0.3, 0.6)); await pg.keyboard.type('one '); await press('ControlOrMeta+b'); await pg.keyboard.type('bold'); await pg.click('#text-look label')
+        await pg.mouse.click(*await on_image(0.3, 0.6)); await pg.keyboard.type('one '); await press('ControlOrMeta+b'); await pg.keyboard.type('bold'); await pg.click('label:has(#text-center)')
         await press('Escape'); box = await pg.locator('.text-box >> nth=-1').bounding_box(); await pg.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         await press('Enter'); await pg.keyboard.type('two')
         lines = await pg.evaluate("""() => { const box = textWritten(), middle = r => (r.left + r.right) / 2, words = document.createRange(); words.selectNodeContents(box);
@@ -1127,6 +1127,27 @@ async def run_group(p, group):
             await press('Escape'); await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
             return [left_alone == at_edge, longer[0] < at_edge[0], abs(longer[1] - at_edge[1]) < .001, abs(sum(centered) / 2 - middle) < .001]
         check('a text put past the right edge: written in, or its color set, it isn’t moved; more words, it grows to the left; a centered one grows both ways', await text_in_place(), [True] * 4)
+        async def text_tools():
+            all_texts = lambda: pg.evaluate("textsShown().map(({ content, x, y, shadow }) => ({ content, x, y, shadow }))")
+            async def drag_frame(dy): frame = await pg.locator('#text-frame').bounding_box(); return await drag_by(frame['x'] + 30, frame['y'] + 1, 0, dy)
+            shadow_drawn = lambda: pg.evaluate("getComputedStyle(textWritten()).textShadow")
+            await start_text(.2); before = len(await all_texts()) - 1
+            await pg.keyboard.type('Os'); await pg.evaluate("$('text-center').checked && $('text-center').click()"); await pg.click('#center-in-crop')
+            centered = await pg.evaluate("(({ x, w, center }) => [Math.abs(x + w / 2 - cropBox.x - cropBox.w / 2) < .001, center])(textWritten().text)"); await pg.keyboard.type('lo')
+            none = await shadow_drawn(); await pg.click('label:has(#text-shadow-on)'); shadows = [none]
+            for color in ('#ffffff', '#000000'):
+                await pg.evaluate("color => { $('text-color').value = color; $('text-color').dispatchEvent(new Event('input', { bubbles: true })) }", color); shadows.append(await shadow_drawn())
+            await copy_drag(drag_frame(60)); await press('Escape'); left, dragged = (await all_texts())[before:]
+            drawn = await pg.evaluate("textsDrawn(textsShown(), pageOf(editing)).split('text-shadow').length - 1")
+            box = await pg.locator('.text-box >> nth=-1').bounding_box(); await copy_drag(drag_by(box['x'] + 10, box['y'] + 10, 0, 40)); three = len(await all_texts()) - before
+            box = await pg.locator('.text-box >> nth=-1').bounding_box(); await pg.mouse.move(box['x'] + 10, box['y'] + 10); x_btn = pg.locator('#text-layer .x-btn'); x_shown = [await x_btn.is_visible()]
+            await pg.mouse.click(box['x'] + 10, box['y'] + 10); x_shown.append(await x_btn.is_visible()); await press('Escape'); await pg.mouse.move(box['x'] + 12, box['y'] + 10); await x_btn.click(); await pg.mouse.move(5, 5); x_shown.append(await x_btn.is_visible())
+            after = [len(await all_texts()) - before, await pg.evaluate("!textWritten()"), await pg.is_visible('#text-look'), await pg.is_visible('#crop-editor')]
+            await press('Escape'); await pg.wait_for_selector('#crop-editor', state='hidden')
+            return [centered, len(set(shadows)) == 3 and none == 'none', [left['content'], dragged['content']], left['shadow'] and dragged['shadow'], left['x'] == dragged['x'] and left['y'] < dragged['y'], drawn, three, x_shown, after]
+        check('a text: ↔ puts it in the middle of the crop, its lines not centered, and typing goes on; its shadow on, another behind light letters than behind dark ones, in the tile’s picture too; '
+              '⌘-dragged, as it’s written or not, it leaves a copy where it was; its ×, there with the pointer on it but not as it’s written, takes out only it, the editor still open', await text_tools(),
+              [[True, False], True, ['Oslo', 'Oslo'], True, True, 2, 3, [True, False, False], [2, True, False, True]])
         check('a text’s HTML from a file: only bold, italic and underline kept', await pg.evaluate("textBoxFrom({ content: '<b>a</b><img src=x onerror=alert()><i onclick=alert()>b</i>' }).innerHTML"), '<b>a</b>b')
         await press('Escape'); await html.scroll_into_view_if_needed()
         async def copied_html(_):
