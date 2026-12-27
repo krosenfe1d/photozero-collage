@@ -12,9 +12,9 @@ Open the GitHub-hosted **[PhotoZero Collage](https://krosenfe1d.github.io/photoz
 
 ## What it does
 
-Drag photos in and the collage fits itself: rows always fill the width however you stack, span or resize them. Add special HTML or text tiles to your collage to spice things up.
+Drag photos in and the collage fits itself: it always fills the width however you stack, stretch or resize them. Add special HTML or text tiles to your collage to spice things up.
 
-- **Not a template.** Rows, columns and stacks nest as deep as you like, so the layout suits your photos instead of the other way round.
+- **Not a template.** Rows, columns and stacks nest as deep as you like, and any photo can stretch over its neighbors or leave a gap, so the layout suits your photos instead of the other way round.
 - **Shuffle for a start.** Drop the photos you want into the collage and press R until a layout catches your eye, then make it yours.
 - **Full quality, any size.** Export draws on the original files at whatever width you choose, or fits an exact size: type one, or pick one made for a screen, a phone, an email, Instagram or a print.
 - **Big folders.** Hundreds of photos are fine, weed out the ones you don't want as you go.
