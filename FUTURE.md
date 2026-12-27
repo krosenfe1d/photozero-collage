@@ -1,0 +1,18 @@
+# Future
+
+Known issues, and things to consider later.
+
+1. **Export fails if the collage is extremely tall**, and Chrome can't open a very tall JPEG even when it exports.
+2. **Photos added together can leave one alone**, full width, in the last row.
+3. **Races that need odd timing are left alone.**
+4. **A long-used tab can get slow**; a new tab is fine (browser memory).
+5. **A very thin tile in the collage cuts off its ×** (under about 30 px tall: a thin banner). The × is 24 px, 6 px in from the top. In the tray each tile is the tray's height and at least half as wide, so it's always whole there.
+6. **Opening a collage of big photos takes a moment.** Most of it is decoding the files, which can't be skipped. Ways to cut it: show tiles from the decoded image directly, not through a JPEG copy (about a third of the time, but every photo's pixels held: much more memory); keep screen copies between sessions, so a collage opens fast the second time; show the layout first and fill in the images as they're ready (feels faster, isn't).
+7. **Leaving full screen sometimes sends the window to the Dock** (Edge on a Mac). The cause isn't known: nothing in the app minimizes a window, and waiting between presses of F makes no difference. Not tried in Chrome. If it gets in the way, F could fill the browser window instead, with the tabs and address bar left showing.
+8. **In full screen, the pointer can stay an arrow on a tile** after touching the left edge of the screen (Edge on a Mac), until the next tile or key press. Only its look is wrong. Making the app ask for the hand again as the pointer comes back from the edge didn't help.
+9. **To try on a trackpad: a sideways swipe shouldn't go back a page.** Swipe past either end of the tray, over the collage and over the sidebar. One line of CSS (`overscroll-behavior-x: contain`) is meant to stop it, but reports differ on whether it does, and it hasn't been tried with a real trackpad.
+10. **To try on Windows: iPhone photos (HEIC).** They have only been tried on a Mac. Edge on Windows may also need Microsoft's HEVC Video Extension; without a decoder, the first screen should say to convert them.
+11. **To look at on Windows: the collage intro.** It has only been seen on a Mac. Its line breaks were checked with a stand-in for the Windows font, and the emoji are drawn differently there.
+12. **To look at on Windows: text typed on an image.** Its line breaks and the popup above it have only been seen on a Mac.
+13. **An edited photo can go back to its original.** If a photo is edited while its collage is closed, and a copy of the original is in the folder too, the collage opens with the original: it's the one with the length saved. With the collage open, ↻ and then Save keeps the edited one.
+14. **Hidden photos that were moved or renamed show again.** Only the photos in the collage and tray have their length saved, to be found again by.
