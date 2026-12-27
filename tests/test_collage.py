@@ -32,7 +32,7 @@ IN_PLACES = """() => { window.inPlaces = ({ rows, ...plan }) => {
     if (item.stack) return { stack: toTiles(item.stack) };
     const tile = tileFrom(orStandIn(item)); items.set(tile, item); return tile }));
   setSettings({ collageBorder: plan.collageBorder ?? collageDefaults.collageBorder });
-  return { ...plan, tiles: settled(spotsFrom(toTiles(rows))).map(spot => ({ ...placeOf(spot), ...items.get(spot.tile) })) };
+  return { ...plan, tiles: settled(spotsFrom(toTiles(rows))).map(spot => ({ place: placeOf(spot), ...items.get(spot.tile) })) };
 } }"""
 # Ten photos "photo 1.jpg" … "photo 10.jpg" (landscape, portrait, square and a panorama), and a subfolder "party/" with a
 # copy of photo 1. The folder picker is mocked and confirm() always says OK (its text kept in `asked`). Slide animations
@@ -462,7 +462,7 @@ async def run_group(p, group):
         check('photos that can’t be read, dropped (one, then two) or in a collage opened: one line for them all, nothing placed',
               ['6.HEIC' in noticed[0], *['2 photos' in notice and len(notice.splitlines()) == 1 for notice in noticed[1:3]], noticed[3]], [True, True, True, 0])
         faulty = await pg.evaluate("""async () => { const opened = [], photo = { photoTile: './5.HEIC' };
-          for (const plan of [{ rows: [[photo]] }, { tiles: [{ x: 0, y: 0, w: 0, h: 1, ...photo }] }]) {   // rows, as it once was; a tile with no width
+          for (const plan of [{ rows: [[photo]] }, { tiles: [{ place: { x: 0, y: 0, w: 0, h: 1 }, ...photo }] }]) {   // rows, as it once was; a tile with no width
             await writeFile('Faulty.pz.json', JSON.stringify({ schema: 'pz-collage', ...plan }));
             clearNotice(); await replaceCollage('Faulty.pz.json'); opened.push([$('notice').textContent.includes('Faulty.pz.json'), allTiles().length, collageFile]); }
           return opened }""")
@@ -475,7 +475,7 @@ async def run_group(p, group):
         stood_for = await pg.evaluate("""async () => {
           const canvas = new OffscreenCanvas(800, 1200); canvas.getContext('2d').fillRect(0, 0, 800, 1200); const jpeg = await canvas.convertToBlob({type:'image/jpeg'});
           const places = () => collageTiles().flatMap(tile => { const r = tile.getBoundingClientRect(); return [r.width, r.height]; });
-          const entryNow = () => { const { x, y, w, h, ...item } = JSON.parse(layout()).tiles[1]; return item }, shown = () => [collageTiles()[1].photoTile ?? collageTiles()[1].html.split('\\n')[1], places().every((size, i) => Math.abs(size - before[i]) < 1)];
+          const entryNow = () => { const { place, ...item } = JSON.parse(layout()).tiles[1]; return item }, shown = () => [collageTiles()[1].photoTile ?? collageTiles()[1].html.split('\\n')[1], places().every((size, i) => Math.abs(size - before[i]) < 1)];
           closeCollage(); await openCollage('');
           const cleared = $('notice').hidden, photo = { photoTile: './back.jpg', photoRatio: 0.6667, crop: { x: 0.1, y: 0.2, w: 0.8, h: 0.5 } };
           await screenCopyOf('./5.HEIC'); restore(inPlaces({ rows: [[{ photoTile: './5.HEIC' }, photo]] }));
@@ -1587,7 +1587,7 @@ async def run_group(p, group):
         async def past_its_limit():   # with ⌘, further than 3 alone could give; then ⌘ let go: 3 as narrow as it gets, the others as they were, and the label for that
             await pg.mouse.move(x, y); await pg.keyboard.down('ControlOrMeta'); await pg.mouse.down(); await pg.mouse.move(x + past_3, y, steps=10)
             squeezed = [await layout(), await pointer_label()]; await pg.keyboard.up('ControlOrMeta'); let_go = [await layout(), await pointer_label()]
-            await pg.mouse.up(); narrowed = await pg.evaluate(f"text => {{ const was = JSON.parse(text).tiles; return collageTiles().filter((tile, i) => placeOf(tile.sides).w < was[i].w).map({NUMBER}) }}", at_start)
+            await pg.mouse.up(); narrowed = await pg.evaluate(f"text => {{ const was = JSON.parse(text).tiles; return collageTiles().filter((tile, i) => placeOf(tile.sides).w < was[i].place.w).map({NUMBER}) }}", at_start)
             return [squeezed[0] != at_start, let_go[0] != squeezed[0], let_go[1] == plain_label, narrowed, await at_least(3, 'w')]
         await gesture('an edge dragged with ⌘ further than its neighbor alone could give, then ⌘ let go: only the neighbor gives way, as far as it can, and the label says so', past_its_limit, lambda seen: seen, [True, True, True, [3], True], moves=False)
         async def in_one_move(at, dx, dy): await pg.mouse.move(*at); await pg.mouse.down(); await pg.mouse.move(at[0] + dx, at[1] + dy); await pg.mouse.up()

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-27 14:32 -->
+<!-- 2026-12-27 14:47 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -820,14 +820,14 @@ const sidesFrom = ({ x, y, w, h }) => ({ left: x, right: round(x + w), top: y, b
 
 // The layout as saved in the folder, and as each undo step: what the file is (its schema and version), the collage's
 // settings (its border, corners, shadow, color and size: see Settings), its tiles, each its place (see Layout) and its entry
-// (see entry), the tray's entries, and the photos zapped. An object of plain values (a page, a crop, the size) on one line,
-// to read easily: the text's only line breaks are its own, those in strings being written \n.
+// (see entry), the tray's entries, and the photos zapped. An object of plain values (a place, a page, a crop, the size) on one
+// line, to read easily: the text's only line breaks are its own, those in strings being written \n.
 function layout() {
   return JSON.stringify({
     schema: 'pz-collage',
     version: '0.5',
     ...settings,
-    tiles: collageTiles().map(tile => ({ ...placeOf(tile.sides), ...entry(tile) })),
+    tiles: collageTiles().map(tile => ({ place: placeOf(tile.sides), ...entry(tile) })),
     tray: [...tray.children].map(entry),
     zapped: [...zapped].sort(),   // sorted: zapping and showing again leaves no change to save
   }, null, 2).replace(/\{\n[^{}[\]]*\}/g, plain => plain.replace(/\s*\n\s*/g, ' '));
@@ -851,7 +851,7 @@ function restore(plan) {
     if (item.standsFor && !onScreen.has(item.htmlTile)) missing.add(item.htmlTile);
     return tileFrom(item, onScreen.get(tileName(item))?.shift());
   };
-  setSpots((plan.tiles ?? []).map(({ x, y, w, h, ...item }) => ({ tile: toTile(item), ...sidesFrom({ x, y, w, h }) })));
+  setSpots((plan.tiles ?? []).map(({ place, ...item }) => ({ tile: toTile(item), ...sidesFrom(place) })));
   keepShapes(collageTiles());   // (a photo edited since, now another shape)
   tray.replaceChildren(...(plan.tray ?? []).map(toTile));
   setZapped(plan.zapped);
@@ -3611,120 +3611,84 @@ tab's and Undo's icons. -->
   "size": { "width": 3840 },
   "tiles": [
     {
-      "x": 0,
-      "y": 0,
-      "w": 1,
-      "h": 0.04731,
+      "place": { "x": 0, "y": 0, "w": 1, "h": 0.04731 },
       "htmlTile": "Heading",
       "html": "<p style='display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px; font: 15px Arial; color: white'>\n  <b style='font-size: 1.5em'>9 quick steps on the essentials</b>\n  This intro is a collage itself, each tile is an action to learn.\n</p>",
       "page": { "width": 925, "height": 32, "color": "#1c1c1e" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0,
-      "y": 0.04731,
-      "w": 0.33333,
-      "h": 0.24155,
+      "place": { "x": 0, "y": 0.04731, "w": 0.33333, "h": 0.24155 },
       "htmlTile": "Drop a photo on me",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #f2b84b'>1</b> Drop a photo on me</h2>\nDrag a photo from the sidebar to this tile's middle. Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Replace</mark><br><br>\nThen it's a photo tile & I'm in the tray.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 24px; border: 4px solid #1e88e5; border-radius: 6px; box-shadow: inset 0 0 0 1px white'>&nbsp;</b> <span style='vertical-align: 4px'>←</span> 🏞️\n</p>\n</div>",
       "page": { "width": 300, "height": 214, "color": "#f2b84b" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0.33333,
-      "y": 0.04731,
-      "w": 0.33334,
-      "h": 0.24155,
+      "place": { "x": 0.33333, "y": 0.04731, "w": 0.33334, "h": 0.24155 },
       "htmlTile": "Move the photo tile",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #5fc9bf'>2</b> Move the photo tile</h2>\nDrag the photo tile to the right edge of tile 3. Let go when you see<br><mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Beside this tile</mark><br><br>\nAny edge can be used for a drop.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 25px; border: 3px solid; border-radius: 6px'>&nbsp;</b><b style='margin-left: 8px; padding: 3px 2.5px; background: #1e88e5; outline: 1px solid white'></b> <span style='vertical-align: 4px'>←</span> 🏞️\n</p>\n</div>",
       "page": { "width": 300, "height": 214, "color": "#5fc9bf" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0.66667,
-      "y": 0.04731,
-      "w": 0.33333,
-      "h": 0.24155,
+      "place": { "x": 0.66667, "y": 0.04731, "w": 0.33333, "h": 0.24155 },
       "htmlTile": "Swap the photo tile",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #ef7f6d'>3</b> Swap the photo tile</h2>\nDrag the photo tile to the middle of tile&nbsp;5. Let go when you see<br><mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Swap</mark><br><br>\nThe two tiles trade places.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 5px 0 33px; border: 4px solid #1e88e5; border-radius: 6px; box-shadow: inset 0 0 0 1px white; background: #2b3f7a'><span style='font-size: 18px; line-height: 1'>🌕</span></b> <span style='vertical-align: 4px'>↔</span> 🏞️\n</p>\n</div>",
       "page": { "width": 300, "height": 214, "color": "#ef7f6d" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0,
-      "y": 0.28886,
-      "w": 0.35536,
-      "h": 0.1415,
+      "place": { "x": 0, "y": 0.28886, "w": 0.35536, "h": 0.1415 },
       "htmlTile": "We two are a stack",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>4</b> We two are a stack</h2>\nDrag the photo tile to our left border.<br>Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Beside the stack</mark>\n</div>",
       "page": { "width": 320, "height": 120, "color": "#b39ddb" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0,
-      "y": 0.43036,
-      "w": 0.35536,
-      "h": 0.14149,
+      "place": { "x": 0, "y": 0.43036, "w": 0.35536, "h": 0.14149 },
       "htmlTile": "Write on any tile",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>7</b> Write on any tile</h2>\n<b>Double-click</b> the photo tile, then click in it and type. Then open <b>◧ HTML</b> and try the <b>Samples ⏷</b>. <b>Apply</b> keeps it.\n</div>",
       "page": { "width": 320, "height": 120, "color": "#b39ddb" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0.35536,
-      "y": 0.28886,
-      "w": 0.29997,
-      "h": 0.28299,
+      "place": { "x": 0.35536, "y": 0.28886, "w": 0.29997, "h": 0.28299 },
       "htmlTile": "Shape and view",
       "html": "<div style='flex: 1; margin: 0 14px 0 216px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #2b3f7a'>5</b> Shape and view</h2>\nDrag my left edge to the left to expose a planet. Try <b>Shift</b>-drag to keep the images centered.<br><b>Double-click</b> my edge to restore.<br><br>\nHit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>\nThen <b>double-click</b> and<br>experiment with crop.\n\n<svg viewBox='0 0 472 254' style='position: absolute; inset: 0'>\n  <!-- stars: a dot at each point, round the moon and over all the hidden side; none under the words -->\n  <path stroke='white' stroke-width='2' stroke-linecap='round' d='M352 173h0 M396 170h0 M458 168h0 M246 190h0 M318 188h0 M232 247h0 M296 245h0 M366 243h0\n    M26 22h0 M72 49h0 M140 27h0 M190 30h0 M39 89h0 M133 76h0 M179 73h0 M23 130h0 M88 134h0\n    M141 121h0 M196 109h0 M36 173h0 M142 166h0 M192 150h0 M14 215h0 M67 205h0 M187 221h0 M50 241h0'/>\n  <!-- the moon, its craters, and what's written on it -->\n  <circle cx='424' cy='206' r='34' fill='#f4ecd2'/>\n  <g fill='#e0d5b2'><circle cx='412' cy='190' r='6'/> <circle cx='437' cy='188' r='6'/> <circle cx='438' cy='220' r='6'/></g>\n  <g fill='#4a4436' style='font: bold 2.6px Arial; text-anchor: middle'>\n    <text x='424' y='206'>You found me!</text>\n    <text x='424' y='209.5'>Tap Space to stop</text>\n  </g>\n  <!-- the planet and its ring -->\n  <circle cx='132' cy='206' r='26' fill='#e8a05c'/>\n  <ellipse cx='132' cy='206' rx='46' ry='9' fill='none' stroke='#f3d9a4' stroke-width='4'/>\n</svg>\n</div>",
       "page": { "width": 472, "height": 254, "color": "#2b3f7a" },
       "crop": { "x": 0.428, "y": 0, "w": 0.572, "h": 1 }
     },
     {
-      "x": 0.65533,
-      "y": 0.28886,
-      "w": 0.34467,
-      "h": 0.1415,
+      "place": { "x": 0.65533, "y": 0.28886, "w": 0.34467, "h": 0.1415 },
       "htmlTile": "Move the top row",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #8ec5ff'>6</b> Move the top row</h2>\nClick its first tile, <b>Shift</b>-click its last. Drag them to just above the bottom row. Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>New row</mark>\n</div>",
       "page": { "width": 310, "height": 120, "color": "#8ec5ff" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0.65533,
-      "y": 0.43036,
-      "w": 0.34467,
-      "h": 0.14149,
+      "place": { "x": 0.65533, "y": 0.43036, "w": 0.34467, "h": 0.14149 },
       "htmlTile": "Stretch me",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #8ec5ff'>8</b> Stretch me</h2>\nHold <b>⌥</b> (Windows: <b>Alt</b>) and drag my left edge to the left until a blue frame appears, and then drop.\n</div>",
       "page": { "width": 310, "height": 120, "color": "#8ec5ff" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0,
-      "y": 0.57185,
-      "w": 0.09428,
-      "h": 0.09428,
+      "place": { "x": 0, "y": 0.57185, "w": 0.09428, "h": 0.09428 },
       "htmlTile": "App icon",
       "html": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 12 12'>\n<rect width='16' height='16' rx='3' fill='white'/>\n<path d='M2 2h7.5v3.5H2z' fill='#1e88e5'/>\n<path d='M10.5 2H14v7.5h-3.5z' fill='#f2b84b'/>\n<path d='M6.5 10.5H14V14H6.5z' fill='#ef7f6d'/>\n<path d='M2 6.5h3.5V14H2z' fill='#5fc9bf'/>\n<path d='M6.5 6.5h3v3h-3z' fill='#b39ddb'/>\n</svg>",
       "page": { "width": 76, "height": 76, "color": "#ffffff" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0.09428,
-      "y": 0.57185,
-      "w": 0.65776,
-      "h": 0.09428,
+      "place": { "x": 0.09428, "y": 0.57185, "w": 0.65776, "h": 0.09428 },
       "htmlTile": "Hit R to shuffle a few times",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #395d92'>9</b> Hit R to shuffle a few times</h2>\nThen\n<svg viewBox='2 2 18 16' style='width: 18px; height: 16px; padding: 2px 4px; border: 1px solid; border-radius: 5px; vertical-align: -4px' fill='none' stroke='white' stroke-width='2.2'><path d='M9 5 4 9l5 4M4 9h9a5 5 0 0 1 5 5v2'></path></svg> to undo.\n<b style='color: lightblue'>Ready?</b> Choose <b>File ⏷ New collage</b> and OK the warning.\n</div>",
       "page": { "width": 604, "height": 76, "color": "#395d92" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
-      "x": 0.75204,
-      "y": 0.57185,
-      "w": 0.24796,
-      "h": 0.09428,
+      "place": { "x": 0.75204, "y": 0.57185, "w": 0.24796, "h": 0.09428 },
       "htmlTile": "Help",
       "html": "<p style='margin: 0 20px; font: 15px/20px Arial; text-align: left; color: white'>\n  <b style='padding: 0 6px; border: 1px solid; border-radius: 5px'>?</b> explains the rest<br>\n  <span style='color: silver'>krosenfeld@hotmail.com</span>\n</p>",
       "page": { "width": 220, "height": 76, "color": "#4f5359" },
