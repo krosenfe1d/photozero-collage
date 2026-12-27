@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-27 14:20 -->
+<!-- 2026-12-27 14:32 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -190,7 +190,7 @@
                    box-shadow: 0 0 calc(100cqw * var(--shadow-blur)) var(--shadow-color);   /* Shadow (see tileShadow) */
                    container-type: size; }   /* so its size label can go by its own size, below */
   #collage .hole { box-shadow: none;   /* only the border's color (see Layout) */
-    &:hover { outline: 1px solid #aaa; } }   /* what its × closes */
+    &:hover { outline: 1px solid var(--muted); } }   /* what its × closes */
   .cropped { position: absolute; inset: 0; overflow: hidden; }
   .cropped, .thumbnail { background: #8884; }   /* behind an image: till it's drawn, or where it's see-through */
   .tile img { position: absolute; pointer-events: none; }
@@ -1972,8 +1972,7 @@ function leveled(spots) {
 // Settled among photos that keep their shapes, a hole can be squeezed past nothing, and comes out inside out, its left right of
 // its right and its top below its bottom: the space between them is the hole. One squeezed to nothing is gone.
 function holesRighted(spots) {
-  return spots.map(spot => !isHole(spot.tile) ? spot : { ...spot, ...Object.fromEntries(bothWays.flatMap(([near, far]) =>
-    [[near, Math.min(spot[near], spot[far])], [far, Math.max(spot[near], spot[far])]])) })
+  return spots.map(spot => !isHole(spot.tile) ? spot : { ...spot, ...boundsOf([spot, withSides(spot, side => spot[opposite[side]])]) })
     .filter(spot => !isHole(spot.tile) || hasRoom(spot));
 }
 function holesJoined(spots) {
@@ -2574,11 +2573,11 @@ function sideMoved(spots, { side, tiles }, to) {
   }
   return after.map(spot => tiles.includes(spot.tile) ? { ...spot, [side]: to } : spot);
 }
-// Whether a spot is another height `after` (`wide`: another width), but for rounding; and the tiles that are, of `spots` once
-// they're `after`.
-function isResized(spot, after, wide) { const [near, far] = nearFar(wide); return !isLevel(after[far] - after[near], spot[far] - spot[near]); }
+// Whether a spot is another size `after`, but for rounding, and which way: true if it's another width, or else false if it's
+// another height; undefined if it's the same. And the tiles that are, of `spots` once they're `after`.
+const resizedWay = (spot, after) => [true, false].find(wide => { const [near, far] = nearFar(wide); return !isLevel(after[far] - after[near], spot[far] - spot[near]); });
 function tilesResized(spots, after) {
-  return spots.filter(spot => { const now = spotOf(spot.tile, after); return now && [true, false].some(wide => isResized(spot, now, wide)); }).map(({ tile }) => tile);
+  return spots.filter(spot => { const now = spotOf(spot.tile, after); return now && resizedWay(spot, now) !== undefined; }).map(({ tile }) => tile);
 }
 // `after`, a change of `spots` (as spotsNow gives them), each tile that's another size with the crop for it as `resized`: the
 // shape of its place, made taller or shorter, keeping its width, or wider or narrower, keeping its height. Nothing at all if a
@@ -2587,7 +2586,7 @@ function tilesResized(spots, after) {
 function cropsTo(spots, after, centered) {
   let fine = true;
   const withCrops = after.map(spot => {
-    const was = spotOf(spot.tile, spots), wide = was && [true, false].find(wide => isResized(was, spot, wide));
+    const was = spotOf(spot.tile, spots), wide = was && resizedWay(was, spot);
     if (wide === undefined || isHole(spot.tile)) return spot;   // the same size, or no crop
     const far = nearFar(wide)[1], sizeOf = spot => shareBox(spot)[wide ? 'w' : 'h'];
     const times = cropAspect(spot.tile, was.crop) / spotShape(spot);   // times as tall for its width
