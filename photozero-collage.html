@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-27 10:25 -->
+<!-- 2026-12-27 10:42 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -507,6 +507,7 @@
   <h3>Manage photos and tiles</h3>
   <dl>
     <dt><b>×</b> on tile</dt><dd>Move to tray; click again to remove.</dd>
+    <dt>⌥ click <b>×</b></dt><dd>Leave a hole.</dd>
     <dt>HTML Tile</dt><dd>Make an HTML tile; Apply adds it to tray.</dd>
     <dt><b>×</b> on thumbnail</dt><dd>Hide photo; Show: hidden restores it.</dd>
     <dt>⌘A</dt><dd>Select all in collage, tray or sidebar, by pointer.</dd>
@@ -1541,8 +1542,8 @@ function tileFrom({ photoTile, htmlTile, html = '', page, texts, crop = wholeCro
 }
 const tileName = tile => tile.photoTile ?? tile.htmlTile;   // a photo's key, or an HTML tile's name
 // A tile with `props` (a photo's key, or an HTML tile's name): moved by dragging, its × takes it out (if it's selected,
-// the selection): from the collage to the tray, selected there, to take out at once if wanted; from the tray, see
-// removeTiles. A hole's closes it, and it has no image. Its name in `data-name` (shown by the crop editor; the tests find tiles by it).
+// the selection): from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a
+// hole; from the tray, see removeTiles. A hole's closes it, and it has no image. Its name in `data-name` (shown by the crop editor; the tests find tiles by it).
 function newTile(props) {
   const tile = newElement('div', {
     className: 'tile', innerHTML: '<div class="cropped"><img><img></div>', ...props });
@@ -1556,9 +1557,9 @@ function newTile(props) {
   tile.cropped = tile.firstChild;   // its image shown through its crop (see applyCrop)
   tile.image = tile.cropped.firstChild;   // its image: the photo, or an HTML tile's page
   tile.layer = tile.cropped.lastChild;   // what's written on its image (see makeImages)
-  addXBtn(tile, () => tile.closest('#tray') ? 'Remove from the tray' : 'Move to the tray', () => {
+  addXBtn(tile, () => tile.closest('#tray') ? 'Remove from the tray' : 'Move to the tray', e => {
     const list = selectionOf(tile);   // before the step clears the selection
-    undoable(() => tile.closest('#tray') ? removeTiles(list) : (place(list, { zone: 'tray' }), setSelection(list)), { moves: true });
+    undoable(() => tile.closest('#tray') ? removeTiles(list) : (place(list, { zone: 'tray', leaveHoles: e.altKey }), setSelection(list)), { moves: true });
   });
   return tile;
 }
@@ -2131,7 +2132,7 @@ function blockOf(tiles) {
 function place(list, target) {
   if (target.at && !target.at.closest('#collage')) target = { zone: 'tray' };   // its tile has gone while the photos were read
   if (target.zone === 'middle') swap(list[0], target.at, target.fitToTile);
-  else if (target.zone === 'tray') setSpots(without(list)), tray.prepend(...list.filter(tile => !isHole(tile)));
+  else if (target.zone === 'tray') setSpots(target.leaveHoles ? spotsNow().map(spot => list.includes(spot.tile) ? { ...spot.tile.sides } : spot) : without(list)), tray.prepend(...list.filter(tile => !isHole(tile)));
   else setSpots(spotsWith(list, target));
 }
 function swap(tile, other, fitToTile) {
@@ -2165,7 +2166,8 @@ function spotsWith(list, { zone, at, side = 'bottom' }) {
   const { along, strip } = edgeAt({ zone, at, side }, spots), opened = newEdge(), between = { ...strip, [opposite[side]]: opened };
   const dropped = block ? blockBetween(block, between) : spotsFrom(rows, between);
   along.forEach(spot => spot[side] = opened);
-  return settled(takenOut([...spots, ...dropped], spots.filter(({ tile }) => list.includes(tile))));   // from where they were
+  const gone = withHoles(list);
+  return settled(takenOut([...spots, ...dropped], spots.filter(({ tile }) => gone.includes(tile))));   // from where they were
 }
 // A block's spots between four other edges, those inside it its own.
 function blockBetween(block, between) {
@@ -2199,8 +2201,18 @@ function growths(spots, after, gone) {
 }
 // The collage's spots without these tiles, settled.
 function without(tiles) {
-  const spots = edgesOf(spotsNow());
-  return settled(takenOut(spots, spots.filter(({ tile }) => tiles.includes(tile))));
+  const spots = edgesOf(spotsNow()), gone = withHoles(tiles);
+  return settled(takenOut(spots, spots.filter(({ tile }) => gone.includes(tile))));
+}
+// These tiles, being taken from their places, and the holes that go too: each that makes a rectangle with one of them, or
+// with it and those already going. Left there, a hole would grow into the space.
+function withHoles(tiles) {
+  const spots = spotsNow(), gone = new Set(tiles);
+  for (let taken of spots.filter(({ tile }) => tiles.includes(tile))) {
+    const beside = spot => isHole(spot.tile) && !gone.has(spot.tile) && fills([taken, spot], boundsOf([taken, spot]));
+    for (let hole; hole = spots.find(beside); taken = boundsOf([taken, hole])) gone.add(hole.tile);
+  }
+  return [...gone];
 }
 // About how wide a new row is, in aspect units (see shapeOf): for tiles added together, and Shuffle's rows with no
 // height set.
@@ -2285,7 +2297,7 @@ const pointerRules = [
   /* between things        */ { applies: canResize, edge: true, label: resizeLabel, press: edgeDrag, doubleClick: ownCropsAt },
   /* a hole                */ { applies: p => p.item?.matches('.hole'), cursor: 'default', press: unselectAll },
   /* a tile, ⌘/Ctrl        */ { applies: p => p.item && dropsCopy(p.item, p), cursor: 'copy', press: grab, doubleClick: openItem },
-  /* a tile's own edge     */ { applies: onOwnEdge, edge: true, label: () => ownEdgeLabel(), press: edgeDrag, doubleClick: p => undoable(() => backToOwnCrop(p.at)) },
+  /* a tile's own edge     */ { applies: onOwnEdge, edge: true, label: resizeLabel, press: edgeDrag, doubleClick: p => undoable(() => backToOwnCrop(p.at)) },
   /* a tile or thumbnail   */ { applies: p => p.item, cursor: 'grab', press: grab, doubleClick: openItem },
   /* outside the collage   */ { applies: p => p.zone === 'outside', cursor: 'default', press: unselectAll, doubleClick: fullOrWholeView },
   /* between tiles, or beside the thumbnails or tray tiles */ { applies: p => p.besideItems, press: unselectAll },
@@ -2389,8 +2401,8 @@ function ownCropsAt(edge) {
 }
 // How far a drag's change reaches: only the tiles touching the edge; with ⌘/Ctrl, all those ahead of it, the way it's
 // dragged (`before` it or `after`), for the ones touching it behind; with Shift too, all those on both sides. At the
-// collage's bottom there's nothing below, so ⌘/Ctrl changes nothing.
-const dragReach = (edge, e, d = 0) => !commandKey(e) || edge.side === 'bottom' && isCollageEdge(edge) ? 'neighbors' : e.shiftKey ? 'both' : d < 0 ? 'before' : 'after';
+// collage's bottom there's nothing below, so ⌘/Ctrl changes nothing; nor on a tile's own edge, which moves only that tile.
+const dragReach = (edge, e, d = 0) => !commandKey(e) || onOwnEdge(edge) || edge.side === 'bottom' && isCollageEdge(edge) ? 'neighbors' : e.shiftKey ? 'both' : d < 0 ? 'before' : 'after';
 // The row (its spots) that changes alone, pushing what's below, so the collage's height changes: the one above an edge
 // between the collage's own rows, with 'both'; at the collage's bottom, the last, with any reach. Else none.
 function rowPushing(spots, { at, side }, reach) {
@@ -2405,8 +2417,6 @@ function resizeLabel(edge, e = edge) {
   if (reach !== 'both') return 'Squeeze ahead';
   return rowPushing(spotsNow(), edge, reach) ? 'Move all below' : 'Squeeze and expand';
 }
-// The same for a tile's own edge, just pointed at, or dragged this far `out` (below 0: in).
-function ownEdgeLabel(out = 0) { return !out ? 'Shrink or span' : out > 0 ? 'Span' : 'Shrink this tile'; }
 // An edge dragged, one between things (see lineMoved) or a tile's own (see sideMoved): the tiles it changes get wider or
 // narrower, each keeping its height (or taller or shorter, each keeping its width), always worked out from how they were at
 // the press. Each crop stretches steadily, never jumping (a double-click on the edge shows the tiles' own crops). With no key
@@ -2431,12 +2441,12 @@ function edgeDrag(edge, e) {
     const px = 1 / collage.getBoundingClientRect().width / (1 - settings.collageBorder);   // on the page (see Layout)
     const to = madeLevel(spots, side, from + (isWide(side) ? dx : dy + main.scrollTop - scrolled) * px), d = to - from;
     const reach = dragReach(edge, e, d), moved = own ? sideMoved(spots, edge, caughtAt(spots, edge, to, edgeCatch * px)) : lineMoved(spots, edge, d, reach);
-    const after = moved && cropsTo(spots, moved, e.shiftKey || !own && reach !== 'neighbors');
+    const after = moved && cropsTo(spots, moved, e.shiftKey || reach !== 'neighbors');
     if (!after) return;   // as far as it goes (the label too: it says what's shown)
     setSizes(after);
     showSizes(own ? [at, ...tilesResized(spots, after)] : changedBy(reach));
     mark(at.isConnected ? edge : null);   // (a hole closed up is gone)
-    showPointerLabel({ label: own ? ownEdgeLabel(outward(side) * (at.sides[side] - from)) : resizeLabel(edge, e), atOnce: true }, e);
+    showPointerLabel({ label: resizeLabel(edge, e), atOnce: true }, e);
   }, e => {
     cancelDrag = null;
     if (e.type === 'keydown') setSizes(spots);

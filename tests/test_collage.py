@@ -770,13 +770,26 @@ async def run_group(p, group):
         async def close_hole(): await hole.hover(); await hole.locator('.x-btn').click(); await settle()
         async def closed(_): now, holes, filled = await places(); return [holes, sorted(now) == sorted(was), filled, await in_tray() == tray_was, (await readout())[0] == n_photos[0]]
         await gesture('× on a hole closes it up: every photo still there, nothing to the tray', close_hole, closed, [[], True, True, True, True], moves=True)
+        # Its hole goes with a tile moved away or taken out; Option-× leaves one
+        await arrange([[1, 2, 3], [4, 5], [6, 7]]); await pg.evaluate("main.scrollTo(0, 0)"); await settle(); was = (await places())[0]
+        async def x_on(n, *keys): await tile(n).hover(); await tile(n).locator('.x-btn').click(modifiers=keys); await settle()
+        async def after_x(_): now, holes, filled = await places(); return [holes, sorted(set(was) - set(now)), filled]
+        await own_edge_drag(2, 'bottom', 0, -80); await own_edge_drag(2, 'right', -40, 0)   # pulled in from two sides: two holes
+        two_holes = len((await places())[1])
+        await gesture('× on a photo pulled in from two sides: both its holes go with it', lambda: x_on(2), after_x, [[], ['2'], True], moves=True, selected=[2])
+        await press('ControlOrMeta+z')
+        await gesture('moved to another row, too', lambda: drag_onto(2, 7), after_x, [[], [], True], moves=True)
+        await press('ControlOrMeta+z'); await press('ControlOrMeta+z'); await press('ControlOrMeta+z'); await press('Escape')
+        async def hole_left(_): now, holes, filled = await places(); return [two_holes, holes == [was['5']], changed(was, now) == set() and sorted(set(was) - set(now)) == ['5'], filled]
+        await gesture('Option-× on a photo leaves a hole in its place; nothing else moves', lambda: x_on(5, 'Alt'), hole_left, [2, True, True, True], moves=True, selected=[5])
+
         await arrange([[1, 2, 3], [4, 5], [6, 7]]); await pg.evaluate("main.scrollTo(0, 0)"); await settle(); was = (await places())[0]
         async def spanned(seen):
             now, holes, filled = await places(); labels.append(seen[:2]); [left, top, right, bottom] = now['4']
             clear = all(place[2] <= left + .001 or place[0] >= right - .001 or place[3] <= top + .001 or place[1] >= bottom - .001 for n, place in now.items() if n != '4')
             return [top < was['4'][1], [left, right, bottom] == [was['4'][i] for i in (0, 2, 3)], clear, changed(was, now) - {4} == {int(n) for n, place in was.items() if n != '4' and place[0] < right and place[2] > left and place[3] > top and place[1] < bottom}, len(holes) > 0, filled, await saved_as_is()]
         await gesture('a tile’s own top edge pushed up over the row above: it spans to there, the tiles in the way make room, with holes; all others stay', lambda: own_edge_drag(4, 'top', 0, -90), spanned, [True] * 7, moves=False)
-        check('a tile’s own edge: a label pointed at, another as it’s pulled in, another as it’s pushed out', [len({label for pair in labels for label in pair}), '' in {label for pair in labels for label in pair}], [3, False])
+        check('a tile’s own edge has the label a border has, pointed at, pulled in and pushed out', {label for pair in labels for label in pair}, {await pg.evaluate("resizeLabel({ zone: 'line edge', at: collageTiles()[0], side: 'bottom' })")})
         async def followed():   # how far the edge has gone from the press, dragged to within edgeCatch of where it was, then just past it; let go back there
             x, y = await on_own_edge(4, 'bottom'); catch = await pg.evaluate("edgeCatch"); start, seen = (await tile(4).bounding_box()), []
             await pg.mouse.move(x, y); await pg.mouse.down()
