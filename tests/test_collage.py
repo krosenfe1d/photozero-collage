@@ -804,7 +804,7 @@ async def run_group(p, group):
             clear = all(place[2] <= left + .001 or place[0] >= right - .001 or place[3] <= top + .001 or place[1] >= bottom - .001 for n, place in now.items() if n != '4')
             return [top < was['4'][1], [left, right, bottom] == [was['4'][i] for i in (0, 2, 3)], clear, changed(was, now) - {4} == {int(n) for n, place in was.items() if n != '4' and place[0] < right and place[2] > left and place[3] > top and place[1] < bottom}, len(holes) > 0, filled, await saved_as_is()]
         await gesture('a tile’s own top edge pushed up over the row above: it spans to there, the tiles in the way make room, with holes; all others stay', lambda: own_edge_drag(4, 'top', 0, -90), spanned, [True] * 7, moves=False)
-        own_labels = {label for pair in labels for label in pair}; border_label = await pg.evaluate("resizeLabel({ zone: 'line edge', at: collageTiles()[0], side: 'bottom' })")
+        own_labels = {label for pair in labels for label in pair}; border_label = await pg.evaluate("edgeLabel({ zone: 'line edge', at: collageTiles()[0], side: 'bottom' })")
         check('a tile’s own edge has one label, pointed at, pulled in and pushed out, and not the border’s', [len(own_labels), border_label in own_labels], [1, False])
         async def followed():   # how far the edge has gone from the press, dragged to within edgeCatch of where it was, then just past it; let go back there
             x, y = await on_own_edge(4, 'bottom'); catch = await pg.evaluate("edgeCatch"); start, seen = (await tile(4).bounding_box()), []
@@ -855,6 +855,16 @@ async def run_group(p, group):
             return [narrow, now['1'][2] > was['1'][2], now['3'] == was['3'], holes, filled]
         await gesture('a tile’s own edge pushed far over its neighbor in one move: as far as the neighbor has room', lambda: own_edge_drag(1, 'right', 2000, 0, steps=1), over_2, [True, True, True, [], True], moves=False)
         await press('ControlOrMeta+z')
+        await select_only(6, 7); await tile(6).scroll_into_view_if_needed(); await own_edge_drag(6, 'bottom', 0, -80)   # a hole under the last row, as wide as the collage
+        async def hole_squeezed():   # with ⌘, from the border over it till it's closed up, then a little more
+            box = await tile(6).bounding_box(); x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] - at_line; seen = []
+            await pg.keyboard.down('ControlOrMeta'); await pg.mouse.move(x, y); await pg.mouse.down()
+            for d in (20, 110, 120): await pg.mouse.move(x, y + d); seen.append(await pointer_label())
+            await pg.mouse.up(); plain = await pg.evaluate("edgeLabel({ zone: 'line edge', at: collageTiles()[0], side: 'bottom' })"); await pg.keyboard.up('ControlOrMeta')
+            return len(set(seen)), plain in seen
+        async def squeezed(seen): return [*seen, (await places())[1]]
+        await gesture('a hole under the last row closed up with ⌘ held: the label stays ⌘’s', hole_squeezed, squeezed, [1, False, []], moves=False)
+        await press('ControlOrMeta+z'); await press('ControlOrMeta+z'); await press('Escape'); await pg.evaluate("main.scrollTo(0, 0)")
         async def border_down(): x, y = (await tile(1).bounding_box())['x'] + 40, (await row_edge(0))[1]; await drag_by(x, y, 0, 30)
         async def row_moved(_): now, holes, filled = await places(); return [now['1'][3] == now['2'][3] == now['3'][3] > was['1'][3], holes, filled]
         await select_only(1, 2); await gesture('two selected, the border under them dragged: the whole row, as ever', border_down, row_moved, [True, [], True], moves=False)
