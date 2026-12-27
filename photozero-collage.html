@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage of rows, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-26 19:36 -->
+<!-- 2026-12-26 22:37 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -203,13 +203,13 @@
     #collage .tile:is(:hover, .resizing):not(.dragging)::before { content: attr(data-size); } }
   .tile:hover::before { animation: fade-in .3s; }
   @keyframes fade-in { from { opacity: 0; } }
-  /* While dragging, the pointer is followed by a ghost of what's dragged, or a badge with their count; and above
-     it, by what letting go there does, or in red why it can't be (see showDropLabel): after a moment, as a drag passes over
-     many places, but at once for a key just pressed */
-  #ghost, #badge, #drop-label { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; }
+  /* While dragging, the pointer is followed by a ghost of what's dragged, or a badge with their count; and above it, by
+     what letting go there does, or in red why it can't be. On an edge, dragged or just pointed at, by what dragging it
+     does (see showPointerLabel). After a moment, as the pointer passes over many places, but at once for a key just pressed */
+  #ghost, #badge, #pointer-label { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; }
   #ghost { height: 80px; outline: 3px solid var(--accent); box-shadow: 0 4px 12px #0006; }
-  #badge, #drop-label { padding: 2px 8px; border-radius: 10px; background: var(--accent); font-size: 12px; }
-  #drop-label { animation: fade-in .2s .5s backwards; &.why-not { background: var(--red); } &.at-once { animation: none; } }
+  #badge, #pointer-label { padding: 2px 8px; border-radius: 10px; background: var(--accent); font-size: 12px; }
+  #pointer-label { animation: fade-in .2s .5s backwards; &.why-not { background: var(--red); } &.at-once { animation: none; } }
   /* Where a drop goes: a bar on the edge the tiles go in at, or a ring round the tile they replace. Under the toolbar, picker
      and tray, so it's cut off where the collage is. */
   #marker { position: fixed; z-index: 1; pointer-events: none; background: var(--accent); box-shadow: 0 0 0 2px #fff, 0 0 6px 2px #0007; }
@@ -487,11 +487,13 @@
 
   <h3>Resize and adjust</h3>
   <dl>
-    <dt>Drag tile edge</dt><dd>Resize.</dd>
-    <dt>⇧ drag tile edge</dt><dd>Resize, keeping image centered.</dd>
+    <dt>Drag tile / row edge</dt><dd>Resize; the neighbor gives up the space.</dd>
+    <dt>⇧ drag edge</dt><dd>Resize centered: images stay centered.</dd>
+    <dt>⌘ drag edge</dt><dd>Squeeze ahead: everything ahead gives up space.</dd>
+    <dt>⌘⇧ drag tile edge</dt><dd>Squeeze and expand: both sides share.</dd>
+    <dt>⌘⇧ drag row edge</dt><dd>Move all below: only that row resizes.</dd>
     <dt>⌥ drag tile edge</dt><dd>Span rows / cols.</dd>
     <dt>Dbl-click tile edge</dt><dd>Restore original size and crop.</dd>
-    <dt>Drag row edge</dt><dd>Expand or shrink row independently.</dd>
     <dt>Size</dt><dd>Pick a JPEG size, or type width and target height.</dd>
     <dt>Fit</dt><dd>Fine-tune row heights to target.</dd>
     <dt>Space scroll / pinch / drag over tile</dt><dd>Zoom / pan image. Tap Space to keep it on.</dd>
@@ -1735,7 +1737,7 @@ function dropAnswer(list, e) {
   if (target.zone === 'sidebar') return isThumbnail ? { cursor } : noEntry('Use × to remove a tile');
   if (onTile && list.length > 1) return noEntry('Only one can replace a tile');
   if (!copying && !isThumbnail && staysPut(list, target)) return { cursor };
-  return { cursor, mark: target, label: dropLabelOf(list, target, isThumbnail || copying), letGo: () => drop(list, target, copying) };
+  return { cursor, mark: target, label: dropLabelOf(list, target, isThumbnail || copying), atOnce: target.fitToTile, letGo: () => drop(list, target, copying) };
 }
 // What dropping `list` at `target` does, in words (`fresh`: new tiles, with no place to swap). None on the tray or in an
 // empty collage: they light up, and it's plain.
@@ -1780,8 +1782,8 @@ function staysPut(list, target) {
 
 // ── Letting go ── A drag that does something once it's let go (a drop, a span). On every move `ask(e, dx, dy)` says what
 // letting go there does, and that's what's shown:
-//   { cursor, mark, label?, letGo }  something: `mark` highlighted (see mark), `label` saying what, and letGo() does it
-//   { cursor, mark? }                nothing: it's there already
+//   { cursor, mark, label?, atOnce?, letGo }  something: `mark` highlighted (see mark), `label` saying what, and letGo() does it
+//   { cursor, mark?, label? }        nothing: it's there already (`label`: a span's, the same all along)
 //   noEntry(whyNot)                  it's not allowed: no highlight, the no-entry cursor, and a label saying why (none: it's plain)
 // `done(e)`: what else ends with the drag. Esc calls it off (cancelDrag): nothing's done, and what's selected stays so.
 const noEntry = whyNot => ({ cursor: 'not-allowed', whyNot });
@@ -1792,24 +1794,25 @@ function dragToDrop(captor, e, ask, done) {
     answer = ask(e, dx, dy);
     mark(answer.mark);
     setCursor(answer.cursor);
-    showDropLabel(answer, e);
+    showPointerLabel(answer, e);
   }, e => {
     cancelDrag = null;
     mark(null);
-    showDropLabel({});
+    showPointerLabel({});
     done?.(e);
     if (e.type === 'pointerup') answer?.letGo?.();   // or else cancelled
   });
 }
 
-// The label above the pointer, kept inside the window: what letting go does, or why it can't be; none: no label. One that
-// says something new is made afresh, so it waits its moment again (see the stylesheet).
-function showDropLabel(answer, e) {
+// The label above the pointer, kept inside the window: what letting go does, or why it can't be, or what dragging an edge
+// does (also just pointed at: see showRule); none: no label. One that says something new is made afresh, so it waits its
+// moment again (see the stylesheet), but for one shown `atOnce`.
+function showPointerLabel(answer, e) {
   const text = answer.whyNot || answer.label || '';
-  let shown = $('drop-label');
+  let shown = $('pointer-label');
   if (text !== (shown?.textContent ?? '')) {
     shown?.remove();
-    shown = text && document.body.appendChild(newElement('div', { id: 'drop-label', textContent: text, className: answer.whyNot ? 'why-not' : answer.mark.fitToTile ? 'at-once' : '' }));
+    shown = text && document.body.appendChild(newElement('div', { id: 'pointer-label', textContent: text, className: `${answer.whyNot ? 'why-not' : ''} ${answer.atOnce ? 'at-once' : ''}` }));
   }
   if (text) shown.style.translate = `${clamp(e.clientX + 14, 8, innerWidth - shown.offsetWidth - 8)}px ${clamp(e.clientY - 30, 8, innerHeight - shown.offsetHeight - 8)}px`;
 }
@@ -2240,24 +2243,26 @@ $('shuffle').onclick = () => undoable(() => {
   const tiles = collageTiles();
   backToOwnCrop(...tiles);   // to choose by
   setSpots(shuffledSpots(tiles));
-  const heightFit = settings.size.height && fitCrops(0);   // the tops kept
+  const heightFit = settings.size.height && fitCrops(false);   // the tops kept
   if (heightFit) setCrops(heightFit);
 }, { moves: true });
 
 // ── Pointer rules ── what the pointer does where it is (see pointerAt): the first of these that applies says the cursor,
 // whether the edge there lights up, and what a press and a double-click do. Nothing else decides any of it. A press on
 // empty space clears the selection, as in Finder; so does one on an edge (see collageHistory and spanDrag).
-// `edge`: it lights up, its cursor ↕ or ↔.
+// `edge`: it lights up, its cursor ↕ or ↔, and its `label` says what dragging it does with the keys held. `whyNot`: in red,
+// why it doesn't, with Option/Alt held. The order matters: "between things" is before "a tile, ⌘/Ctrl", as ⌘/Ctrl on an
+// edge squeezes (see dragReach), and only further in on a tile copies.
 const pointerRules = [
   /* on a ×: its own click */ { applies: p => p.onX, cursor: 'pointer' },
   /* a tile, Space         */ { applies: p => spaceOn(p.item), cursor: 'move', press: pan, doubleClick: openItem },
   /* a hidden photo        */ { applies: p => p.item?.matches('.zapped'), cursor: 'default', doubleClick: openItem },
+  /* between things        */ { applies: canResize, edge: true, label: resizeLabel, press: resizeDrag, doubleClick: ownCropsAt },
   /* a tile, ⌘/Ctrl        */ { applies: p => p.item && dropsCopy(p.item, p), cursor: 'copy', press: grab, doubleClick: openItem },
-  /* between things        */ { applies: p => sidesOf(p).length, edge: true, press: resizeDrag, doubleClick: ownCropsAt },
-  /* a tile's edge, Option/Alt */ { applies: canSpan, edge: true, press: spanDrag, doubleClick: p => p.item && openItem(p) },
-  /* a tile or thumbnail   */ { applies: p => p.item, cursor: 'grab', press: grab, doubleClick: openItem },
-  /* outside the tiles     */ { applies: outsideTiles, cursor: 'default', press: unselectAll, doubleClick: fullOrWholeView },
-  /* between tiles, or beside the thumbnails or tray tiles */ { applies: p => p.besideItems, press: unselectAll },
+  /* a tile's edge, Option/Alt */ { applies: canSpan, edge: true, label: spanLabel, press: spanDrag, doubleClick: p => p.item && openItem(p) },
+  /* a tile or thumbnail   */ { applies: p => p.item, cursor: 'grab', whyNot: whyNoSpan, press: grab, doubleClick: openItem },
+  /* outside the tiles     */ { applies: outsideTiles, cursor: 'default', whyNot: whyNoSpan, press: unselectAll, doubleClick: fullOrWholeView },
+  /* between tiles, or beside the thumbnails or tray tiles */ { applies: p => p.besideItems, whyNot: whyNoSpan, press: unselectAll },
 ];
 // Where the pointer is: its zone, the tile or thumbnail right `under` it (`item`), whether it's on a ×, or on what's
 // between them (`besideItems`: not on a scrollbar), and the keys held. For a press or a double-click, `under` is what was
@@ -2269,7 +2274,7 @@ function pointerAt(e, under = document.elementFromPoint(e.clientX, e.clientY)) {
            besideItems: !!under?.matches('#collage, #picks, #tray') && !onScrollbar(under, e.clientX, e.clientY), ...keysOf(e) };
 }
 // Outside the tiles: the space around the collage, or its own outer edge (nothing to resize there).
-function outsideTiles(p) { return p.zone === 'outside' || !!p.side && !p.item && !sidesOf({ ...p, zone: 'line edge' }).length; }
+function outsideTiles(p) { return p.zone === 'outside' || !!p.side && !p.item && !canResize({ ...p, zone: 'line edge' }); }
 function openItem({ item }) { item.matches('.tile') ? openCropEditor(item) : preview(item); }
 const ruleFor = p => pointerRules.find(rule => rule.applies(p));
 
@@ -2288,11 +2293,13 @@ function showRule() {
   const rule = ruleFor(p);
   setCursor(rule?.edge ? resizeCursor(p) : rule?.cursor);
   mark(rule?.edge ? p : null);
+  showPointerLabel({ label: rule?.label?.(p), whyNot: rule?.whyNot?.(p), atOnce: !!$('pointer-label') }, pointerNow);   // one in place of another (a key pressed): at once
 }
-function lookAgain() {   // in the next frame, or once a slide is over; nothing shown till then
+function lookAgain() {   // in the next frame, or once a slide is over; no edge lit till then
   if (trackedMove) return;
   setCursor();
   mark(null);
+  if (document.activeViewTransition) showPointerLabel({});   // (else it stays till then, to change at once)
   requestAnimationFrame(() => trackedMove || document.activeViewTransition || showRule());
 }
 const keysOf = ({ altKey, ctrlKey, metaKey, shiftKey }) => ({ altKey, ctrlKey, metaKey, shiftKey });
@@ -2340,69 +2347,108 @@ ondblclick = e => {
 };
 
 // ── Edges ── A 'line edge' (see Zones) is between two things: rows, or things side by side in a row. Drag it and
-// the one before grows by as much as the one after shrinks, so nothing else moves (see resizeDrag). The one exception:
-// on the collage's own rows the collage's height is free, so under one of them only that row changes. A double-click shows
-// the tiles' own crops again. Its two sides (or one), what it resizes; none, at the collage's own edges:
-function sidesOf({ zone, at, side }) {
-  if (zone !== 'line edge') return [];
-  const spots = spotsNow(), { strip } = edgeAt({ zone, at, side }, spots), edge = strip[side], [near, far] = nearFar(isWide(side));
-  // The largest blocks with this edge on that side of them: a row, or what's in one; more than one among interlocked tiles
-  const blocksWith = side => spots.reduce((blocks, spot) => spot[side] !== edge || blocks.some(block => block.spots.includes(spot)) ? blocks
-    : [...blocks, blocksAround(spot, spots).find(block => block[side] === edge)], []);
-  const first = blocksWith(far), second = blocksWith(near);   // before the edge, and after it
-  if (!first.length || !second.length && isWide(side)) return [];
-  return strip.left === collageEdges.left && strip.right === collageEdges.right ? [first] : [first, second];
-}
+// what's behind it grows by as much as what's ahead shrinks, so nothing else moves; or one of the collage's own rows
+// changes alone and moves all below it (see rowPushing). The keys held say which, and how far from the edge the change
+// reaches (see dragReach); a label says so. The collage's own edges aren't resized, but its bottom is: its height is free.
+function canResize({ zone, at, side }) { return zone === 'line edge' && (side === 'bottom' || at.edges[side] !== collageEdges[side]); }
+// A double-click shows the own crops again of the tiles touching the edge, whatever keys are held.
 function ownCropsAt(edge) {
-  undoable(() => backToOwnCrop(...sidesOf(edge).flat().flatMap(block => block.spots.map(({ tile }) => tile))));
+  undoable(() => backToOwnCrop(...shares(dragTravel(edge, 'neighbors'), isWide(edge.side)).map(({ tile }) => tile)));
 }
-// An edge dragged by d: of its sides (see sidesOf), the first gets d taller (or wider), the second, if any, d shorter
-// (narrower), each tile keeping its width (height); what's in a stack or a row shares it (see shares). Each crop
-// stretches steadily, never jumping (a double-click on the edge shows the tiles' own crops). The edge slides over the
-// tiles: each keeps its side away from the edge where it was (its top or left, the second its bottom or right); with
-// Shift held (pressed before or during), their centers instead. While it's dragged, every tile it changes shows its size
-// in the JPEG (`.resizing`).
+// How far a drag's change reaches: only the tiles touching the edge; with ⌘/Ctrl, all those ahead of it, the way it's
+// dragged (`before` it or `after`), for the ones touching it behind; with Shift too, all those on both sides. At the
+// collage's bottom there's nothing below, so ⌘/Ctrl changes nothing.
+const dragReach = ({ at, side }, e, d = 0) => !commandKey(e) || at.edges[side] === collageEdges.bottom ? 'neighbors' : e.shiftKey ? 'both' : d < 0 ? 'before' : 'after';
+// The row that changes alone, pushing what's below, so the collage's height changes: the one above an edge between the
+// collage's own rows, with 'both'; at the collage's bottom, the last, with any reach. Else none.
+function rowPushing({ at, side }, reach) {
+  const edge = at.edges[side];
+  if (reach === 'both' || edge === collageEdges.bottom) return cut(collageBlock(), false).find(({ bottom }) => bottom === edge);
+}
+// What dragging an edge does, in words, with the keys held (`e`'s).
+function resizeLabel(edge, e = edge) {
+  const reach = dragReach(edge, e);
+  if (reach === 'neighbors') return e.shiftKey ? 'Resize centered' : 'Resize';
+  if (reach !== 'both') return 'Squeeze ahead';
+  return rowPushing(edge, reach) ? 'Move all below' : 'Squeeze and expand';
+}
+// An edge dragged by d: the tiles it changes (see dragTravel and shares) get wider or narrower, each keeping its height
+// (or taller or shorter, each keeping its width). Each crop stretches steadily, never jumping (a double-click on the edge
+// shows the tiles' own crops). With no key held the edge slides over the tiles: each keeps its side away from the edge
+// where it was (its top or left before the edge, its bottom or right after it). With Shift or ⌘/Ctrl they keep their
+// centers instead. The keys can be pressed or let go during the drag: the tiles that no longer change go back to how they
+// were at the press. While it's dragged, every tile it changes shows its size in the JPEG (`.resizing`).
 function resizeDrag(edge, e) {
   const wide = isWide(edge.side);
   collageHistory.beginStep();
-  const sides = sidesOf(edge).map((blocks, i) => ({ tileShares: blocks.flatMap(block => shares(block, wide)), sign: i ? -1 : 1 }));
-  const tileShares = sides.flatMap(side => side.tileShares);   // every tile it changes
+  const choices = Object.fromEntries(['neighbors', 'before', 'after', 'both'].map(reach =>   // what each reach changes, from the crops at the press
+    [reach, shares(dragTravel(edge, reach), wide)]));
+  let tileShares = [];   // of the tiles changing now
   const showSizes = on => tileShares.forEach(({ tile }) => tile.classList.toggle('resizing', on));
-  showSizes(true);
+  const switchTo = choice => {
+    showSizes(false);
+    tileShares.forEach(({ tile, resized }) => tile.resized = resized);
+    applyCrop(...tileShares.map(({ tile }) => tile));
+    tileShares = choice;
+    showSizes(true);
+  };
+  switchTo(choices[dragReach(edge, e)]);
   const scrolled = main.scrollTop;
   track(collage, e, (e, dx, dy) => {
     autoScroll(e);
     const d = (wide ? dx : dy + main.scrollTop - scrolled) / collage.getBoundingClientRect().width;
-    const crops = sides.map((side, i) => resizedCrops(side.tileShares, side.sign * d, wide, e.shiftKey ? 0.5 : i));   // i 0: top or left kept, 1: bottom or right
-    if (crops.includes(null)) return;   // as far as it goes
-    setCrops({ tileShares, crops: crops.flat() });
+    const reach = dragReach(edge, e, d), choice = choices[reach];
+    const crops = resizedCrops(choice, d, wide, e.shiftKey || reach !== 'neighbors');
+    if (!crops) return;   // as far as it goes (the label too: it says what's shown)
+    if (choice !== tileShares) switchTo(choice);
+    setCrops({ tileShares, crops });
     mark(edge);
+    showPointerLabel({ label: resizeLabel(edge, e), atOnce: true }, e);
   }, () => {
     mark(null);
+    showPointerLabel({});
     showSizes(false);
     collageHistory.endStep();
   }, resizeCursor(edge));
 }
 
 // ── Resizing ── what a change of size does to the tiles' crops: an edge dragged (see Edges), Fit, and Shuffle with a
-// height set.
-// The tiles in a block (see Rows and stacks) when it gets d taller, each keeping its width: each gets d × `share`
-// (`extent`: its height now; all as shares of the collage's width). Everything in it is stretched alike, borders included,
-// so what's side by side stays level: a tile as tall as the block gets it all, one in a stack its part. `wide`: d wider,
-// each keeping its height.
-function shares(block, wide = false) {
-  const positions = positionsOf(), [near, far] = nearFar(wide);
-  const reachOf = edges => positions.get(edges[far]) - positions.get(edges[near]);   // edge to edge: its extent and a border
-  return block.spots.map(spot => ({ tile: spot.tile, crop: shownCrop(spot.tile), extent: shareBox(spot, positions)[wide ? 'w' : 'h'],
-                                    share: reachOf(spot) / reachOf(block) }));
+// height set. All in the same steps: how far each edge travels, each tile's share of that, and its new crop.
+// How far each edge travels when one is dragged by 1 (`edgeTravel`: edge → how far; any not in it stay). With
+// 'neighbors', only that one. Else those before it, after it or both (see dragReach) in proportion, to the ends of the row
+// or stack it's in, borders included, so what's side by side stays level. Or a row pushes the rest (see rowPushing).
+function dragTravel({ at, side }, reach) {
+  const edge = at.edges[side], spots = spotsNow(), [near, far] = nearFar(isWide(side));
+  const pushing = rowPushing({ at, side }, reach);
+  if (pushing) return heightTravel(pushing.top, edge);
+  const block = blocksAround(spotOf(at, spots), spots).findLast(block => block[side] !== edge) ?? collageBlock(spots);
+  const positions = positionsOf(spots), here = positions.get(edge);
+  return new Map(block.spots.flatMap(spot => [spot[near], spot[far]]).map(each => {
+    const position = positions.get(each), before = position < here, end = positions.get(block[before ? near : far]);
+    return [each, each === edge ? 1 : reach === 'both' || reach === (before ? 'before' : 'after') ? (position - end) / (here - end) : 0];
+  }));
+}
+// The same when the collage gets 1 taller, between the edges `top` and `bottom`: what's between them in proportion,
+// what's below pushed down.
+function heightTravel(top, bottom) {
+  const spots = spotsNow(), positions = positionsOf(spots), from = positions.get(top), to = positions.get(bottom);
+  return new Map(spots.flatMap(spot => [spot.top, spot.bottom]).map(edge => [edge, clamp((positions.get(edge) - from) / (to - from), 0, 1)]));
+}
+// The tiles whose size that changes: with the edges d times as far, each is d × `share` taller, keeping its width (`wide`:
+// wider, keeping its height), or shorter if `share` is below 0. `extent`: its height now, as a share of the collage's
+// width; `resized`: the layout's crop it has now, if any.
+function shares(edgeTravel, wide = false) {
+  const spots = spotsNow(), positions = positionsOf(spots), [near, far] = nearFar(wide), travelOf = edge => edgeTravel.get(edge) ?? 0;
+  return spots.map(spot => ({ tile: spot.tile, crop: shownCrop(spot.tile), resized: spot.tile.resized, extent: shareBox(spot, positions)[wide ? 'w' : 'h'],
+                              share: travelOf(spot[far]) - travelOf(spot[near]) })).filter(({ share }) => share);
 }
 
-// The crops for `tileShares` (from shares) once their block is d taller (`wide`: wider); nothing if that would take a
-// tile under minExtent (one under it already: any smaller) or minCrop (the limits for every change of size: a row's edge,
-// the edge between two side by side, Fit, Shuffle). As shares of the collage's width, the same at any window size or view
-// zoom. `stay`: see stretch.
-function resizedCrops(tileShares, d, wide, stay) {
-  const crops = tileShares.map(({ crop, extent, share }) => stretch(crop, 1 + d * share / extent, wide, stay));
+// The crops for `tileShares` (from shares) once the edges are d times as far; nothing if that would take a tile under
+// minExtent (one under it already: any smaller) or minCrop (the limits for every change of size: an edge dragged, Fit,
+// Shuffle). As shares of the collage's width, the same at any window size or view zoom. `centered`: each keeps its center,
+// or else its side away from the edge (see resizeDrag).
+function resizedCrops(tileShares, d, wide, centered) {
+  const crops = tileShares.map(({ crop, extent, share }) => stretch(crop, 1 + d * share / extent, wide, centered ? 0.5 : share > 0 ? 0 : 1));
   const fine = tileShares.every(({ extent, share }) => longEnough(extent + d * share, extent)) && crops.every(c => c.w >= minCrop && c.h >= minCrop);
   return fine ? crops : null;
 }
@@ -2461,12 +2507,15 @@ function spansOf({ at, side }) {
 // Whether a tile's own edge (pressed with Option/Alt held) can span to somewhere that fits: if not, it's plain tile there
 // (see Pointer rules).
 function canSpan(edge) { return edge.zone === 'tile edge' && spansOf(edge).some(({ fits }) => fits); }
+// Why a tile's own edge doesn't light up with Option/Alt held (it can't span: see Pointer rules); nothing if it's no edge.
+function whyNoSpan({ zone }) { return zone === 'tile edge' ? "Can't span here" : ''; }
+function spanLabel({ side }) { return isWide(side) ? 'Span columns' : 'Span rows'; }
 // Drag a tile's own `edge`: it stays lit until the edge nearest the pointer is a new one; then a ring round the
 // block as it would be, from its far side to there. Let go and it spans to there. One undo step. It's not allowed where
 // that would make a tile too small.
 function spanDrag(edge, e) {
   unselectAll();   // a gesture of its own, as a press on another tile is
-  const { at, side } = edge, cursor = resizeCursor(edge);
+  const { at, side } = edge, cursor = resizeCursor(edge), label = spanLabel(edge);
   const choices = [{ edge: at.edges[side], block: at.edges, fits: true }, ...spansOf(edge)];   // first, where it is now (no spots)
   const positions = positionsOf();   // worked out once: nothing moves until it's let go
   const boxOfSpan = ({ block, edge: to }) => boxBetween({ ...block, [side]: to }, positions);
@@ -2475,8 +2524,8 @@ function spanDrag(edge, e) {
     const awayFrom = ({ x, y, w, h }) => Math.abs({ left: x - e.clientX, right: x + w - e.clientX, top: y - e.clientY, bottom: y + h - e.clientY }[side]);
     const choice = nearest(choices, choice => awayFrom(boxOfSpan(choice)) + (choice.fits ? 0 : 0.01));   // of those to the same edge, one that fits
     if (!choice.fits) return noEntry('A tile would be too small');
-    if (!choice.spots) return { cursor, mark: edge };
-    return { cursor, mark: { box: boxOfSpan(choice) }, letGo: () => undoable(() => setSpots(choice.spots), { moves: true }) };
+    if (!choice.spots) return { cursor, mark: edge, label };
+    return { cursor, mark: { box: boxOfSpan(choice) }, label, letGo: () => undoable(() => setSpots(choice.spots), { moves: true }) };
   });
 }
 
@@ -3352,16 +3401,16 @@ function showReadout() {
   }
   $('readout').replaceChildren(...texts.map(text => newElement('span', { textContent: text })));
 }
-// Fit: the collage made as much taller or shorter as it's off the height set, like any block (shares), the borders as
-// they are. Each tile changes as when its row's edge is dragged. fitCrops: the tiles' shares (see there) and their crops
-// for that, or nothing if it's too far (also for Shuffle); `stay` as in stretch: Fit keeps their centers.
-function fitCrops(stay = 0.5) {
+// Fit: the collage made as much taller or shorter as it's off the height set, all in proportion (heightTravel), the borders
+// as they are. fitCrops: the tiles' shares (see there) and their crops for that, or nothing if it's too far (also for
+// Shuffle); `centered` as in resizedCrops: Fit keeps their centers.
+function fitCrops(centered) {
   const { size } = settings, d = size.height / size.width - heightOf(positionsOf());
-  const tileShares = shares(collageBlock()), crops = resizedCrops(tileShares, d, false, stay);
+  const tileShares = shares(heightTravel(collageEdges.top, collageEdges.bottom)), crops = resizedCrops(tileShares, d, false, centered);
   return crops && { tileShares, crops };
 }
 $('fit-height').onclick = () => {
-  const heightFit = fitCrops();
+  const heightFit = fitCrops(true);
   if (!heightFit) return say('Too far to fit: change the rows first');
   undoable(() => setCrops(heightFit));
 };
