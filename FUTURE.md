@@ -6,7 +6,7 @@ Known issues, and things to consider later.
 2. **Photos added together can leave one alone**, full width, in the last row.
 3. **Races that need odd timing are left alone.**
 4. **A long-used tab can get slow**; a new tab is fine (browser memory).
-5. **A very thin tile in the collage cuts off its ×** (under about 30 px tall: a thin banner). The × is 24 px, 6 px in from the top. In the tray each tile is the tray's height and at least half as wide, so it's always whole there.
+5. **A very thin tile in the collage cuts off its ×** (under about 30 px tall: a thin banner). The × is 24 px, and there a quarter of the way down. In the tray each tile is the tray's height and at least half as wide, so it's always whole there.
 6. **Opening a collage of big photos takes a moment.** Most of it is decoding the files, which can't be skipped. Ways to cut it: show tiles from the decoded image directly, not through a JPEG copy (about a third of the time, but every photo's pixels held: much more memory); keep screen copies between sessions, so a collage opens fast the second time; show the layout first and fill in the images as they're ready (feels faster, isn't).
 7. **Leaving full screen sometimes sends the window to the Dock** (Edge on a Mac). The cause isn't known: nothing in the app minimizes a window, and waiting between presses of F makes no difference. Not tried in Chrome. If it gets in the way, F could fill the browser window instead, with the tabs and address bar left showing.
 8. **In full screen, the pointer can stay an arrow on a tile** after touching the left edge of the screen (Edge on a Mac), until the next tile or key press. Only its look is wrong. Making the app ask for the hand again as the pointer comes back from the edge didn't help.
