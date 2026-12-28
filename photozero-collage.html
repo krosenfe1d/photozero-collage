@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 11:36 -->
+<!-- 2026-12-28 12:02 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -83,6 +83,7 @@
   :is(.menu, #collage-list) button { display: block; width: 100%; text-align: left;
     &.current { color: var(--accent); } }   /* the size set now, the collage open */
   .menu kbd { float: right; margin-left: 2em; font: inherit; opacity: .6; }   /* an item's shortcut, at its right, dimmed (more when it's grayed) */
+  .untrim-icon { font-size: 20px; line-height: 0; vertical-align: -1px; }   /* the ⤢ on a tile (see .untrim-btn), in the Collage menu and the help */
   /* The Size menus, the collage's and an HTML tile's: what each size is for, then its shape's outline and its name (its
      numbers are in the tooltip), or its numbers if it has no name. An outline as large as fits 24 px; the prints' to one
      scale instead, to tell them apart */
@@ -233,12 +234,12 @@
      while the pointer's near the top (.x-near: see showRule), so the image is left clear */
   #collage .x-btn { top: min(32px, 25%); right: calc(50% - 12px); }
   #collage .tile:not(.x-near) .x-btn { visibility: hidden; }
-  /* On a tile trimmed by its place (.trimmed: see drawTiles), a second one left of it, ⤢, to restore its image; under it, if
-     the tile's too narrow for both */
+  /* On a tile trimmed by its place (.trimmed: see drawTiles), a second one, ⤢, to restore its image: left of the ×, the two
+     centered together; under it, if the tile's too narrow for both */
   .x-btn.untrim-btn { background-image: none; font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
   .tile:not(.trimmed) .x-btn.untrim-btn { display: none; }
-  #collage .untrim-btn { right: calc(50% + 16px); }
-  @container (width < 90px) { #collage .untrim-btn { top: calc(min(32px, 25%) + 28px); right: calc(50% - 12px); } }
+  #collage .untrim-btn { translate: 0 28px; }
+  @container (width >= 90px) { #collage .trimmed .x-btn { translate: 14px; &.untrim-btn { translate: -14px; } } }
   /* The pointer rules' cursor (see setCursor), over every other; the stylesheet's own are for things with only one */
   body.cursor-set, body.cursor-set * { cursor: var(--cursor) !important; }
 
@@ -423,7 +424,7 @@
     <button class="icon" id="undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 9l5 4M4 9h9a5 5 0 0 1 5 5v2"/></svg></button>
     <button class="icon" id="redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 4-5 4m5-4h-9a5 5 0 0 0-5 5v2"/></svg></button>
     <span class="sep"></span>
-    <button id="collage-btn" popovertarget="collage-menu" title="Shuffle the collage's tiles into a new layout, move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
+    <button id="collage-btn" popovertarget="collage-menu" title="Shuffle the collage's tiles into a new layout, restore their images, move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
     <button id="html-tile-btn" title="Make a tile of text or graphics. Apply puts it in the tray">HTML Tile</button>
     <span class="sep"></span>
     <label class="name-above" title="Border width. The number is its width in pixels in the JPEG">Border<span id="border-px"></span><input id="collage-border" type="range" min="0" max="50"></label>
@@ -453,6 +454,7 @@
 </div>
 <div id="collage-menu" class="menu" popover focusgroup="menu">
   <button id="shuffle" title="Shuffle the collage's tiles into a new random layout">Shuffle<kbd>R</kbd></button>
+  <button id="restore-images" title="Restore every tile's image after resizing">Restore images <span class="untrim-icon">⤢</span></button>
   <button id="all-to-tray" title="Move every tile from the collage to the tray">All to tray</button>
   <button id="clear-tray" title="Empty the tray">Clear tray</button>
   <button id="clear-collage" title="Remove every tile from the collage">Clear collage</button>
@@ -513,7 +515,7 @@
     <dt>⌘⇧ drag tile edge</dt><dd>Squeeze and expand: both sides share.</dd>
     <dt>⌘⇧ drag row edge</dt><dd>Move all below: only that row resizes.</dd>
     <dt>Drag just inside tile edge</dt><dd>Shrink the tile, leaving a hole, or span.</dd>
-    <dt><b><span style="font-size: 20px; line-height: 0; vertical-align: -1px">⤢</span></b> on tile</dt><dd>Restore image after resizing.</dd>
+    <dt><b><span class="untrim-icon">⤢</span></b> on tile</dt><dd>Restore image after resizing.</dd>
     <dt>Size</dt><dd>Pick a JPEG size, or type width and target height.</dd>
     <dt>Fit</dt><dd>Fine-tune row heights to target.</dd>
     <dt>Space scroll / pinch / drag over tile</dt><dd>Zoom / pan image. Tap Space to keep it on.</dd>
@@ -533,6 +535,7 @@
     <dt>Show: used</dt><dd>Display used thumbnails, dimmed.</dd>
     <dt>↻</dt><dd>Re-read folder; select new photos.</dd>
     <dt>Collage: Shuffle (R)</dt><dd>New random layout of collage tiles.</dd>
+    <dt>Collage: Restore images</dt><dd>Restore all images after resizing.</dd>
     <dt>Collage: All to tray</dt><dd>Move all tiles to tray.</dd>
     <dt>Collage: Clear tray</dt><dd>Remove everything in tray.</dd>
     <dt>Collage: Clear collage</dt><dd>Remove all tiles; nothing goes to tray.</dd>
@@ -989,6 +992,7 @@ function grayButtons() {
   $('export').disabled = !inCollage || underWay.has('exporting');
   $('all-to-tray').disabled = $('clear-collage').disabled = !inCollage;
   $('shuffle').disabled = imageTiles().length < 2;
+  $('restore-images').disabled = !collageTiles().some(isTrimmed);
   $('clear-tray').disabled = !inTray;
   $('collage-btn').disabled = !inCollage && !inTray;
   $('fit-height').disabled = !inCollage || !settings.size.height;
@@ -2487,11 +2491,11 @@ function nearX(tile, y) {
   const { top, height } = tile.getBoundingClientRect();
   return y < Math.max(top + height / 3, ...[...tile.querySelectorAll('.x-btn')].map(btn => btn.getBoundingClientRect().bottom));
 }
-function lookAgain() {   // in the next frame, or once a slide is over; no edge lit till then
+// In the next frame, or once a slide is over. During one, nothing's shown; else what's shown stays till then, so the cursor
+// doesn't flash.
+function lookAgain() {
   if (trackedMove) return;
-  setCursor();
-  mark(null);
-  if (document.activeViewTransition) showPointerLabel({});   // (else it stays till then, to change at once)
+  if (document.activeViewTransition) setCursor(), mark(null), showPointerLabel({});
   requestAnimationFrame(() => trackedMove || document.activeViewTransition || showRule());
 }
 const keysOf = ({ altKey, ctrlKey, metaKey, shiftKey }) => ({ altKey, ctrlKey, metaKey, shiftKey });
@@ -2841,8 +2845,10 @@ picks.onclick = e => {
 
 // ── Tray and the Collage menu ── the tray: the shortlist along the bottom, one row of tiles, selected and dragged
 // as in the picker and the collage (see Dragging).
-// The Collage menu. Shuffle: see Shuffle. All to tray: the whole collage to the front of the tray, in its order, crops
-// kept. Clear tray, Clear collage: every tile out of it (see removeTiles). Each one undo step.
+// The Collage menu. Shuffle: see Shuffle. Restore images: every tile's ⤢ (see untrim). All to tray: the whole collage to the
+// front of the tray, in its order, crops kept. Clear tray, Clear collage: every tile out of it (see removeTiles). Each one
+// undo step.
+$('restore-images').onclick = () => undoable(() => untrim(collageTiles()));
 $('all-to-tray').onclick = () => undoable(() => place(imageTiles(), { zone: 'tray' }), { moves: true });
 $('clear-tray').onclick = () => undoable(() => removeTiles([...tray.children]), { moves: true });
 $('clear-collage').onclick = () => undoable(() => removeTiles(collageTiles()), { moves: true });

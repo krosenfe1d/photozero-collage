@@ -67,7 +67,7 @@ COVERS = {
     'tray': ['Tray', 'Selection', 'Zones', 'Tray and the Collage menu', 'Sidebar and tray edges'],
     'files': ['<body>', 'Toolbar', 'First screen', 'Collages dialog', 'Folder', 'Messages', 'Notice', 'Collage files', 'Decoding photos', 'HEIC',
               'HTML tiles', 'Collage intro', 'Settings', 'Export'],
-    'sizes': ['<body>', 'Toolbar', 'The collage', 'Crops', 'Pointer rules', 'Edges', 'Resizing', 'Zooming the collage', 'Full screen', 'Settings', 'Keyboard', 'Size'],
+    'sizes': ['<body>', 'Toolbar', 'The collage', 'Crops', 'Pointer rules', 'Edges', 'Resizing', 'Tray and the Collage menu', 'Zooming the collage', 'Full screen', 'Settings', 'Keyboard', 'Size'],
     'actions': ['Selection', 'Zones', 'Shuffle', 'Resizing', 'Tray and the Collage menu', 'Zooming in a tile', 'Keyboard', 'Size'],
     'picker': ['Picker', 'Folder', 'Decoding photos', 'Selection', 'Sidebar and tray edges'],
     'crop': ['<body>', 'Crop editor', 'Texts', 'Crops', 'HTML tiles', 'Pointer rules', 'Zooming in a tile', 'Keyboard', 'Export'],
@@ -1105,6 +1105,14 @@ async def run_group(p, group):
             await settle(); opened = await pg.is_visible('#crop-editor'); await press('Escape'); return opened
         check('a double-click on a tile opens the crop editor, not on its own edge, even if the mouse slips a little', [await double_click(spot) for spot in ('middle', 'tile edge')], [True, False])
 
+        # What's under the pointer is looked at again after a click, a key or a scroll: the cursor stays meanwhile
+        await pg.mouse.move(*await points['row edge']()); await settle()
+        await pg.evaluate("() => { window.cursorGone = 0; new MutationObserver(() => document.body.matches('.cursor-set') || cursorGone++).observe(document.body, { attributeFilter: ['class'] }) }")
+        async def times_gone(step): await pg.evaluate("cursorGone = 0"); await step; await settle(); return await pg.evaluate("cursorGone")
+        async def click_here(): await pg.mouse.down(); await pg.mouse.up()
+        check('on an edge, the cursor never goes, even for a moment, as it’s clicked, a key is pressed or it’s scrolled',
+              [await times_gone(click_here()), await times_gone(pg.keyboard.press('Shift')), await times_gone(pg.mouse.wheel(0, 1))], [0, 0, 0])
+
         # Where a tile's let go: what's highlighted is what changes; where it's already there, neither; where it can't go, no-entry
         async def let_go(place):
             x, y = await place(); from_x, from_y = await points['middle']()
@@ -1647,6 +1655,11 @@ async def run_group(p, group):
         panned_6 = await shown_crop(6)
         await pg.evaluate("setSelection(imageTiles())"); await gesture('⤢ on 7, all selected: the tiles’ whole crops again (6 as panned)', lambda: press_untrim(7),
                       lambda _: awaited(whole_crop(7), shape_7(None), shown_crop(6)), [True, 2.5, panned_6], moves=False)
+        is_off = lambda: pg.is_disabled('#restore-images'); restored = [await layout(), await is_off()]
+        await press('ControlOrMeta+z'); was_off = await is_off(); await pg.evaluate("setSelection(imageTiles().slice(0, 1))")
+        await gesture('Collage ▸ Restore images: the same, whatever’s selected; the item off, until a tile is trimmed', lambda: collage_menu('restore-images'),
+                      lambda _: awaited(layout(), is_off()), restored, moves=False)
+        check('…it was on before that', [restored[1], was_off], [True, False])
         inside = await pg.evaluate("""() => {   // every edge between tiles dragged each way, and back: what shows is never outside the crop, nor squashed; then the whole crop again
             const start = layout(), seen = [];
             for (const at of imageTiles()) for (const side of allSides) for (const d of [-.08, .08]) {
