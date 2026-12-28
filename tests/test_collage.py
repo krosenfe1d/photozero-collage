@@ -898,21 +898,27 @@ async def run_group(p, group):
         # Dividers of two rows made level: one from then on, but with Option
         await arrange([[1, 2], [6, 7], [3, 4, 5]]); await pg.evaluate("main.scrollTo(0, 0); backToOwnCrop(...imageTiles())"); await settle()
         rights = lambda: pg.evaluate(f"[1, 6].map(n => collageTiles().find(tile => ({NUMBER})(tile) === n).sides.right)")
-        async def divider_drag(px, key=None):   # the one right of 6; the bar's length, pointed at
+        LONG = "$('markers').firstChild.offsetHeight"
+        async def divider_drag(px, key=None):   # the one right of 6; the bar's length, pointed at, as the drag starts and at its end
             box = await tile(6).bounding_box(); x, y = box['x'] + box['width'] - at_line, box['y'] + box['height'] / 2
             if key: await pg.keyboard.down(key)
-            await pg.mouse.move(5, 5); await pg.mouse.move(x, y); long = await pg.evaluate("$('markers').firstChild.offsetHeight"); await pg.mouse.down(); await pg.mouse.move(x + px, y, steps=4); await pg.mouse.up(); await settle()
+            await pg.mouse.move(5, 5); await pg.mouse.move(x, y); long = [await pg.evaluate(LONG)]; await pg.mouse.down(); await pg.mouse.move(x + 1, y); long.append(await pg.evaluate(LONG)); await pg.mouse.move(x + px, y, steps=4); long.append(await pg.evaluate(LONG)); await pg.mouse.up(); await settle()
             if key: await pg.keyboard.up(key)
             return long
         apart = await pg.evaluate("(([a, b]) => (a - b) / pxOnPage())", await rights())
-        async def level(_): a, b = await rights(); return [abs(apart) > 10, a == b, (await places())[2]]
-        await gesture('a divider let go a few px from the one in the row above: exactly level', lambda: divider_drag(apart - 3), level, [True, True, True], moves=False)
+        async def level(long): a, b = await rights(); return [abs(apart) > 10, a == b, len(set(long)), (await places())[2]]
+        await gesture('a divider let go a few px from the one in the row above: exactly level; till then only it is lit', lambda: divider_drag(apart - 3), level, [True, True, 1, True], moves=False)
         level_at, both_rows = (await rights())[0], await pg.evaluate("Math.round(screenBox(boundsOf(cut(spotsNow(), false).slice(0, 2).flat())).h)")
-        async def as_one(long): a, b = await rights(); return [abs(long - both_rows) <= 1, a == b != level_at]
+        async def as_one(long): a, b = await rights(); return [all(abs(each - both_rows) <= 1 for each in long), a == b != level_at]
         await gesture('…then they’re one: lit whole, dragged whole', lambda: divider_drag(-40), as_one, [True, True], moves=False)
         await press('ControlOrMeta+z')
-        async def part(long): a, b = await rights(); return [long < both_rows, a == level_at != b]
-        await gesture('…with Option, only the part pointed at', lambda: divider_drag(-40, 'Alt'), part, [True, True], moves=False)
+        async def lit_whole():   # the line under the first row, pointed at: whether the bar is as long as the collage
+            box = await tile(1).bounding_box(); await pg.mouse.move(5, 5); await pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] - at_line)
+            return await pg.evaluate("Math.abs($('markers').firstChild.offsetWidth - screenBox(boundsOf(spotsNow())).w) <= 1")
+        only_part = await with_alt(lit_whole()); await pg.keyboard.down('ControlOrMeta'); await pg.keyboard.down('Shift'); all_below = await with_alt(lit_whole()); await pg.keyboard.up('Shift'); await pg.keyboard.up('ControlOrMeta')
+        check('the line under the first row, crossed by that divider: with Option a bar under that part, with ⌘⇧ too under the whole row, as it all changes', [only_part, all_below], [False, True])
+        async def part(long): a, b = await rights(); return [len(set(long)) == 1 and long[0] < both_rows, a == level_at != b]
+        await gesture('…with Option, only the part pointed at, lit so all through the drag', lambda: divider_drag(-40, 'Alt'), part, [True, True], moves=False)
         await pg.evaluate("text => restore(JSON.parse(text))", as_it_was)
         # Several selected: just inside, their own edges in line go together; on the border, the whole line as ever
         await arrange([[1, 2, 3], [4, 5], [6, 7]]); await pg.evaluate("main.scrollTo(0, 0)"); await settle(); was = (await places())[0]
@@ -929,6 +935,9 @@ async def run_group(p, group):
         await select(1, 3); got.append(await bars_at(3, at_own_edge))
         check('three selected, two of them in line: pointed at just inside, one bar inside those two, their rings gone, the third’s kept; inside one not selected, only it; on the border, a bar under the whole row, not in it; two apart, a bar in each',
               got, [[[[1, 2], True]], [4], [[[3], True]], [[[1, 2, 3], False]], [1, 2, 4], [[[1], True], [[3], True]]])
+        await pg.evaluate("main.scrollTo(0, main.scrollHeight)"); await settle()
+        check('the collage’s bottom edge with Option: a bar under the whole last row, as it all changes', await with_alt(bars_at(6, at_line)), [[[6, 7], False]])
+        await pg.evaluate("main.scrollTo(0, 0)")
         def hole_under(now, *numbers): places_of = [now[str(n)] for n in numbers]; return [min(p[0] for p in places_of), places_of[0][3], max(p[2] for p in places_of), was['1'][3]]
         async def two_up(_): now, holes, filled = await places(); return [changed(was, now), now['1'][3] == now['2'][3] < was['1'][3], holes == [hole_under(now, 1, 2)], filled, await saved_as_is()]
         await select(1, 2); await gesture('two selected, the bottom of one pulled up: both get shorter, one hole under them; none stays selected', lambda: own_edge_drag(2, 'bottom', 0, -80), two_up, [{1, 2}, True, True, True, True], moves=False)

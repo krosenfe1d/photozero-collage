@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 06:56 -->
+<!-- 2026-12-28 08:14 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -2398,9 +2398,14 @@ $('shuffle').onclick = () => undoable(() => {
 }, { moves: true });
 
 // ── Pointer rules ── what the pointer does where it is (see pointerAt): the first of these that applies says the cursor,
-// whether the edge there lights up, and what a press and a double-click do. Nothing else decides any of it. A press on
-// empty space clears the selection, as in Finder; so does one on an edge (see collageHistory), but for a selected tile's own
-// (see edgeDrag).
+// whether the edge there lights up, and what a press and a double-click do. Nothing else decides any of it. The keys held, on
+// an edge: see Edges. Anywhere else, each does one job (this is the one place that says them all):
+//   ⌘/Ctrl       a tile dragged is copied, and in the crop editor, a text; a click adds to the selection, or takes out of it
+//   Shift        a click selects a range; the sidebar's divider dragged sizes the thumbnails
+//   Option/Alt   a drop on a tile, or in empty space, is cropped to fit it, and nothing else moves; × leaves a hole
+//   Space        (held, or tapped to keep it on) a tile's image: dragged, it pans; a scroll or pinch zooms it
+// A press on empty space clears the selection, as in Finder; so does one on an edge (see collageHistory), but for a selected
+// tile's own (see edgeDrag).
 // `edge`: it lights up, its cursor ↕ or ↔ (at a corner, diagonal), and its `label` says what dragging it does with the keys held. The order
 // matters: "between things" is before "a tile, ⌘/Ctrl", as ⌘/Ctrl on an edge squeezes (see dragReach), and only further in on
 // a tile copies: there it has nothing to do with the tile's own edge.
@@ -2421,13 +2426,13 @@ const pointerRules = [
 // between them (`besideItems`: not on a scrollbar), and the keys held. For a press or a double-click, `under` is what was
 // pressed: what that did may have moved things since. At the collage's left, right and top, where there's nothing to resize,
 // a tile's own edge goes on over the border. `tiles`: those whose own edge it is (see selectedInLine; at a corner, just that one).
-// `line`: how far an edge between things goes, the `whole` of it or with Option/Alt only that part (see sidesOnLine).
+// An edge between things: the `whole` of it, or with Option/Alt only that part (see sidesOnLine); `line`: what moves of it (see lineOf).
 function pointerAt(e, under = document.elementFromPoint(e.clientX, e.clientY)) {
   const target = zoneAt(under, e.clientX, e.clientY);
   if (target.zone === 'line edge' && !canResize(target) && !isHole(target.at)) target.zone = 'tile edge';
   if (!onOwnEdge(target)) delete target.cornerSide;
   if (onOwnEdge(target)) target.tiles = target.cornerSide ? [target.at] : selectedInLine(target);
-  if (canResize(target)) target.whole = !e.altKey, target.line = lineOf(spotsNow(), target);
+  if (canResize(target)) target.whole = !e.altKey, target.line = lineOf(spotsNow(), target, dragReach(target, e, spotsNow()));
   return { ...target, item: under?.closest('.tile, .thumbnail'), onX: !!under?.closest('.x-btn'),
            besideItems: !!under?.matches('#collage, #picks, #tray') && !onScrollbar(under, e.clientX, e.clientY), ...keysOf(e) };
 }
@@ -2508,27 +2513,36 @@ ondblclick = e => {
   ruleFor(p)?.doubleClick?.(p, e);
 };
 
-// ── Edges ── A 'line edge' (see Zones) is between things: rows, or things side by side, as far as tiles are level along it,
-// across any crossing; with Option/Alt, only the part pointed at (see sidesOnLine). Drag it and what's behind it grows by as
-// much as what's ahead shrinks, so nothing else moves; or one of the collage's own rows changes alone and moves all below it
-// (see rowPushing). The keys held say which, and how far from the edge the change reaches (see dragReach); a label says so.
-// The collage's own edges aren't resized, but its bottom is: its height is free.
-// Just inside a tile is its own edge, a 'tile edge': dragged, only that tile changes, or if it's selected, all those selected
-// with that edge in line. Pulled in, it leaves a hole; pushed out, it spans, and what's in the way makes room (see sideMoved).
-// Where two of its own edges meet, that corner lights up: dragged, only that tile gets bigger or smaller, in proportion, its
-// crop kept (see ownEdgesMoved).
-// Everything dragged catches on the lines it meets (see stopsOf).
+// ── Edges ── What dragging an edge does, by where it's pressed and the keys held. This is the one place that says it: other
+// comments say how it's done, and the docs point here. In quotes, the label shown (see edgeLabel).
+//   A divider, the line between tiles (a 'line edge': see Zones), as far as tiles are level along it, across any crossing:
+//     no key         'Move divider': the tiles touching it, on both sides, trade space; nothing else changes
+//     Shift          the same, 'images centered'
+//     ⌘/Ctrl         'Squeeze ahead': all those in line ahead of it, the way it's dragged, give way to the ones touching it behind.
+//                    Images centered
+//     ⌘/Ctrl+Shift   'Squeeze and expand': all those in line on both sides share it. Or between the collage's own rows, 'Move
+//                    all below': only the row above changes, and the collage's height with it. Images centered
+//     Option/Alt     'Move only this part': no further than the crossings either side of the pointer (with none, it's 'Move
+//                    divider'); with ⌘/Ctrl too, what that part squeezes. It changes nothing in 'Move all below'
+//   The collage's bottom edge: 'Resize last row', and the collage's height with it. ⌘/Ctrl and Option/Alt change nothing. Its
+//   other edges aren't resized.
+//   A tile's own edge, just inside it (a 'tile edge'): 'Move edge': only that tile, or if it's selected, all those selected
+//   with that edge in line. Pulled in, it leaves a hole: a divider never does. Pushed out, what's in the way makes room (see
+//   sideMoved): a neighbor no longer than it as for a divider, so there the two do the same; a longer one is spanned, cropped
+//   to one side of it.
+//   Shift: images centered. Option/Alt changes nothing; nor does ⌘/Ctrl once it's dragged (held at the press, it copies the tile).
+//   A tile's corner, where two of its own edges meet: 'Resize in proportion': only that tile, its crop kept. Keys as on its own edge.
+//   All of them: keys can be pressed or let go during the drag; it catches on the lines it meets (see stopsOf); Esc calls it
+//   off. A double-click shows the own crops again of the tiles the edge resizes with no key held (or with Option/Alt, with
+//   just that).
 function canResize({ zone, at, side }) { return zone === 'line edge' && (side === 'bottom' || !isCollageEdge({ at, side })); }
 const edgeCatch = 6;   // px on screen from a line that what's dragged catches on it
 function onOwnEdge({ zone }) { return zone === 'tile edge'; }
 const selectedInLine = ({ at, side }) => at.matches('.selected') ? selected(collage).filter(tile => isLevel(tile.sides[side], at.sides[side])) : [at];
 const isCollageEdge = ({ at, side }, spots = spotsNow()) => isLevel(spotOf(at, spots)[side], boundsOf(spots)[side]);   // the collage's own, there
-// A double-click shows the own crops again of the tiles that dragging the edge resizes, whatever keys are held.
 function ownCropsAt(edge) { undoable(() => backToOwnCrop(...tilesAt(spotsNow(), edge, 'neighbors'))); }
-// How far a drag's change reaches: only the tiles touching the edge; with ⌘/Ctrl, all those ahead of it, the way it's
-// dragged (`before` it or `after`), for the ones touching it behind; with Shift too, all those on both sides. At the
-// collage's bottom there's nothing below, so ⌘/Ctrl changes nothing; nor on a tile's own edge, which no other shares.
-// `spots`: as for edgeLabel.
+// How far a drag's change reaches, by the keys held: only the tiles touching the edge ('neighbors'), those in line `before` it
+// or `after`, by the way it's dragged, or `both`. `spots`: as for edgeLabel.
 const dragReach = (edge, e, spots, d = 0) => !commandKey(e) || onOwnEdge(edge) || edge.side === 'bottom' && isCollageEdge(edge, spots) ? 'neighbors' : e.shiftKey ? 'both' : d < 0 ? 'before' : 'after';
 // The row (its spots) that changes alone, pushing what's below, so the collage's height changes: the one above an edge
 // between the collage's own rows, with 'both'; at the collage's bottom, the last, with any reach. Else none.
@@ -2538,12 +2552,16 @@ function rowPushing(spots, { at, side }, reach) {
   if (reach === 'both' || row === rows.at(-1)) return row;
 }
 // An edge between things, to resize: the sides on it (see lineFrom), across any crossing; or if it isn't `whole`, only as far as
-// they meet along their length. And the strip along it. (For a drop, one up and down ends at a crossing: see edgesOf.)
+// they meet along their length. (For a drop, one up and down ends at a crossing: see edgesOf.)
 function sidesOnLine(spots, { at, side, whole = true }) {
   const sides = spots.flatMap(spot => nearFar(isWide(side)).map(side => ({ spot, side })));
   return lineFrom(sides.find(one => one.spot.tile === at && one.side === side), sides, whole ? -slack : slack);
 }
-const lineOf = (spots, edge) => ({ ...boundsOf(sidesOnLine(spots, edge).map(({ spot }) => spot)), [edge.side]: spotOf(edge.at, spots)[edge.side] });
+// The strip along what moves with it (see edgeRate): what's lit is what moves.
+function lineOf(spots, edge, reach) {
+  const { at, side } = edge, here = spotOf(at, spots)[side], rate = edgeRate(spots, edge, reach);
+  return { ...boundsOf(spots.filter(spot => nearFar(isWide(side)).some(side => isLevel(spot[side], here) && rate(spot, side)))), [side]: here };
+}
 const isPart = (spots, edge) => !edge.whole && sidesOnLine(spots, edge).length < sidesOnLine(spots, { ...edge, whole: true }).length;
 // What dragging an edge does, in words, with the keys held (`e`'s). `spots`: at the press, once it's dragged (a hole closed up
 // is gone since).
@@ -2563,18 +2581,17 @@ function headingOf({ at, side, cornerSide }) {
 }
 // How far along its `heading` an edge is at each of the lines it catches on (see linesMet).
 function stopsOf(spots, edge, heading, reach) {
-  const own = onOwnEdge(edge), strips = own ? spots.filter(({ tile }) => edge.tiles.includes(tile)) : [lineOf(spots, edge)], from = spotOf(edge.at, spots);
+  const own = onOwnEdge(edge), strips = own ? spots.filter(({ tile }) => edge.tiles.includes(tile)) : [lineOf(spots, edge, reach)], from = spotOf(edge.at, spots);
   const movesToo = own ? undefined : edgeRate(spots, edge, reach);
   return Object.entries(heading).flatMap(([side, rate]) => strips.flatMap(strip => linesMet(spots, strip, side, movesToo)).map(line => (line - from[side]) / rate));
 }
 // An edge dragged, one between things (see edgeMoved) or a tile's own (see ownEdgesMoved): the tiles it changes get wider or
 // narrower, each keeping its height (or taller or shorter, each keeping its width), always worked out from how they were at
-// the press. Each crop stretches steadily, never jumping (a double-click on the edge shows the tiles' own crops). With no key
-// held the edge slides over the tiles: each keeps its side away from the edge where it was (its top or left before the edge,
-// its bottom or right after it). With Shift or, between things, ⌘/Ctrl they keep their centers instead. The keys can be
-// pressed or let go during the drag: the tiles that no longer change go back to how they were at the press; so do all with
-// Esc, which calls it off. While it's dragged, every tile it changes shows its size in the JPEG (`.resizing`). A press on a
-// selected tile's own edge that resizes nothing leaves the selection as it was: a double-click there is for all of them.
+// the press, so those that no longer change as the keys do go back to that. Each crop stretches steadily, never jumping: the
+// edge slides over the tiles, each keeping its side away from the edge where it was (its top or left before the edge, its
+// bottom or right after it), or centered, its center. While it's dragged, every tile it changes shows its size in the JPEG
+// (`.resizing`). A press on a selected tile's own edge that resizes nothing leaves the selection as it was: a double-click
+// there is for all of them.
 function edgeDrag(edge, e) {
   const { at, side } = edge, selectionBefore = onOwnEdge(edge) && at.matches('.selected') ? selected() : [];
   collageHistory.beginStep();
@@ -2596,7 +2613,7 @@ function edgeDrag(edge, e) {
     if (!after) return;   // as far as it goes (the label too: it says what's shown)
     setSizes(after);
     showSizes([...tilesAt(spots, edgeNow, reach), ...tilesResized(spots, after)]);
-    mark(!at.isConnected ? null : onOwnEdge(edge) ? edge : { ...edge, line: lineOf(spotsNow(), { at, side }) });   // (a hole closed up is gone; level with another, they're one)
+    mark(!at.isConnected ? null : onOwnEdge(edge) ? edge : { ...edge, line: { ...lineOf(spots, edgeNow, reach), [side]: at.sides[side] } });   // what moves, as at the press, even while it's level with another (a hole closed up is gone)
     showPointerLabel({ label: edgeLabel(edgeNow, e, spots), atOnce: true }, e);
   }, e => {
     cancelDrag = null;
