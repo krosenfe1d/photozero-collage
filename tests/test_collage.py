@@ -1403,8 +1403,9 @@ async def run_group(p, group):
             async def drag_frame(dy): frame = await pg.locator('#text-frame').bounding_box(); return await drag_by(frame['x'] + 30, frame['y'] + 1, 0, dy)
             shadow_drawn = lambda: pg.evaluate("getComputedStyle(textWritten()).textShadow")
             await start_text(.2); before = len(await all_texts())   # (not the new one, still empty)
-            await pg.keyboard.type('Os'); await pg.evaluate("$('text-center').checked && $('text-center').click()"); await pg.click('#center-in-crop')
-            centered = await pg.evaluate("(({ x, w, center }) => [Math.abs(x + w / 2 - cropBox.x - cropBox.w / 2) < .001, center])(textWritten().text)"); await pg.keyboard.type('lo')
+            await pg.keyboard.type('Os'); await pg.evaluate("$('text-center').checked && $('text-center').click()"); await pg.click('#center-across')
+            centered = await pg.evaluate("(({ x, w, center }) => [Math.abs(x + w / 2 - cropBox.x - cropBox.w / 2) < .001, center])(textWritten().text)"); await pg.click('#center-down')
+            centered.append(await pg.evaluate("(([text, crop]) => Math.abs(text - crop) < 1)([textWritten(), $('crop-box')].map(el => { const { top, height } = el.getBoundingClientRect(); return top + height / 2; }))")); await pg.keyboard.type('lo')
             none = await shadow_drawn(); await pg.click('label:has(#text-shadow-on)'); shadows = [none]
             for color in ('#ffffff', '#000000'):
                 await pg.evaluate("color => { $('text-color').value = color; $('text-color').dispatchEvent(new Event('input', { bubbles: true })) }", color); shadows.append(await shadow_drawn())
@@ -1416,9 +1417,9 @@ async def run_group(p, group):
             after = [len(await all_texts()) - before, await pg.evaluate("!textWritten()"), await pg.is_visible('#text-look'), await pg.is_visible('#crop-editor')]
             await close_editor()
             return [centered, len(set(shadows)) == 3 and none == 'none', [left['content'], dragged['content']], left['shadow'] and dragged['shadow'], left['x'] == dragged['x'] and left['y'] < dragged['y'], drawn, three, x_shown, after]
-        check('a text: ↔ puts it in the middle of the crop, its lines not centered, and typing goes on; its shadow on, another behind light letters than behind dark ones, in the tile’s picture too; '
+        check('a text: ↔ and ↕ put it in the middle of the crop, its lines not centered, and typing goes on; its shadow on, another behind light letters than behind dark ones, in the tile’s picture too; '
               '⌘-dragged, as it’s written or not, it leaves a copy where it was; its ×, there with the pointer on it but not as it’s written, takes out only it, the editor still open', await text_tools(),
-              [[True, False], True, ['Oslo', 'Oslo'], True, True, 2, 3, [True, False, False], [2, True, False, True]])
+              [[True, False, True], True, ['Oslo', 'Oslo'], True, True, 2, 3, [True, False, False], [2, True, False, True]])
         async def text_tilted():
             box = pg.locator('.text-box >> nth=-1'); drawn_at = lambda: box.evaluate("box => getComputedStyle(box).rotate"); kept = lambda: pg.evaluate("textsShown().at(-1).angle")
             await start_text(.3); before = await pg.evaluate("textsShown()?.length ?? 0"); await pg.keyboard.type('Tilted'); await pg.click('#text-angle'); await pg.keyboard.type('-30'); seen = [await drawn_at()]
@@ -1431,6 +1432,21 @@ async def run_group(p, group):
             return seen
         check('a text’s angle: tilted as it’s set, upright as it’s written in, tilted again once done, in the tile’s picture and as HTML too; its × takes it out', await text_tilted(),
               ['-30deg', 'none', '-30deg', -30, True, True, True])
+        async def text_turned():
+            box = pg.locator('.text-box >> nth=-1'); near = lambda one, other: all(abs(a - b) < 1 for a, b in zip(one, other))
+            start = lambda: box.evaluate("box => { const { right, top } = box.getBoundingClientRect(); return [right, top] }")   # its top left, a quarter turn clockwise
+            middles = lambda: pg.evaluate("[$('text-boxes').lastChild, $('crop-box')].map(el => { const { x, y, width, height } = el.getBoundingClientRect(); return [x + width / 2, y + height / 2] })")
+            async def write_again(): at = await box.bounding_box(); await pg.mouse.click(at['x'] + at['width'] / 2, at['y'] + at['height'] / 2)
+            async def handle_in(): at = await pg.locator('#text-frame i').bounding_box(); await drag_by(at['x'] + at['width'] / 2, at['y'] + at['height'] / 2, -at['width'], 0)
+            await start_text(.3); await pg.keyboard.type('Skating'); await pg.fill('#text-angle', '90'); await pg.click('#center-down'); await pg.click('#center-across'); await press('Escape')
+            centered = near(*await middles()); was = await start(); stays = []
+            for change in (lambda: pg.keyboard.type(' on ice'), lambda: pg.fill('#text-size', '30'), handle_in):
+                await write_again(); await change(); await press('Escape'); stays.append(near(await start(), was))
+            await close_editor()
+            return centered, stays
+        centered, stays = await text_turned()
+        check('a text turned, ↕ and ↔ clicked straight from its angle box: it’s in the middle of the crop as it’s seen', centered, True)
+        check('a text turned: more words, another size, its right edge dragged: its start stays where it was', stays, [True] * 3)
         async def crop_smaller(): grip = await pg.locator('#crop-box [data-grip=se]').bounding_box(); await drag_by(grip['x'] + 5, grip['y'] + 5, -60, -40)   # in the crop editor
         async def editor_undone():
             now = lambda: pg.evaluate("JSON.stringify([textsShown(), cropBox])"); steps = await pg.evaluate("collageHistory.undos.length")
