@@ -1502,8 +1502,8 @@ async def run_group(p, group):
             return [cropped != was, zoomed, kept, back, undone, reset, ticked]
         check('Crop zoom: the image larger, no grips, a drag leaves the crop as it is; unticked, as before, and ⌘Z right after undoes the crop; Reset with it ticked shows the whole image; the editor opened again, not ticked',
               await crop_zoomed(), [True, [True, False], True, [True, True], True, [True, True], False])
-        async def auto_crop():   # the collage 10% lower, all trimmed
-            before = await layout(); tag = lambda: pg.is_visible('#adopt-auto-crop')
+        async def tile_view():   # the collage 10% lower, all trimmed
+            before = await layout(); tag = lambda: pg.is_visible('#adopt-tile-view')
             now = lambda: tile(k).evaluate("tile => JSON.stringify([tile.crop, tile.sides])")
             untrimmed = await tile(k).evaluate("tile => { undoable(() => restoreImages(imageTiles())); return isTrimmed(tile) }"); await open_editor(tile(k)); tags = [await tag()]; await close_editor()
             trimmed = await tile(k).evaluate("tile => { const spots = spotsNow(); undoable(() => setSpots(withCenters(spots, movedBy(spots, false, tallerRate(spots), -.1 * heightOf(spots)), true))); return isTrimmed(tile) }")
@@ -1511,16 +1511,16 @@ async def run_group(p, group):
             await start_text(.5); await pg.keyboard.type('Oslo'); await press('Escape'); await pg.click('#apply'); await settle(); text_only = [await now() == was, await tile(k).evaluate("tile => tile.texts.at(-1).content")]
             shown = await tile(k).evaluate("tile => JSON.stringify(shownCrop(tile))"); sides = await tile(k).evaluate("tile => JSON.stringify(tile.sides)")
             await open_editor(tile(k)); await pg.click('#crop-zoom'); tags.append(await tag()); await pg.click('#crop-zoom'); await crop_smaller(); tags.append(await tag())
-            await pg.click('#adopt-auto-crop'); tags.append(await tag()); taken = [await pg.evaluate("JSON.stringify(cropBox)") == shown]
-            await press('ControlOrMeta+z'); tags.append(await tag()); await pg.click('#adopt-auto-crop'); await pg.click('#apply'); await settle()
+            await pg.click('#adopt-tile-view'); tags.append(await tag()); taken = [await pg.evaluate("JSON.stringify(cropBox)") == shown]
+            await press('ControlOrMeta+z'); tags.append(await tag()); await pg.click('#adopt-tile-view'); await pg.click('#apply'); await settle()
             taken += [await tile(k).evaluate("tile => JSON.stringify(tile.crop)") == shown, await tile(k).evaluate("tile => JSON.stringify(tile.sides)") == sides, await tile(k).evaluate("tile => !isTrimmed(tile)")]
             await press('ControlOrMeta+z'); await settle(); again = await now()   # (trimmed again)
-            await open_editor(tile(k)); await pg.click('#discard-auto-crop'); dropped = [await tag(), await pg.evaluate("cropToShow() === cropBox")]
-            await press('ControlOrMeta+z'); dropped.append(await tag()); await pg.click('#discard-auto-crop'); await pg.click('#apply'); await settle()
+            await open_editor(tile(k)); await pg.click('#discard-tile-view'); dropped = [await tag(), await pg.evaluate("cropToShow() === cropBox")]
+            await press('ControlOrMeta+z'); dropped.append(await tag()); await pg.click('#discard-tile-view'); await pg.click('#apply'); await settle()
             dropped += [await tile(k).evaluate("(tile, was) => JSON.stringify(tile.crop) === JSON.stringify(JSON.parse(was)[0])", again), await tile(k).evaluate("tile => isTrimmed(tile)")]
             await restore_to(before); return [untrimmed, trimmed, tags, text_only, taken, dropped]
         check('the crop editor on a trimmed tile: what shows is marked, with ✓ and ×, in Crop zoom and with the crop box changed too; a text written: Apply leaves the crop and the place; ✓ makes it the crop and nothing moves; '
-              '× drops it, and the tile shows its whole crop; ⌘Z takes either back', await auto_crop(), [False, True, [False, True, True, True, False, True], [True, 'Oslo'], [True] * 4, [False, True, True, True, False]])
+              '× drops it, and the tile shows its whole crop; ⌘Z takes either back', await tile_view(), [False, True, [False, True, True, True, False, True], [True, 'Oslo'], [True] * 4, [False, True, True, True, False]])
         copied = await tile(k).evaluate("""async tile => { const before = layout(), squeeze = () => { const spots = spotsNow(); setSpots(withCenters(spots, movedBy(spots, false, tallerRate(spots), -.1 * heightOf(spots)), true)) };
             const drawnRight = tile => { const { x, y, w, h } = shownCrop(tile), at = side => parseFloat(tile.image.style[side]);
               return Math.abs(at('width') - 100 / w) < .01 && Math.abs(at('height') - 100 / h) < .01 && Math.abs(at('left') + 100 * x / w) < .01 && Math.abs(at('top') + 100 * y / h) < .01 };
@@ -1547,7 +1547,7 @@ async def run_group(p, group):
         page_changed = await pg.evaluate("""async () => { const before = layout(), seen = [];
             restore(inPlaces({ rows: [[{ htmlTile: 'HTML 1', html: 'x' }, { photoTile: './photo 1.jpg' }]] }));
             const spots = spotsNow(), tile = collageTiles()[0]; setSpots(withCenters(spots, movedBy(spots, false, tallerRate(spots), -.1 * heightOf(spots)), true));
-            const now = () => [!$('auto-crop').hidden, cropToShow() === cropBox];
+            const now = () => [!$('tile-view').hidden, cropToShow() === cropBox];
             openCropEditor(tile); while (!$('crop-editor').open) await new Promise(done => setTimeout(done, 10));
             seen.push(isTrimmed(tile), ...now());
             $('page-w').value = tile.page.width / 2; $('redraw').click(); seen.push(...now()); $('apply').disabled = false; $('apply').click(); seen.push(isTrimmed(tile));
@@ -1711,7 +1711,7 @@ async def run_group(p, group):
             await restore_to(before); await tile(6).evaluate("tile => setShown(Object.assign(tile, { crop: { x: .2, y: .2, w: .5, h: .5 } }), { zoom: 2 })")   # cropped, and zoomed in
             await tile(6).scroll_into_view_if_needed(); await pan(6, 200, 200); seen.append(json.loads(await shown())['x'] == .2); await pan(6, 20, 0); stamped = await tile(6).evaluate("tile => [JSON.stringify(shownCrop(tile)), JSON.stringify(tile.sides)]")
             await open_editor(tile(6))
-            await pg.click('#adopt-auto-crop'); await pg.click('#apply'); await settle(); seen.append(await tile(6).evaluate("tile => [JSON.stringify(tile.crop), JSON.stringify(tile.sides)]") == stamped); seen.append(await tile(6).evaluate("tile => tile.zoom"))
+            await pg.click('#adopt-tile-view'); await pg.click('#apply'); await settle(); seen.append(await tile(6).evaluate("tile => [JSON.stringify(tile.crop), JSON.stringify(tile.sides)]") == stamped); seen.append(await tile(6).evaluate("tile => tile.zoom"))
             await restore_to(before); await tile(7).scroll_into_view_if_needed(); return seen
         check('zooming out on a trimmed tile with no more to show: no change; panned and zoomed: the crop is as it was; an edge moved and back, or saved and opened: the same view; Shuffle keeps the zoom; ⤢ shows the whole crop, in the tray too; '
               'panned no further than the crop; ✓ in the crop editor makes what shows the crop, and nothing moves', await zoom_and_pan(), [True] * 12 + [1])

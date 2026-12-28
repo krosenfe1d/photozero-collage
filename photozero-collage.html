@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 16:49 -->
+<!-- 2026-12-28 16:52 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -329,11 +329,11 @@
   #crop-image { display: block; max-width: 100%; max-height: var(--image-height); }
   #crop-layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* its HTML, over the image */
   #shade { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the grips; over the texts */
-  #crop-hole, #crop-box, #auto-crop { position: absolute; left: calc(var(--crop-x) * 100%); top: calc(var(--crop-y) * 100%); width: calc(var(--crop-w) * 100%); height: calc(var(--crop-h) * 100%); }   /* (see placeCrop) */
+  #crop-hole, #crop-box, #tile-view { position: absolute; left: calc(var(--crop-x) * 100%); top: calc(var(--crop-y) * 100%); width: calc(var(--crop-w) * 100%); height: calc(var(--crop-h) * 100%); }   /* (see placeCrop) */
   /* What the tile shows of its crop, dashed, with ✓ and × in its top corners, clear of the crop box's grips */
-  #auto-crop { box-sizing: border-box; z-index: 3; border: 1px dashed #fff; pointer-events: none; }
-  #auto-crop .x-btn { display: block; top: 10px; right: 10px; pointer-events: auto; }
-  #auto-crop #adopt-auto-crop { right: auto; left: 10px; background-image: none; &::before { content: '✓'; } }
+  #tile-view { box-sizing: border-box; z-index: 3; border: 1px dashed #fff; pointer-events: none; }
+  #tile-view .x-btn { display: block; top: 10px; right: 10px; pointer-events: auto; }
+  #tile-view #adopt-tile-view { right: auto; left: 10px; background-image: none; &::before { content: '✓'; } }
   #crop-hole { box-shadow: 0 0 0 100vmax #000a; }
   #crop-box { box-sizing: border-box; border: 1px solid #fff; cursor: move;
     &.whole { cursor: text; }   /* nothing to move: a click types */
@@ -350,7 +350,7 @@
     &.preview {   /* a photo previewed: just it, as big as fits, and × */
       #image-area { display: contents; }
       #stage { max-width: none; }
-      :is(#crop-layer, #shade, #crop-box, #auto-crop, #text-layer, #type-hint, #html-pane, #html-toggle, label:has(#crop-zoom), #reset-crop, #apply) { display: none; } }
+      :is(#crop-layer, #shade, #crop-box, #tile-view, #text-layer, #type-hint, #html-pane, #html-toggle, label:has(#crop-zoom), #reset-crop, #apply) { display: none; } }
     /* Crop zoom: only the crop, as large as fits: the image enlarged, shifted to center the crop across, and clipped to it */
     &:has(#crop-zoom:checked) {
       #image-area { grid-template-columns: 100%; container-type: inline-size; overflow: clip; }
@@ -685,7 +685,7 @@
           <i data-grip="nw"></i><i data-grip="n"></i><i data-grip="ne"></i><i data-grip="e"></i>
           <i data-grip="se"></i><i data-grip="s"></i><i data-grip="sw"></i><i data-grip="w"></i>
         </div>
-        <div id="auto-crop" hidden><button class="x-btn" id="adopt-auto-crop" title="Adopt the auto-crop"></button><button class="x-btn" id="discard-auto-crop" title="Discard the auto-crop"></button></div>
+        <div id="tile-view" hidden><button class="x-btn" id="adopt-tile-view" title="Crop to tile view"></button><button class="x-btn" id="discard-tile-view" title="Discard tile view"></button></div>
         <div id="text-layer"><div id="text-boxes"></div><div id="text-frame"><i data-grip="e"></i></div></div>
         <div id="type-hint">Click anywhere to type</div>
       </div>
@@ -3072,15 +3072,15 @@ function fitToScreen() {
 }
 
 // ── Crop editor ── the whole image with a box: drag inside it to move, its grips to resize. The tile takes its shape. If the
-// tile shows only part of its crop (see Crops), that part is dashed, the auto-crop: ✓ makes it the crop box, × drops it, for the
+// tile shows only part of its crop (see Crops), that part is dashed, the tile view: ✓ makes it the crop box, × drops it, for the
 // whole crop. Its HTML (and an HTML tile's page: size and color) is in a pane beside it, open to start if it has any, or it's
 // an HTML tile. ↻ draws them, and so does any change to the crop box (a photo's HTML is laid out on it), but not typing
 // (half-typed HTML would show). A click outside doesn't close it: what's been typed would be lost. Apply: the crop box is
-// the tile's crop, and its place takes that shape, unless the auto-crop's kept (see cropToShow); a new tile (from HTML Tile,
+// the tile's crop, and its place takes that shape, unless the tile view's kept (see cropToShow); a new tile (from HTML Tile,
 // not yet placed) goes to the front of the tray; one undo step. × or Esc: nothing kept, a new tile dropped. The same dialog
 // previews a thumbnail's photo. Crop zoom shows only the crop, to see it and write on it, not to change it; not ticked to start.
 let editing, cropBox;   // the tile being cropped, and the crop box as edited ({x, y, w, h} fractions; a new one on each change)
-let autoCrop;   // what the tile shows, if it's only part of its crop: as the editor opened, until it's adopted or discarded (then none)
+let tileView;   // what the tile shows, if it's only part of its crop: as the editor opened, until it's adopted or discarded (then none)
 let openedWith;   // the crop box and page size it opened with (see boxAndPage)
 function openCropEditor(tile) {
   editing = tile;
@@ -3089,8 +3089,8 @@ function openCropEditor(tile) {
   $('html-text').value = tile.html;
   pageToPane(tile.page ?? newPage());
   showTexts(tile);
-  autoCrop = showsPart(tile) ? shownCrop(tile) : null;
-  placeCrop($('auto-crop'), autoCrop);
+  tileView = showsPart(tile) ? shownCrop(tile) : null;
+  placeCrop($('tile-view'), tileView);
   openedWith = boxAndPage(tile.crop);
   setCropBox(tile.crop);
   editorHistory.setBaseline();
@@ -3136,7 +3136,7 @@ function pageInPane() {
 // The page the HTML in the pane is laid out on: an HTML tile's, or a photo tile's, the shape of what it will show (see htmlCropOf).
 const htmlPage = () => pageInPane() ?? { width: pageWidth, height: pageWidth / cropShape(editing, cropToShow()) };
 $('redraw').onclick = () => {
-  $('auto-crop').hidden = !autoCrop;
+  $('tile-view').hidden = !tileView;
   placeCrop($('crop-editor'), $('crop-zoom').checked ? cropToShow() : cropBox);
   makeImages({ image: $('crop-image'), layer: $('crop-layer'), html: $('html-text').value,
     page: pageInPane(), photoRatio: editing.photoRatio }, cropToShow());
@@ -3214,10 +3214,10 @@ ${requestWritten()}`);
   $('copy-ai-prompt').style.minWidth = `${$('copy-ai-prompt').getBoundingClientRect().width}px`;
   $('copy-ai-prompt').textContent = 'Copied ✓';
 };
-// What the tile will show once Apply's clicked: the auto-crop, as long as the crop box and an HTML tile's page size are as the
+// What the tile will show once Apply's clicked: the tile view, as long as the crop box and an HTML tile's page size are as the
 // editor opened; or else the crop box.
 const boxAndPage = box => JSON.stringify([box, $('page-w').value, $('page-h').value]);
-const cropToShow = () => autoCrop && boxAndPage(cropBox) === openedWith ? autoCrop : cropBox;
+const cropToShow = () => tileView && boxAndPage(cropBox) === openedWith ? tileView : cropBox;
 // A crop as the stylesheet has it, for what's placed by it in `el`.
 const placeCrop = (el, crop) => { for (const side in crop) el.style.setProperty(`--crop-${side}`, crop[side]); };
 // The crop box is `box` now: the only place it changes. All of it is drawn again.
@@ -3242,7 +3242,7 @@ function cropBoxDragged({ x, y, w, h }, grip, dx, dy) {
 $('stage').onpointerdown = e => {
   $('type-hint').hidden = true;
   if (e.target.closest('[contenteditable]')) return;   // Chrome's own caret and selection
-  if (e.target.matches('.x-btn')) return finishText();   // its click deletes its text (or is the auto-crop's)
+  if (e.target.matches('.x-btn')) return finishText();   // its click deletes its text (or is the tile view's)
   const textBox = $('text-frame').contains(e.target) ? textWritten() : e.target.closest('.text-box');
   if (!textBox && textWritten()) return finishText();
   if (!textWritten()) document.activeElement.blur();   // out of the HTML text box, say: ⌘Z is for the image now
@@ -3263,19 +3263,19 @@ $('stage').onpointerdown = e => {
   });
 };
 $('reset-crop').onclick = () => setCropBox(wholeCrop);
-$('adopt-auto-crop').onclick = () => {
-  const box = autoCrop;
-  autoCrop = null;
+$('adopt-tile-view').onclick = () => {
+  const box = tileView;
+  tileView = null;
   setCropBox(box);
 };
-$('discard-auto-crop').onclick = () => {
-  autoCrop = null;
+$('discard-tile-view').onclick = () => {
+  tileView = null;
   $('redraw').onclick();
 };
 $('crop-zoom').onchange = $('redraw').onclick;
 $('apply').onclick = () => {
   finishText();
-  const page = pageInPane(), texts = textsShown(), unplaced = !editing.isConnected, kept = cropToShow() === autoCrop;   // unplaced: a new tile, from HTML Tile
+  const page = pageInPane(), texts = textsShown(), unplaced = !editing.isConnected, kept = cropToShow() === tileView;   // unplaced: a new tile, from HTML Tile
   $('crop-editor').close();
   undoable(() => {
     // (a stand-in edited is an HTML tile as any other from then on)
@@ -3286,12 +3286,12 @@ $('apply').onclick = () => {
   }, { moves: unplaced });
 };
 // The editor's own undo and redo, until it's closed (see undoHistory; Apply is one step of the collage's), of all that
-// Apply keeps: the texts, the crop box, the auto-crop, and what's in the HTML pane's boxes. A step starts as it opens, and with every
+// Apply keeps: the texts, the crop box, the tile view, and what's in the HTML pane's boxes. A step starts as it opens, and with every
 // press; not while a text is written in: ⌘Z is Chrome's then, for the typing (and in the HTML text box and number boxes).
 const paneIds = ['html-text', 'page-w', 'page-h', 'page-color'];
-const editorHistory = undoHistory(() => JSON.stringify([textsShown() ?? [], cropBox, paneIds.map(id => $(id).value), autoCrop]), before => {
+const editorHistory = undoHistory(() => JSON.stringify([textsShown() ?? [], cropBox, paneIds.map(id => $(id).value), tileView]), before => {
   const [texts, box, pane, offered] = JSON.parse(before);
-  autoCrop = offered;
+  tileView = offered;
   $('text-boxes').replaceChildren(...texts.map(textBoxFrom));
   paneIds.forEach((id, n) => $(id).value = pane[n]);
   setCropBox(box);
