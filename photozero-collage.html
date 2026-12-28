@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-27 23:12 -->
+<!-- 2026-12-28 06:56 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1894,6 +1894,11 @@ function autoScroll(e) {
 // A hole has no edge of its own. On a small tile the edges reach at most a quarter of its width or height, whichever is less,
 // so it keeps a middle.
 const outerEdge = 8, ownEdge = 24;   // px in from a tile's edge: the whole row's or stack's edge; then this tile's own
+// How far in from its edges a tile's edges reach, in px on screen.
+function edgesReach(tile) {
+  const { w, h } = boxOf(tile);
+  return Math.min(isHole(tile) ? outerEdge : outerEdge + ownEdge, Math.min(w, h) / 4);
+}
 function zoneAt(under, x, y) {
   const all = collageTiles();
   if (under?.closest('#picker')) return { zone: 'sidebar' };
@@ -1904,19 +1909,20 @@ function zoneAt(under, x, y) {
   const [tile, r] = nearest(all.map(each => [each, each.getBoundingClientRect()]), ([, rect]) => away(rect));
   // Distances in from each edge (on the border, the edge facing the pointer is the one below 0)
   const distances = Object.entries({ left: x - r.left, right: r.right - x, top: y - r.top, bottom: r.bottom - y }), [side, distance] = nearest(distances, ([, d]) => d);
-  const edgesReach = Math.min(isHole(tile) ? outerEdge : outerEdge + ownEdge, Math.min(r.width, r.height) / 4);
-  if (distance >= edgesReach) return { zone: 'middle', at: tile };
-  const [cornerSide] = distances.find(([other, d]) => isWide(other) !== isWide(side) && d < edgesReach) ?? [];   // near a corner: the other side there
+  const reach = edgesReach(tile);
+  if (distance >= reach) return { zone: 'middle', at: tile };
+  const [cornerSide] = distances.find(([other, d]) => isWide(other) !== isWide(side) && d < reach) ?? [];   // near a corner: the other side there
   return { zone: distance >= outerEdge ? 'tile edge' : 'line edge', at: tile, side, cornerSide };
 }
 
 // What's highlighted, a zone (see zoneAt) or none: an edge, by a bar on it, in the middle of the border, as long as it goes
 // (for a drop at a tile's own: as the tile; to resize it, its `line`: see pointerAt); tiles' own edges, to resize them (`tiles`:
 // see pointerAt), by a bar just inside them, one for those side by side, and their selection's ring gone; at a tile's corner
-// (see headingOf), both its edges there; a tile, by a ring; the tray or the space around the collage, lit up.
+// (see headingOf), both its edges there, as far as the corner goes (see edgesReach); a tile, by a ring; the tray or the space
+// around the collage, lit up.
 const barWidth = 10;   // px, with its outline
 function mark(target) {
-  const { zone, at, side, tiles, line } = target ?? {}, ring = zone === 'middle';
+  const { zone, at, side, cornerSide, tiles, line } = target ?? {}, ring = zone === 'middle';
   document.querySelector('[data-drop]')?.removeAttribute('data-drop');
   for (const tile of collageTiles()) tile.classList.toggle('edge-lit', !!tiles?.includes(tile));
   if (target && !at) ({ tray, outside: main })[zone].dataset.drop = '';
@@ -1927,7 +1933,8 @@ function mark(target) {
   };
   const barsInside = side => stripsOf(spotsNow(), { side, tiles }).map(strip => {
     const orient = isWide(side) ? turned : asIs, { x, y, w, h } = orient(screenBox(strip));
-    return orient({ x, w, y: outward(side) > 0 ? y + h - barWidth : y, h: barWidth });
+    const length = cornerSide ? edgesReach(at) : w, atEnd = cornerSide && outward(side === target.side ? cornerSide : target.side) > 0;
+    return orient({ x: atEnd ? x + w - length : x, w: length, y: outward(side) > 0 ? y + h - barWidth : y, h: barWidth });
   });
   const boxes = !at ? [] : ring ? [boxOf(at)] : tiles ? Object.keys(headingOf(target)).flatMap(barsInside) : [barOn(line ?? boundsOf(edgeAt(target).along.map(({ tile }) => tile.sides)))];
   $('markers').replaceChildren(...boxes.map(({ x, y, w, h }) => newElement('div', { className: ring ? 'marker ring' : 'marker',
@@ -2508,8 +2515,8 @@ ondblclick = e => {
 // The collage's own edges aren't resized, but its bottom is: its height is free.
 // Just inside a tile is its own edge, a 'tile edge': dragged, only that tile changes, or if it's selected, all those selected
 // with that edge in line. Pulled in, it leaves a hole; pushed out, it spans, and what's in the way makes room (see sideMoved).
-// Where two of its own edges meet, both light up: dragged, only that tile gets bigger or smaller, in proportion, its crop kept
-// (see ownEdgesMoved).
+// Where two of its own edges meet, that corner lights up: dragged, only that tile gets bigger or smaller, in proportion, its
+// crop kept (see ownEdgesMoved).
 // Everything dragged catches on the lines it meets (see stopsOf).
 function canResize({ zone, at, side }) { return zone === 'line edge' && (side === 'bottom' || !isCollageEdge({ at, side })); }
 const edgeCatch = 6;   // px on screen from a line that what's dragged catches on it

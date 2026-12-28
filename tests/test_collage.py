@@ -871,7 +871,7 @@ async def run_group(p, group):
                 return [lit == (2, cursor), abs(after['shape'] / before['shape'] - 1) < .005, after['crop'] == before['crop'], [now[str(n)][i] for i in still] == [was[str(n)][i] for i in still],
                         (width(now[str(n)]) > width(was[str(n)])) == bigger, now[str(n)][0] >= 0 and now[str(n)][1] >= 0 and now[str(n)][2] <= 1, others is None or changed(was, now) - {n} == others, len(holes) > 0, filled, await saved_as_is()]
             return seen
-        await gesture('a tile’s corner dragged in: both edges light up; it gets smaller, the same shape and crop, its opposite corner staying; nothing else moves', lambda: corner_drag(2, 'bottom', 'right', -60, -60),
+        await gesture('a tile’s corner dragged in: it lights up; it gets smaller, the same shape and crop, its opposite corner staying; nothing else moves', lambda: corner_drag(2, 'bottom', 'right', -60, -60),
                       resized(2, 'bottom', 'right', False, 'nwse-resize', set()), [True] * 10, moves=False)
         await press('ControlOrMeta+z')
         await gesture('its top right corner, beside the ×, dragged out over the row above: bigger, the tiles in the way make room', lambda: corner_drag(4, 'top', 'right', 60, -60),
