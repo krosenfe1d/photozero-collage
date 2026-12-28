@@ -62,13 +62,13 @@ SETUP = """async () => {
 # The groups, and the headings (── … ──) in the app's code each covers; '<body>' is the page's own HTML. A heading not listed here
 # is code everything uses (Layout, Undo and redo…): a change there runs every group. The longest first, for the shortest run.
 COVERS = {
-    'pointer': ['Zones', 'Pointer rules', 'Edges', 'Zooming in a tile'],
-    'layout': ['The collage', 'Zones', 'Pointer rules', 'Edges', 'Resizing'],
-    'tray': ['Tray', 'Selection', 'Zones', 'Tray and the Collage menu', 'Sidebar and tray edges'],
+    'pointer': ['Zones and edges', 'Pointer rules', 'Resizing', 'Zooming in a tile'],
+    'layout': ['The collage', 'Zones and edges', 'Pointer rules', 'Resizing'],
+    'tray': ['Tray', 'Selection', 'Zones and edges', 'Tray and the Collage menu', 'Sidebar and tray edges'],
     'files': ['<body>', 'Toolbar', 'First screen', 'Collages dialog', 'Folder', 'Messages', 'Notice', 'Collage files', 'Decoding photos', 'HEIC',
               'HTML tiles', 'Collage intro', 'Settings', 'Export'],
-    'sizes': ['<body>', 'Toolbar', 'The collage', 'Crops', 'Pointer rules', 'Edges', 'Resizing', 'Tray and the Collage menu', 'Zooming the collage', 'Full screen', 'Settings', 'Keyboard', 'Size'],
-    'actions': ['Selection', 'Zones', 'Shuffle', 'Resizing', 'Tray and the Collage menu', 'Zooming in a tile', 'Keyboard', 'Size'],
+    'sizes': ['<body>', 'Toolbar', 'The collage', 'Crops', 'Pointer rules', 'Resizing', 'Tray and the Collage menu', 'Zooming the collage', 'Full screen', 'Settings', 'Keyboard', 'Size'],
+    'actions': ['Selection', 'Zones and edges', 'Shuffle', 'Resizing', 'Tray and the Collage menu', 'Zooming in a tile', 'Keyboard', 'Size'],
     'picker': ['Picker', 'Folder', 'Decoding photos', 'Selection', 'Sidebar and tray edges'],
     'crop': ['<body>', 'Crop editor', 'Texts', 'Crops', 'HTML tiles', 'Pointer rules', 'Zooming in a tile', 'Keyboard', 'Export'],
 }
@@ -157,10 +157,10 @@ async def run_group(p, group):
     says_why = lambda: pg.evaluate("!!document.querySelector('#pointer-label.why-not')")   # or why it can't be
     # Everything filled and lined up: the tiles that share an edge have it in one place, a border between them, the outer ones at the collage's own
     ALIGNED = """(() => { const whole = collage.getBoundingClientRect(), half = whole.width * settings.collageBorder / 2, places = {};
-        for (const { tile, ...edges } of edgesOf(spotsNow())) { const r = tile.getBoundingClientRect();
+        for (const { tile, ...edges } of withJoints(spotsNow())) { const r = tile.getBoundingClientRect();
             for (const [side, out] of [['left', -1], ['right', 1], ['top', -1], ['bottom', 1]]) (places[edges[side]] ??= []).push(r[side] + out * half); }
         return !collageTiles().length || Object.values(places).every(list => Math.max(...list) - Math.min(...list) < 1)
-            && Object.entries(collageEdges).every(([side, edge]) => Math.abs(places[edge][0] - whole[side]) - half < 1) })()"""
+            && Object.entries(collageJoints).every(([side, edge]) => Math.abs(places[edge][0] - whole[side]) - half < 1) })()"""
     # What the gesture rules look at, in one call
     rule_state = lambda: pg.evaluate(f"""({{ layout: layout(), undos: collageHistory.undos.length, slides, nothingShown: ({NOTHING_SHOWN}), aligned: ({ALIGNED}),
         selection: {SELECTION}, tileSelected: !!document.querySelector('.tile.selected') }})""")
@@ -274,7 +274,7 @@ async def run_group(p, group):
 
     await pg.goto(URL); await pg.evaluate(WRITE_FILE); await pg.evaluate(IN_PLACES); await pg.evaluate(SETUP)
     # Points by the app's own sizes, px in from a tile's edge: on the row's edge, on the tile's own edge, in its middle
-    outer_edge, own_edge, scroll_band = await pg.evaluate("[outerEdge, ownEdge, scrollBand]")
+    outer_edge, own_edge, scroll_band = await pg.evaluate("[lineBand, tileBand, scrollBand]")
     at_line, at_own_edge, at_middle = outer_edge / 2, outer_edge + 2, outer_edge + own_edge + 6
     border_middle = lambda: pg.evaluate("collage.getBoundingClientRect().width * settings.collageBorder / 2")   # px out from a tile's edge: the middle of the border
 
@@ -576,7 +576,7 @@ async def run_group(p, group):
         await pg.mouse.move(box['x'] - 120, box['y'] + 200, steps=5); await pg.mouse.up(); await pg.keyboard.up('Shift')
         mid = await columns()
         picker_state = lambda: pg.evaluate("[$('picker').offsetWidth, picks.checkVisibility(), collage.offsetWidth, localStorage.sizes.includes('--picker: 0px')]")
-        strip = await pg.evaluate("parseFloat(getComputedStyle(document.body).getPropertyValue('--strip'))")
+        strip = await pg.evaluate("parseFloat(getComputedStyle(document.body).getPropertyValue('--hidden-size'))")
         was = await picker_state(); await pg.locator('#divider').dblclick(); hidden = await picker_state()
         await pg.locator('#divider').dblclick(); back = [await columns() == mid, (await picker_state())[0] == was[0]]
         await divider_by(400); shut = (await picker_state())[:2]
@@ -736,6 +736,26 @@ async def run_group(p, group):
         (stack, in_stack), (across, _), (beside, own), (row, above) = await labels_at(1, 'left'), await labels_at(3, 'left'), await labels_at(5, 'left'), await labels_at(5, 'top')
         check('dragged over a tile’s edges, the label tells beside its stack (the same from the tile across the border) from beside the tile, and a new row from above it; in a plain row, beside is one thing',
               [across == stack != in_stack, in_stack == beside == own, row != above, all((stack, own, row, above))], [True] * 4)
+        # A drop on a divider goes along all that dragging it would move, whatever the layout: a grid (1 twice, for its shape), one beside a tile, tiles interlocked, rows with nothing in line
+        here, not_alike, tried = await layout(), [], []
+        for spec in ([[1, 6], [8, 1], [7, 3]], [[1, 6, 8], [4]], [[[[1, 6], [8, 1]], 2], [3, 5]], [[[[1], [2]], 3, [[5], [4]]], [6, 7, 9]], [[1, 2, 3], [4, 5]]):
+            await restore_to(here); await arrange(spec)   # (from all the photos: it keeps only those it has)
+            tries, wrong = await pg.evaluate("""() => { const spots = spotsNow(), wrong = []; let tries = 0;
+                for (const { tile: at } of spots) for (const side of allSides) {
+                  const edge = { zone: 'line edge', at, side, whole: true }; if (!canResize(edge) || isCollageEdge(edge)) continue;
+                  const resized = new Set(tilesAt(spots, edge, 'neighbors')), dropped = tileFrom({ ...entry(at) }), after = spotsWith([dropped], edge), its = spotOf(dropped, after), [start, end] = endsOf(side);
+                  const beside = after.filter(spot => spot[start] < its[end] - toTheEye && spot[end] > its[start] + toTheEye && nearFar(isWide(side)).some(side => Math.abs(spot[side] - its[opposite[side]]) < toTheEye));
+                  tries++; if (new Set(beside.map(({ tile }) => tile)).symmetricDifference(resized).size) wrong.push([tileName(at), side]) }
+                return [tries, wrong] }""")
+            tried.append(tries > 0); not_alike += wrong
+        check('a tile dropped on a divider goes beside all the tiles that dragging the divider resizes, and no others, in any layout', [tried, not_alike], [[True] * 5, []])
+        await restore_to(here); await arrange([[[[1, 6], [8, 1]], 2], [3, 5]]); await settle(); box = await tile(6).bounding_box(); x, y = box['x'] + at_line, box['y'] + box['height'] / 2
+        await pg.mouse.move(x, y); bar = await marker(); beside_all = await drag(tile(2), x, y)
+        check('its bar, as it’s dropped, is as long as the one to drag the divider', [beside_all, (await rows())[0]], [bar, [[[1], [8]], 2, [[6], [1]]]])
+        await restore_to(here); await arrange([[4, 5], [6, 7, 8]]); await settle(); was = [await row_box(i) for i in (0, 1)]; await resize_row(1, -30); await settle(); now = [await row_box(i) for i in (0, 1)]
+        check('the last row’s bottom edge dragged up: it’s that much lower, the collage too, and no hole is left', [round(was[1]['height'] - now[1]['height']), same_box(was[0], now[0]), await aligned(),
+              await pg.evaluate("collageTiles().filter(isHole).length")], [30, True, True, 0])
+        await restore_to(here); await settle()
         width_was = await pg.input_value('#size-w'); await pg.fill('#size-w', '4000'); await tile(1).hover(); label = await size_labels()
         await pg.keyboard.press('Enter'); await settle(); wider = await size_labels()   # the pointer still on 1
         true_size = await tile(1).evaluate("tile => { const r = tile.getBoundingClientRect(), scale = settings.size.width / collage.getBoundingClientRect().width; return `${Math.round(r.width * scale)} × ${Math.round(r.height * scale)} px` }")
@@ -756,7 +776,7 @@ async def run_group(p, group):
         changed = lambda was, now: {int(n) for n in now if now[n] != was.get(n)}
         thin_holes = await pg.evaluate('''() => { const text = layout(), got = [];   // the bottom edge of 2, then the right edge of 3, which is the collage's
             for (const [i, side] of [[1, 'bottom'], [2, 'right']]) for (const times of [.8, 1.2]) {
-              const spots = spotsNow(), tile = collageTiles()[i]; setSpots(withCenters(spots, sideMoved(spots, { side, tiles: [tile] }, tile.sides[side] - times * minHole)));
+              const spots = spotsNow(), tile = collageTiles()[i]; setSpots(withCenters(spots, edgeMoved(spots, { zone: 'tile edge', at: tile, side }, -times * minHole, 'alone')));
               const now = layout(), holes = collageTiles().filter(isHole).length, whole = fills(spotsNow()) && boundsOf(spotsNow()).right === 1; restore(JSON.parse(now)); got.push([holes, whole, layout() === now]); restore(JSON.parse(text)) }
             return got }''')
         check('a hole a little thinner than the least closes up, a little thicker stays; the collage as wide as it was; saved and opened, the same', thin_holes, [[0, True, True], [1, True, True]] * 2)
@@ -893,7 +913,7 @@ async def run_group(p, group):
         as_it_was = await layout()
         async def behind():   # the most px a very narrow tile's corner is behind the pointer, dragged out along its diagonal
             await arrange([[1, 4, 2, 3], [5, 6, 7]]); await tile(4).evaluate("tile => { setCrop(tile, { x: .4, y: 0, w: .08, h: 1 }); untrim([tile]) }"); await pg.evaluate("main.scrollTo(0, 0)"); await settle()
-            box = await tile(4).bounding_box(); inset = await pg.evaluate("narrowest => (outerEdge + Math.min(outerEdge + ownEdge, narrowest / 4)) / 2", box['width']); x, y = box['x'] + box['width'] - inset, box['y'] + box['height'] - inset; far = (box['width'] ** 2 + box['height'] ** 2) ** .5; lag = []
+            box = await tile(4).bounding_box(); inset = await pg.evaluate("narrowest => (lineBand + Math.min(lineBand + tileBand, narrowest / 4)) / 2", box['width']); x, y = box['x'] + box['width'] - inset, box['y'] + box['height'] - inset; far = (box['width'] ** 2 + box['height'] ** 2) ** .5; lag = []
             await pg.mouse.move(x, y); await pg.mouse.down()
             for d in range(4, 80, 4):
                 await pg.mouse.move(x + d * box['width'] / far, y + d * box['height'] / far); now = await tile(4).bounding_box(); lag.append(d - ((now['width'] - box['width']) ** 2 + (now['height'] - box['height']) ** 2) ** .5)
@@ -990,7 +1010,7 @@ async def run_group(p, group):
             let insideOut = 0, torn = 0, squashed = 0;
             for (let w = .1; w <= 1; w += .1) for (let h = .1; h <= 1; h += .1) {
               setSpots([...places.map((place, i) => spotFrom(tiles[i], place)), { left: .4, right: .6, top: .4, bottom: .6 }]); drawTiles(...tiles);
-              const edges = edgesOf(spotsNow()); edges.find(({ tile }) => tile === tiles[0]).shape = cropShape(tiles[0], { x: 0, y: 0, w, h });
+              const edges = withJoints(spotsNow()); edges.find(({ tile }) => tile === tiles[0]).shape = cropShape(tiles[0], { x: 0, y: 0, w, h });
               const after = settled(edges); if (after.some(({ tile, left, right }) => isHole(tile) && right < left)) insideOut++;
               setSpots(after);
               if (!fills(spotsNow(), boundsOf(spotsNow())) || spotsNow().some(({ left, right, top, bottom }) => right <= left || bottom <= top)) torn++;
@@ -1505,7 +1525,7 @@ async def run_group(p, group):
               return Math.abs(at('width') - 100 / w) < .01 && Math.abs(at('height') - 100 / h) < .01 && Math.abs(at('left') + 100 * x / w) < .01 && Math.abs(at('top') + 100 * y / h) < .01 };
             untrim(imageTiles()); squeeze(); const { left, right } = tile.sides, bottom = boundsOf(spotsNow()).bottom, was = new Set(allTiles());
             setSpots([...spotsNow(), { left: 0, right: 1, top: bottom, bottom: bottom + 2 }]);   // room under it all
-            await drop([tile], { aim: { x: .5, y: bottom + 1, grip: { x: .5, y: .5 }, width: right - left } }, true);
+            await drop([tile], { zone: 'empty space', aim: { x: .5, y: bottom + 1, grip: { x: .5, y: .5 }, width: right - left } }, true);
             const copy = imageTiles().find(tile => !was.has(tile)), seen = [isTrimmed(copy), Math.abs(copy.sides.right - copy.sides.left - right + left) < 1e-4, drawnRight(copy)];
             restore(JSON.parse(before)); return seen }""")
         check('a copy of a trimmed tile put in empty space, the same size: drawn as the tile is, not squashed', copied, [True] * 3)
