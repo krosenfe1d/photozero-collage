@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 10:23 -->
+<!-- 2026-12-28 11:36 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -233,6 +233,12 @@
      while the pointer's near the top (.x-near: see showRule), so the image is left clear */
   #collage .x-btn { top: min(32px, 25%); right: calc(50% - 12px); }
   #collage .tile:not(.x-near) .x-btn { visibility: hidden; }
+  /* On a tile trimmed by its place (.trimmed: see drawTiles), a second one left of it, ⤢, to restore its image; under it, if
+     the tile's too narrow for both */
+  .x-btn.untrim-btn { background-image: none; font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
+  .tile:not(.trimmed) .x-btn.untrim-btn { display: none; }
+  #collage .untrim-btn { right: calc(50% + 16px); }
+  @container (width < 90px) { #collage .untrim-btn { top: calc(min(32px, 25%) + 28px); right: calc(50% - 12px); } }
   /* The pointer rules' cursor (see setCursor), over every other; the stylesheet's own are for things with only one */
   body.cursor-set, body.cursor-set * { cursor: var(--cursor) !important; }
 
@@ -507,7 +513,7 @@
     <dt>⌘⇧ drag tile edge</dt><dd>Squeeze and expand: both sides share.</dd>
     <dt>⌘⇧ drag row edge</dt><dd>Move all below: only that row resizes.</dd>
     <dt>Drag just inside tile edge</dt><dd>Shrink the tile, leaving a hole, or span.</dd>
-    <dt>Dbl-click tile edge</dt><dd>Restore the tile's crop and shape.</dd>
+    <dt><b><span style="font-size: 20px; line-height: 0; vertical-align: -1px">⤢</span></b> on tile</dt><dd>Restore image after resizing.</dd>
     <dt>Size</dt><dd>Pick a JPEG size, or type width and target height.</dd>
     <dt>Fit</dt><dd>Fine-tune row heights to target.</dd>
     <dt>Space scroll / pinch / drag over tile</dt><dd>Zoom / pan image. Tap Space to keep it on.</dd>
@@ -916,6 +922,7 @@ const tileShape = tile => isTrimmed(tile) ? spotShape(tile.sides) : ownShape(til
 function drawTiles(...list) {
   for (const tile of list) if (!isHole(tile)) {
     const shown = shownCrop(tile), { x, y, w, h } = shown;
+    tile.classList.toggle('trimmed', isTrimmed(tile));   // (it can be restored: see newTile)
     tile.style.setProperty('--shape', tileShape(tile));
     makeImages(tile, shown);
     for (const img of [tile.image, tile.layer])
@@ -924,11 +931,15 @@ function drawTiles(...list) {
 }
 // A tile's crop set (zoom, pan), and drawn. It's made from what the tile showed, so it has the shape of its place.
 const setCrop = (tile, crop) => { tile.crop = crop; drawTiles(tile); };
-// Those of these tiles that are trimmed get places of their crops' shapes, and the others adjust. (With none, nothing's settled
-// again: that would change the last digits of the sides, as if there were something to save.)
+// Those of these tiles that are trimmed get places of their crops' shapes, and the others adjust. The holes that go with them
+// close up first (see withHoles): it's mostly the space they had. (With none trimmed, nothing's settled again: that would change
+// the last digits of the sides, as if there were something to save.)
 function untrim(tiles) {
   const trimmed = tiles.filter(isTrimmed);
-  if (trimmed.length) setSpots(settled(edgesOf(spotsNow().map(spot => trimmed.includes(spot.tile) ? { ...spot, shape: ownShape(spot.tile) } : spot))));
+  if (!trimmed.length) return;
+  const holes = withHoles(trimmed).filter(isHole);
+  const spots = edgesOf(spotsNow().map(spot => trimmed.includes(spot.tile) ? { ...spot, shape: ownShape(spot.tile) } : spot));
+  setSpots(settled(takenOut(spots, spots.filter(({ tile }) => holes.includes(tile)))));
 }
 const turned = ({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w });   // across for down (a box on screen)
 const asIs = box => box;   // down left as down (see turned)
@@ -1558,7 +1569,8 @@ function tileFrom({ photoTile, htmlTile, html = '', page, texts, crop = wholeCro
 const tileName = tile => tile.photoTile ?? tile.htmlTile;   // a photo's key, or an HTML tile's name
 // A tile with `props` (a photo's key, or an HTML tile's name): moved by dragging, its × takes it out (if it's selected,
 // the selection): from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a
-// hole; from the tray, see removeTiles. Its name in `data-name` (shown by the crop editor; the tests find tiles by it).
+// hole; from the tray, see removeTiles. Trimmed, it has a ⤢ too, which restores its image (or the selection's). Its
+// name in `data-name` (shown by the crop editor; the tests find tiles by it).
 // A hole has no name or image, and its × closes it.
 function newTile(props) {
   const hole = isHole(props), tile = newElement('div', { className: hole ? 'tile hole' : 'tile',
@@ -1575,13 +1587,17 @@ function newTile(props) {
     const list = selectionOf(tile);   // before the step clears the selection
     undoable(() => tile.closest('#tray') ? removeTiles(list) : (place(list, { zone: 'tray', leaveHoles: e.altKey }), setSelection(list)), { moves: true });
   });
+  addXBtn(tile, () => 'Restore image', () => {
+    const list = selectionOf(tile);
+    undoable(() => untrim(list));
+  }).classList.add('untrim-btn');
   return tile;
 }
 // The × on a tile or a thumbnail, or a text the pointer's on: its tooltip, as it is when the pointer comes onto it, and
-// what a click does.
+// what a click does. (And a tile's ⤢, the same but for its icon.)
 function addXBtn(item, tooltip, onclick) {
   const xBtn = newElement('button', { className: 'x-btn', onpointerenter: () => xBtn.title = tooltip(), onclick });
-  item.append(xBtn);
+  return item.appendChild(xBtn);
 }
 
 // ── HTML tiles ── A tile whose image is its `page`: {width, height} px of one `color` (400 × 300 white to start; set in
@@ -2418,7 +2434,7 @@ $('shuffle').onclick = () => undoable(() => {
 // `edge`: it lights up, its cursor ↕ or ↔ (at a corner, diagonal), and its `label` says what dragging it does with the keys held. The order
 // matters: "between things" is before "a tile, ⌘/Ctrl", as ⌘/Ctrl on an edge squeezes (see dragReach), and only further in on
 // a tile copies: there it has nothing to do with the tile's own edge.
-const edgeRule = { edge: true, label: edgeLabel, press: edgeDrag, doubleClick: edge => undoable(() => untrim(tilesAt(spotsNow(), edge, 'neighbors'))) };
+const edgeRule = { edge: true, label: edgeLabel, press: edgeDrag };
 const pointerRules = [
   /* on a ×: its own click */ { applies: p => p.onX, cursor: 'pointer' },
   /* a tile, Space         */ { applies: p => spaceOn(p.item), cursor: 'move', press: pan, doubleClick: openItem },
@@ -2466,10 +2482,10 @@ function showRule() {
   for (const tile of collageTiles()) tile.classList.toggle('x-near', tile === p.item && !rule?.edge && nearX(tile, pointerNow.clientY));
   showPointerLabel({ label: rule?.label?.(p), atOnce: !!$('pointer-label') }, pointerNow);   // one in place of another (a key pressed): at once
 }
-// Whether that's in the top third of a tile in the collage, or on a low one, down to the end of its ×.
+// Whether that's in the top third of a tile in the collage, or on a low one, down to the end of its × (or ⤢).
 function nearX(tile, y) {
   const { top, height } = tile.getBoundingClientRect();
-  return y < Math.max(top + height / 3, tile.querySelector('.x-btn').getBoundingClientRect().bottom);
+  return y < Math.max(top + height / 3, ...[...tile.querySelectorAll('.x-btn')].map(btn => btn.getBoundingClientRect().bottom));
 }
 function lookAgain() {   // in the next frame, or once a slide is over; no edge lit till then
   if (trackedMove) return;
@@ -2541,9 +2557,8 @@ ondblclick = e => {
 //   to one side of it.
 //   Shift: images centered. Option/Alt changes nothing; nor does ⌘/Ctrl once it's dragged (held at the press, it copies the tile).
 //   A tile's corner, where two of its own edges meet: 'Resize in proportion': only that tile, its crop kept. Keys as on its own edge.
-//   All of them: keys can be pressed or let go during the drag; it catches on the lines it meets (see stopsOf); Esc calls it
-//   off. A double-click shows the whole crops again of the tiles the edge resizes with no key held (or with Option/Alt, with
-//   just that).
+//   All of them: keys can be pressed or let go during the drag; it catches on the lines it meets (see stopsOf);
+//   Esc calls it off.
 function canResize({ zone, at, side }) { return zone === 'line edge' && (side === 'bottom' || !isCollageEdge({ at, side })); }
 const edgeCatch = 6;   // px on screen from a line that what's dragged catches on it
 function onOwnEdge({ zone }) { return zone === 'tile edge'; }
@@ -2598,10 +2613,9 @@ function stopsOf(spots, edge, heading, reach) {
 // the press, so those that no longer change as the keys do go back to that. Each crop stretches steadily, never jumping: the
 // edge slides over the tiles, each keeping its side away from the edge where it was (its top or left before the edge, its
 // bottom or right after it), or centered, its center. While it's dragged, every tile it changes shows its size in the JPEG
-// (`.resizing`). A press on a selected tile's own edge that resizes nothing leaves the selection as it was: a double-click
-// there is for all of them.
+// (`.resizing`).
 function edgeDrag(edge, e) {
-  const { at, side } = edge, selectionBefore = onOwnEdge(edge) && at.matches('.selected') ? selected() : [];
+  const { at, side } = edge;
   collageHistory.beginStep();
   const spots = spotsNow(), heading = headingOf(edge), from = onPage(e);   // at the press
   let resizing = [];   // the tiles changing now
@@ -2630,7 +2644,6 @@ function edgeDrag(edge, e) {
     showPointerLabel({});
     showSizes([]);
     collageHistory.endStep();
-    if (!tilesResized(spots, spotsNow()).length) setSelection(selectionBefore);
   }, resizeCursor(edge));
 }
 
@@ -3843,7 +3856,7 @@ tab's and Undo's icons. -->
     {
       "place": { "x": 0.35536, "y": 0.28886, "w": 0.29997, "h": 0.28299 },
       "htmlTile": "Shape and view",
-      "html": "<div style='flex: 1; margin: 0 14px 0 216px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #2b3f7a'>5</b> Shape and view</h2>\nDrag my left edge to the left to expose a planet. Try <b>Shift</b>-drag to keep the images centered.<br><b>Double-click</b> my edge to show all.<br><br>\nHit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>\nThen <b>double-click</b> and<br>experiment with crop.\n\n<svg viewBox='0 0 472 254' style='position: absolute; inset: 0'>\n  <!-- stars: a dot at each point, round the moon and over all the hidden side; none under the words -->\n  <path stroke='white' stroke-width='2' stroke-linecap='round' d='M352 173h0 M396 170h0 M458 168h0 M246 190h0 M318 188h0 M232 247h0 M296 245h0 M366 243h0\n    M26 22h0 M72 49h0 M140 27h0 M190 30h0 M39 89h0 M133 76h0 M179 73h0 M23 130h0 M88 134h0\n    M141 121h0 M196 109h0 M36 173h0 M142 166h0 M192 150h0 M14 215h0 M67 205h0 M187 221h0 M50 241h0'/>\n  <!-- the moon, its craters, and what's written on it -->\n  <circle cx='424' cy='206' r='34' fill='#f4ecd2'/>\n  <g fill='#e0d5b2'><circle cx='412' cy='190' r='6'/> <circle cx='437' cy='188' r='6'/> <circle cx='438' cy='220' r='6'/></g>\n  <g fill='#4a4436' style='font: bold 2.6px Arial; text-anchor: middle'>\n    <text x='424' y='206'>You found me!</text>\n    <text x='424' y='209.5'>Tap Space to stop</text>\n  </g>\n  <!-- the planet and its ring -->\n  <circle cx='132' cy='206' r='26' fill='#e8a05c'/>\n  <ellipse cx='132' cy='206' rx='46' ry='9' fill='none' stroke='#f3d9a4' stroke-width='4'/>\n</svg>\n</div>",
+      "html": "<div style='flex: 1; margin: 0 14px 0 216px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #2b3f7a'>5</b> Shape and view</h2>\nDrag my left edge to the left to expose a planet. Try <b>Shift</b>-drag to keep the images centered.<br>Click <b style='font-size: 25px; line-height: 0; vertical-align: -3px'>⤢</b> near my top to show all.<br><br>\nHit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>\nThen <b>double-click</b> and<br>experiment with crop.\n\n<svg viewBox='0 0 472 254' style='position: absolute; inset: 0'>\n  <!-- stars: a dot at each point, round the moon and over all the hidden side; none under the words -->\n  <path stroke='white' stroke-width='2' stroke-linecap='round' d='M352 173h0 M396 170h0 M458 168h0 M246 190h0 M318 188h0 M232 247h0 M296 245h0 M366 243h0\n    M26 22h0 M72 49h0 M140 27h0 M190 30h0 M39 89h0 M133 76h0 M179 73h0 M23 130h0 M88 134h0\n    M141 121h0 M196 109h0 M36 173h0 M142 166h0 M192 150h0 M14 215h0 M67 205h0 M187 221h0 M50 241h0'/>\n  <!-- the moon, its craters, and what's written on it -->\n  <circle cx='424' cy='206' r='34' fill='#f4ecd2'/>\n  <g fill='#e0d5b2'><circle cx='412' cy='190' r='6'/> <circle cx='437' cy='188' r='6'/> <circle cx='438' cy='220' r='6'/></g>\n  <g fill='#4a4436' style='font: bold 2.6px Arial; text-anchor: middle'>\n    <text x='424' y='206'>You found me!</text>\n    <text x='424' y='209.5'>Tap Space to stop</text>\n  </g>\n  <!-- the planet and its ring -->\n  <circle cx='132' cy='206' r='26' fill='#e8a05c'/>\n  <ellipse cx='132' cy='206' rx='46' ry='9' fill='none' stroke='#f3d9a4' stroke-width='4'/>\n</svg>\n</div>",
       "page": { "width": 472, "height": 254, "color": "#2b3f7a" },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 },
       "centeredOn": { "x": 0.714, "y": 0.5 }
