@@ -1478,6 +1478,14 @@ async def run_group(p, group):
         centered, stays = await text_turned()
         check('a text turned, ↕ and ↔ clicked straight from its angle box: it’s in the middle of the crop as it’s seen', centered, True)
         check('a text turned: more words, another size, its right edge dragged: its start stays where it was', stays, [True] * 3)
+        async def colors_started():   # on an HTML tile, white but for what its HTML draws: its left half dark
+            await new_html_tile(); await pg.fill('#html-text', '<div style="width: 50%; height: 100%; background: #123"></div>'); await pg.click('#redraw'); await pg.evaluate("$('crop-layer').decode()")
+            async def color_at(x, y): await pg.mouse.click(*await on_image(x, y)); await pg.keyboard.type('Hi'); return await pg.evaluate("textWritten().text.color")
+            colors = [await color_at(.1, .2)]; await press('Escape'); colors.append(await color_at(.6, .2))
+            await pg.evaluate("$('text-color').value = '#ff00ff'; $('text-color').dispatchEvent(new Event('input', { bubbles: true }))"); await press('Escape')
+            colors.append(await color_at(.1, .6)); await press('Escape'); await close_editor()
+            return colors
+        check('a new text is white where the image is dark, its HTML’s part too, and black where it’s light; once another color’s picked, the next one has that', await colors_started(), ['#ffffff', '#000000', '#ff00ff'])
         async def crop_smaller(): grip = await pg.locator('#crop-box [data-grip=se]').bounding_box(); await drag_by(grip['x'] + 5, grip['y'] + 5, -60, -40)   # in the crop editor
         async def editor_undone():
             now = lambda: pg.evaluate("JSON.stringify([textsShown(), cropBox])"); steps = await pg.evaluate("collageHistory.undos.length")

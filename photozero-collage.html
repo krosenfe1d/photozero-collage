@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 21:47 -->
+<!-- 2026-12-28 23:03 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -3319,12 +3319,13 @@ const newText = { x: 0.1, y: 0.1, w: 0.8, angle: 0, content: '', font: 'Georgia'
 const textPageWidth = cssPx('--text-page-width', $('text-layer'));   // the page texts are laid out on
 const fontSizeOf = size => Math.round(size * textPageWidth);   // a text's size as the popup has it: in px on that page
 const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
-// (The shadow is two: a tight one sharpens the letters, a wide one quiets what's behind them.)
+// (The shadow is two: a tight one sharpens the letters, a wide one quiets what's behind them. Its color goes by the text's,
+// not the image's: that may be one picked. "cc": 80% strong.)
 function setText(textBox, changes) {
   const { x, y, w, angle, font, size, color, center, shadow } = textBox.text = { ...textBox.text, ...changes };
   Object.assign(textBox.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, rotate: `${angle}deg`, transformOrigin: center ? '50% 0' : '0 0',
     fontFamily: font, fontSize: `${size * textPageWidth}px`, color, textAlign: center ? 'center' : 'left',
-    textShadow: shadow ? ['.08em', '.3em'].map(blur => `0 0 ${blur} rgb(${blackOrWhiteBehind(color)} / .8)`).join() : '' });
+    textShadow: shadow ? ['.08em', '.3em'].map(blur => `0 0 ${blur} ${blackOrWhiteOn(color)}cc`).join() : '' });
 }
 function textBoxFrom(text) {
   text = { ...newText, ...text };
@@ -3335,11 +3336,11 @@ function textBoxFrom(text) {
   return textBox;
 }
 // A tile's texts in the crop editor, and as they are there now (one being written in as it is so far; an empty one isn't
-// one yet). The next one starts out black on an HTML tile (they start out white), its size a share of the crop's width.
+// one yet). The next one has no color picked yet (see startText), its size a share of the crop's width.
 function showTexts(tile) {
   $('text-boxes').replaceChildren(...(tile.texts ?? []).map(textBoxFrom));
   $('type-hint').hidden = !!tile.texts;
-  $('text-color').value = tile.htmlTile ? '#000000' : newText.color;
+  $('text-color').value = newText.color;
   $('text-size').value = fontSizeOf(newText.size * shownCrop(tile).w);
 }
 function textsShown() {
@@ -3356,10 +3357,28 @@ function textsDrawn(texts, { width, height }) {
 }
 // Writing. A <br> in the text box is one Chrome puts in for the caret: it goes at the end. A text left empty goes too.
 const textWritten = () => $('text-boxes').querySelector('[contenteditable]');
-function startText({ clientX, clientY }) {   // its first line starts at the pointer (or is centered on it)
+// The average color of `part` of the image, {x, y, w, h}, as drawn in the editor (its HTML too, not its texts).
+function imageColor({ x, y, w, h }) {
+  const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+  ctx.imageSmoothingQuality = 'high';   // so the one pixel is the average
+  for (const img of [$('crop-image'), $('crop-layer')]) if (img.naturalWidth) {   // (none: no HTML)
+    const { naturalWidth: W, naturalHeight: H } = img;
+    ctx.drawImage(img, x * W, y * H, w * W, h * H, 0, 0, 1, 1);
+  }
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('');
+}
+// A new text: its first line starts at the pointer (or is centered on it). It's black or white, whichever stands out from
+// what's there, about a short word's room, in the crop; or the last one's color, if that's another.
+function startText({ clientX, clientY }) {
   const { left, top, width, height } = $('stage').getBoundingClientRect(), look = popupLook();
   const x = (clientX - left) / width, y = (clientY - top) / height;
   const halfLine = look.size * .6 * width / height;   // (a line is 1.2 times the size, which is a share of the width)
+  if (['#000000', '#ffffff'].includes(look.color)) {
+    const crop = cropToShow(), w = Math.min(look.size * 5, crop.w), h = Math.min(halfLine * 2, crop.h);
+    const part = { x: clamp(look.center ? x - w / 2 : x, crop.x, crop.x + crop.w - w), y: clamp(y - halfLine, crop.y, crop.y + crop.h - h), w, h };
+    look.color = blackOrWhiteOn(imageColor(part));
+  }
   const textBox = textBoxFrom({ ...look, x: round(x), y: round(y - halfLine), angle: 0 });
   $('text-boxes').append(textBox);
   setText(textBox, { w: fittedWidth(textBox) });
@@ -3448,8 +3467,8 @@ $('crop-editor').onclose = () => {
   editorHistory.clear();
   $('crop-zoom').checked = false;
 };
-// The popup: the look of the text being written, and of the next one; and its angle, which the next one
-// doesn't get. Each control sets only its own, by its `name`.
+// The popup: the look of the text being written, and of the next one (but black or white: see startText); and its angle,
+// which the next one doesn't get. Each control sets only its own, by its `name`.
 const popupLook = () => ({ font: $('text-font').value, size: numberIn($('text-size')) / textPageWidth || newText.size, color: $('text-color').value, center: $('text-center').checked, shadow: $('text-shadow-on').checked, angle: numberIn($('text-angle')) ?? 0 });
 $('text-look').oninput = ({ target: { name } }) => {
   setText(textWritten(), { [name]: popupLook()[name] });
@@ -3502,16 +3521,16 @@ let settings = collageDefaults;
 // In thousandths, of the width: Border's whole, 50 at most, Corners' in tenths, 20 at most; of full strength: Shadow's.
 const sliders = { collageBorder: $('collage-border'), cornerRadius: $('corner-radius'), shadowStrength: $('shadow-strength') };
 const sizeBoxes = { width: $('size-w'), height: $('size-h') };
-// The shadow's color behind something of this color, or on it: white if that's darker than mid gray, or else black.
-function blackOrWhiteBehind(color) {
+// What stands out from `color`, for a text on it or a shadow by it: white if it's darker than mid gray, or else black.
+function blackOrWhiteOn(color) {
   const [r, g, b] = color.match(/\w\w/g).map(pair => parseInt(pair, 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? '255 255 255' : '0 0 0';
+  return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? '#ffffff' : '#000000';
 }
 // The shadow round each tile in the collage: black, or white on a dark border; its blur, a share of the collage's width, is
 // half the border's, so it never reaches another tile.
 function tileShadow() {
   const { shadowStrength, collageColor, collageBorder } = settings;
-  return { color: `rgb(${blackOrWhiteBehind(collageColor)} / ${shadowStrength})`, blur: collageBorder / 2 };
+  return { color: `rgb(from ${blackOrWhiteOn(collageColor)} r g b / ${shadowStrength})`, blur: collageBorder / 2 };
 }
 // Any of them changed: shown in their controls, each as its control takes it (within its limits), and on the collage.
 function setSettings(changes) {
