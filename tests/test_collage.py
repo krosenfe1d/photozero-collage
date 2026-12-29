@@ -1691,12 +1691,13 @@ async def run_group(p, group):
         ready = await copy_button(); await pg.click('#copy-ai-prompt'); copied = await pg.evaluate("copied"); says = await copy_button()
         written = await pg.input_value('#html-text'); await pg.fill('#html-text', written + ' '); edited = await copy_button()
         await pg.fill('#html-text', '<!-- ** REQUEST ** -->'); emptied = [await pg.is_visible('#copy-ai-prompt'), await pg.is_disabled('#copy-ai-prompt')]
+        await pg.fill('#html-text', '<!-- ** REQUEST ** A test wish'); await pg.click('#copy-ai-prompt'); unclosed = (await pg.evaluate("copied")).endswith('\nA test wish')
         await pg.fill('#html-text', ''); no_request = await pg.is_hidden('#copy-ai-prompt'); await pg.fill('#html-text', written)
         await pg.click('#apply'); await settle()
         check('HTML Tile, Samples ▸ AI Prompt: the pane open; Copy AI prompt ends with what’s written under "** REQUEST **"; the button says so, as wide, '
-              'until the HTML is edited; grayed with the request emptied, hidden with none',
-              [opened, copied.rstrip().endswith('A test wish'), says[0] != ready[0], says[1:] == ready[1:], edited == ready, ready[2], emptied, no_request],
-              [True, True, True, True, True, False, [True, True], True])
+              'until the HTML is edited; grayed with the request emptied, still there with the comment’s end deleted, hidden with no request',
+              [opened, copied.rstrip().endswith('A test wish'), says[0] != ready[0], says[1:] == ready[1:], edited == ready, ready[2], emptied, unclosed, no_request],
+              [True, True, True, True, True, False, [True, True], True, True])
 
         # ── An HTML tile's size: set in the crop editor ──
         first = pg.locator('#tray > .tile >> nth=0')

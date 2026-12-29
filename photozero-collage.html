@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-29 17:59 -->
+<!-- 2026-12-29 18:03 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -3207,9 +3207,9 @@ $('samples-menu').onclick = e => {
   if (draft.page) setCropBox(wholeCrop, { ...newPage(), ...samplePages[sample] });
   else drawDraft();
 };
-// The request for Copy AI prompt: what's written after "** REQUEST **" in a comment (AI Prompt's); empty with its
-// text deleted, undefined with no such comment.
-const requestWritten = () => $('html-text').value.match(/\*\* REQUEST \*\*([^]*?)-->/)?.[1].trim();
+// The request for Copy AI prompt: what's written after "** REQUEST **" (AI Prompt's), to the end of its comment, or of the
+// text if the "-->" was deleted with the example; empty with nothing written there, undefined with no "** REQUEST **".
+const requestWritten = () => $('html-text').value.match(/\*\* REQUEST \*\*([^]*?)(-->|$)/)?.[1].trim();
 // Copy AI prompt by its own name (not "Copied ✓", once what it copied may have changed): grayed with the request empty,
 // hidden with none.
 function readyToCopy() {
