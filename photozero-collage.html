@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-29 00:40 -->
+<!-- 2026-12-29 00:55 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -879,7 +879,7 @@ function restore(plan) {
 }
 // An entry as it can be shown: a photo's without a screen copy, as its stand-in: an HTML tile that says the photo is no
 // longer in the folder (or can't be read), on a page the `shape` of its place (none, in the tray: of the photo's crop), so
-// all of it is seen. Named for the photo, with " (missing)": a photo dropped on it takes its place, and it goes (swap).
+// all of it is seen. Named for the photo, with " (missing)": a photo dropped on it takes its place, and it goes (see swapped).
 // `standsFor`: the photo's entry.
 function orStandIn(item, shape) {
   const { photoTile, photoRatio = 1, crop = wholeCrop } = item;
@@ -1777,11 +1777,12 @@ function grab({ item }, e) {
   item.classList.add('pressed');
   const list = selectionOf(item), { x, y, w, h } = boxOf(item);
   const grip = item.closest('#collage') ? { x: (e.clientX - x) / w, y: (e.clientY - y) / h } : { x: 0.5, y: 0.5 };   // where it's held, as shares of it: one from elsewhere, by its middle
-  let dragStarted = false;
+  let dragStarted = false, newTiles;
+  const tilesOf = isNew => isNew ? newTiles ??= newTilesOf(list) : list;   // what's dropped: these tiles, or new ones, made once
   dragToDrop(item, e, (e, dx, dy) => {
     dragStarted ||= isDrag(dx, dy);
     if (!dragStarted) return { cursor: dropsCopy(item, e) ? 'copy' : 'grab' };
-    const answer = dropAnswer(list, e, grip);
+    const answer = dropAnswer(list, e, grip, tilesOf);
     showDragged(list, e, answer.landing);
     return answer;
   }, end => {
@@ -2202,14 +2203,14 @@ function growths(spots, after, gone) {
   return widths(after).map((width, i) => width / before[i]).filter((_, i) => !isHole(after[i].tile));
 }
 // The collage's spots without these tiles, settled; or as they are, if none is in it (from the tray): see restoreImages.
-function without(tiles) {
-  const spots = withJoints(spotsNow()), leaving = withHoles(tiles), gone = spots.filter(({ tile }) => leaving.includes(tile));
-  return gone.length ? settled(takenOut(spots, gone)) : spotsNow();
+function without(tiles, now = spotsNow()) {
+  const spots = withJoints(now), leaving = withHoles(tiles, now), gone = spots.filter(({ tile }) => leaving.includes(tile));
+  return gone.length ? settled(takenOut(spots, gone)) : now;
 }
 // These tiles, being taken from their places, and the holes that go too: each that makes a rectangle with one of them, with
 // all that's going, or with either and the holes already added. Left there, a hole would grow into the space.
-function withHoles(tiles) {
-  const spots = spotsNow(), leaving = new Set(tiles), gone = () => spots.filter(({ tile }) => leaving.has(tile));
+function withHoles(tiles, spots = spotsNow()) {
+  const leaving = new Set(tiles), gone = () => spots.filter(({ tile }) => leaving.has(tile));
   const addHoles = taken => {
     const beside = spot => isHole(spot.tile) && !leaving.has(spot.tile) && fills([taken, spot]);
     for (let hole; hole = spots.find(beside); taken = boundsOf([taken, hole])) leaving.add(hole.tile);
@@ -2252,7 +2253,7 @@ function fit() {
 }
 // Whether every tile shows. Some shapes can't all be kept, where no line goes right across the tiles or with wide borders: a
 // tile would come out with no width or height, or less. A change that does that isn't made (see collageHistory).
-const allShow = () => spotsNow().every(spot => isHole(spot.tile) || smallerSide(spot) > minExtent / 10);   // any lower or narrower, and it can't be seen
+const allShow = (spots = spotsNow()) => spots.every(spot => isHole(spot.tile) || smallerSide(spot) > minExtent / 10);   // any lower or narrower, and it can't be seen
 
 // The spots of new rows between four joints (the collage's to start), with new joints between them: a list of rows, each a list
 // of tiles or { stack: rows }, as tall as its row.
@@ -2274,82 +2275,84 @@ function blockOf(tiles) {
   if (!tiles[0].closest('#tray') && fills(spots)) return spots;
 }
 
-// ── Drops ── What dropping tiles or thumbnails (`list`) does, by the zone they're over (see dropZone). This table is the one place
-// that says it; nothing else decides any of it. For each zone:
-//   whyNot  why it can't be, if it can't
-//   label   what it does, in words (`fresh`: new tiles, with no place to swap); none where what lights up is plain
-//   stays   whether tiles moved are there already, so it would change nothing
-//   place   does it (none: nothing to do)
+// ── Drops ── What dropping `tiles` does, by the zone they're over (see dropZone): those moved, or new ones (see newTilesOf). This
+// table is the one place that says it. For each zone:
+//   whyNot  why it can't be, if it can't, whatever the layout (`list`: what's dragged, as it is)
+//   label   what it does, in words; none where what lights up is plain
+//   after   the collage's spots after it; nothing, if there's no room
+// The rest is the same for all, and asked of `after` alone, while dragging and on letting go: see outcomeOf.
 // New rows are rows of about newRowWidth (see inRows). Tiles moved together that make a block stay arranged as they are (see blockOf).
-const edgeDropRule = {
-  stays: (list, target) => spotsWith(list, target).every(spot => spot.tile.sides && samePlace(spot, spot.tile.sides)),
-  place: (list, target) => setSpots(spotsWith(list, target)),
-};
 const dropRules = {
   // The whole row's or stack's edge: new rows there, or side by side with it, as tall as it is
-  'line edge': { ...edgeDropRule, label: (list, target) => !isWide(target.side) ? newRows(list) : isStackEdge(target) ? 'Beside the stack' : 'Beside this tile' },
+  'line edge': { after: spotsWith, label: (dropped, target) => !isWide(target.side) ? newRows(dropped) : isStackEdge(target) ? 'Beside the stack' : 'Beside this tile' },
   // Just this tile's, or if it's selected, those selected next to it too: side by side with them, or a stack with them
-  'tile edge': { ...edgeDropRule, label: (list, { side, tiles }) => `${isWide(side) ? 'Beside' : side === 'top' ? 'Above' : 'Below'} ${tiles.length > 1 ? 'these tiles' : 'this tile'}` },
+  'tile edge': { after: spotsWith, label: (dropped, { side, tiles }) => `${isWide(side) ? 'Beside' : side === 'top' ? 'Above' : 'Below'} ${tiles.length > 1 ? 'these tiles' : 'this tile'}` },
   // Around the collage: new rows at its end
-  'outside': { ...edgeDropRule, label: list => collageTiles().length ? `${newRows(list)} at the end` : '' },
-  // On a tile: in its place (see swap)
+  'outside': { after: spotsWith, label: dropped => collageTiles().length ? `${newRows(dropped)} at the end` : '' },
+  // On a tile: in its place (see swapped)
   'middle': {
     whyNot: list => list.length > 1 && 'Only one can replace a tile',
-    label: (list, { at, fitToTile }, fresh) => fitToTile ? isHole(at) ? 'Fit to hole' : 'Fit to tile' : fresh || at.standsFor ? 'Replace' : 'Swap',
-    stays: ([tile], { at }) => tile === at,
-    place: ([tile], { at, fitToTile }) => swap(tile, at, fitToTile),
+    label: ([tile], { at, fitToTile }) => fitToTile ? isHole(at) ? 'Fit to hole' : 'Fit to tile' : !tile.parentElement || at.standsFor ? 'Replace' : 'Swap',
+    after: ([tile], { at, fitToTile }) => swapped(tile, at, fitToTile),
   },
   // In empty space: where it lands (see landingOf), and nothing else moves
-  'empty space': {
-    whyNot: (list, { landing }) => !landing && 'No room for that',
-    label: (list, { own }) => own ? 'Move' : 'Place',
-    stays: (list, { own, landing }) => own && samePlace(landing, own.sides),
-    place: ([tile], { aim }) => land(tile, aim),
-  },
+  'empty space': { label: (tiles, { own }) => own ? 'Move' : 'Place', after: ([tile], { aim }) => landed(tile, aim) },
   // Into the tray, at its front (most recent first)
-  'tray': {
-    label: () => '',
-    stays: ([tile]) => tile.parentElement === tray,
-    place: (list, { leaveHoles }) => { setSpots(leaveHoles ? holesLeft(spotsNow(), list) : without(list)); putInTray(list); },
-  },
+  'tray': { label: () => '', after: (tiles, { leaveHoles }) => leaveHoles ? holesLeft(spotsNow(), tiles) : without(tiles) },
   'sidebar': { whyNot: ([item]) => !item.matches('.thumbnail') && 'Use × to remove a tile' },
 };
 // Whether the edge is a stack's: several tiles along either side of it (the same drop, whichever side the pointer's on).
 const isStackEdge = target => Object.values(Object.groupBy(sidesOnEdge(spotsNow(), target), ({ side }) => side)).some(sides => sides.length > 1);
-// How many rows these make: of thumbnails, about, as their photos' shapes may not be known yet.
-function newRows(list) {
-  const isThumbnail = list[0].matches('.thumbnail'), block = !isThumbnail && blockOf(list);
-  return (isThumbnail ? list.length >= newRowWidth : (block ? cut(block, false) : inRows(list)).length > 1) ? 'New rows' : 'New row';
+// How many rows these make.
+function newRows(tiles) {
+  const block = blockOf(tiles);
+  return (block ? cut(block, false) : inRows(tiles)).length > 1 ? 'New rows' : 'New row';
 }
 // Where the pointer is, for a drop of `list`, held at `grip`: its zone (see zoneAt), with the `strips` that open at an edge (the
 // one edgeAt says), or on a tile, whether to `fitToTile` (Option/Alt). One tile over empty space, without Option/Alt: that's
 // its zone, with its `aim` and `landing`; `own`: the tile, if it's moved from there.
-function dropZone(list, e, grip, copying) {
+function dropZone(list, e, grip, copying, tilesOf) {
   const target = zoneAt(document.elementFromPoint(e.clientX, e.clientY), e.clientX, e.clientY);
   const [item] = list, placed = item.closest('#collage'), own = placed && !copying ? item : null;
   if (list.length === 1 && !e.altKey && inEmptySpace(target, e, own)) {
     const aim = { ...onPage(e), grip, width: placed ? item.sides.right - item.sides.left : Infinity };
-    const shape = item.matches('.thumbnail') ? item.firstChild.width / item.firstChild.height : tileShape(item);
-    return { zone: 'empty space', own, aim, landing: landingOf(spotsNow(), own, shape, aim) };
+    return { zone: 'empty space', own, aim, landing: landingOf(spotsNow(), own, tileShape(tilesOf(!own)[0]), aim) };
   }
   if (!target.at) return target;
   if (!target.side) return { ...target, fitToTile: e.altKey };
   const edge = edgeAt({ ...target, cornerSide: undefined }, list), sides = sidesOpened(spotsNow(), edge);
   return { ...edge, tiles: isTileEdge(edge) ? sides.map(({ spot }) => spot.tile) : undefined, strips: stripsOf(sides) };
 }
-// What dropping `list` where the pointer is does, to show and to do (see Letting go).
-function dropAnswer(list, e, grip) {
-  const isThumbnail = list[0].matches('.thumbnail'), copying = dropsCopy(list[0], e), fresh = isThumbnail || copying, cursor = copying ? 'copy' : 'default';
-  const target = dropZone(list, e, grip, copying), rule = dropRules[target.zone], { landing, fitToTile } = target;
-  const whyNot = isThumbnail && list.length > dragLimit ? `Select ${dragLimit} or fewer` : rule?.whyNot?.(list, target);
+// What dropping `list` where the pointer is does, to show and to do (see Letting go). `tilesOf`: see grab.
+function dropAnswer(list, e, grip, tilesOf) {
+  const isThumbnail = list[0].matches('.thumbnail'), copying = dropsCopy(list[0], e), cursor = copying ? 'copy' : 'default';
+  if (isThumbnail && list.length > dragLimit) return noEntry(`Select ${dragLimit} or fewer`);
+  const target = dropZone(list, e, grip, copying, tilesOf), rule = dropRules[target.zone], { landing, fitToTile } = target, whyNot = rule?.whyNot?.(list, target);
   if (!rule || whyNot) return noEntry(whyNot);
-  if (!rule.place || !fresh && rule.stays(list, target)) return { cursor, landing };
-  return { cursor, landing, mark: landing ? null : target, label: rule.label(list, target, fresh), atOnce: !!landing || fitToTile, letGo: () => drop(list, target, copying) };
+  if (!rule.after) return { cursor };   // thumbnails back in the sidebar
+  const tiles = tilesOf(isThumbnail || copying), outcome = outcomeOf(tiles, target);
+  if (!outcome || !allShow(outcome.spots)) return noEntry('No room for that');
+  if (!outcome.changes) return { cursor, landing };
+  return { cursor, landing, mark: landing ? null : target, label: rule.label(tiles, target), atOnce: !!landing || fitToTile, letGo: () => drop(list, tiles, target) };
 }
-// What's dragged, dropped at `target`: thumbnails as new tiles, each its photo's whole image; tiles moved there, or
-// `copying`, copies of them.
-async function drop(list, target, copying) {
-  let tiles = list;
+// What dropping `tiles` at `target` comes to: the collage's `spots`, the tiles that go `toTray` (what's in neither the
+// collage any more nor there; but a stand-in replaced just goes), and whether it `changes` anything. Nothing, if there's no room.
+// The one answer, for what's shown and what's done.
+function outcomeOf(tiles, target) {
+  const spots = dropRules[target.zone].after(tiles, target);
+  if (!spots) return;
+  const toTray = [...new Set([...tiles, ...imageTiles()])].filter(tile => !spotOf(tile, spots) && (tiles.includes(tile) || !tile.standsFor));
+  const isThere = spot => isHole(spot.tile) || spot.tile.closest('#collage') && samePlace(spot, spot.tile.sides);
+  return { spots, toTray, changes: !spots.every(isThere) || toTray.some(tile => !tile.closest('#tray')) };
+}
+// New tiles, of what's dragged: copies of tiles, each with its place, to be trimmed as it is, and arranged (see blockOf); or
+// for thumbnails, blank ones of their photos' shapes, till the photos are read (see drop).
+function newTilesOf(list) {
+  return list.map(item => tileFrom(item.matches('.tile') ? { ...orStandIn(entry(item), tileShape(item)), sides: item.sides }
+    : { htmlTile: item.key, page: { ...newPage(), height: pageWidth * item.firstChild.height / item.firstChild.width } }));
+}
+// What's dragged (`list`), dropped at `target` as these `tiles`: of thumbnails, each its photo's whole image, once it's read.
+async function drop(list, tiles, target) {
   if (list[0].matches('.thumbnail')) {
     const keys = list.map(thumbnail => thumbnail.key), id = collageId;
     busy('adding', 'Adding…');
@@ -2360,14 +2363,15 @@ async function drop(list, target, copying) {
     const { readable = [], unreadable } = Object.groupBy(keys, key => screenCopies.has(key) ? 'readable' : 'unreadable');
     if (unreadable) notifyUnreadable(unreadable);
     tiles = readable.map(key => tileFrom({ photoTile: key }));
-  } else if (copying) tiles = tiles.map(tile =>
-    tileFrom({ ...orStandIn(entry(tile), tileShape(tile)), sides: tile.sides }));   // (with its place, to be trimmed as it is, and arranged: see blockOf)
+  }
   if (tiles.length) undoable(() => place(tiles, target), { moves: !target.aim });   // (one that lands is seen there already, as in a resize; none: no photo could be read)
 }
-// Tiles put where they're dropped, or in the tray, if the tile they were dropped at has gone while their photos were read.
-function place(list, target) {
-  const { zone, at } = target;
-  dropRules[at && !at.closest('#collage') ? 'tray' : zone].place(list, target);
+// Tiles put where they're dropped, or in the tray, if the tile they were dropped at has gone while their photos were read, or
+// the room in empty space. One that goes to the tray as another from there takes its place goes where that was.
+function place(tiles, target) {
+  const isGone = target.at && !target.at.closest('#collage'), { spots, toTray } = !isGone && outcomeOf(tiles, target) || outcomeOf(tiles, { zone: 'tray' });
+  putInTray(toTray, tiles.find(tile => tile.closest('#tray') && !toTray.includes(tile)));
+  setSpots(spots);
 }
 // Tiles put in the tray, before `next`. They have no place there, so none is trimmed.
 function putInTray(tiles, next = tray.firstChild) {
@@ -2403,23 +2407,18 @@ function landingOf(spots, own, shape, { x, y, grip, width }) {
   });
   return nearest(places, ({ left, top }) => Math.hypot(left - wanted.left, top - wanted.top));
 }
-// The tile put where it lands: its old place becomes a hole, and the holes in its way are cut round it. Worked out again, as
-// something else may be there since, while its photo was read: with no room any more, a new one
-// (from the picker, or a copy) goes to the tray.
-function land(tile, aim) {
+// The collage's spots with the tile where it lands: its old place becomes a hole, and the holes in its way are cut round it.
+// Nothing, if there's no room.
+function landed(tile, aim) {
   const spots = spotsNow(), landing = landingOf(spots, tile, tileShape(tile), aim);
-  if (!landing) return tile.parentElement || putInTray([tile]);
-  setSpots([...holesLeft(spots, [tile]).flatMap(spot => isHole(spot.tile) ? cutRound(spot, landing) : spot), spotFrom(tile, landing)]);
+  return landing && [...holesLeft(spots, [tile]).flatMap(spot => isHole(spot.tile) ? cutRound(spot, landing) : spot), spotFrom(tile, landing)];
 }
-// A tile put in the place of another, which goes to its place, or if it had none, to the tray: where it was there, or its front (from
-// the picker); a stand-in or a hole just goes. With `fitToTile`, each takes the shape of its new place, so nothing else moves; its
-// crop is kept, and trimmed there (see Crops).
-function swap(tile, other, fitToTile) {
-  const inCollage = tile.closest('#collage');
+// And with a tile in the place of another, which goes to its place, if it had one; a stand-in or a hole just goes. With
+// `fitToTile`, each takes the shape of its new place, so nothing else moves; its crop is kept, and trimmed there (see Crops).
+function swapped(tile, other, fitToTile) {
   const spots = spotsNow().map(spot => spot.tile === other ? spotFrom(tile, other.sides) : spot.tile === tile ? spotFrom(other, tile.sides) : spot);
-  if (!inCollage && !other.standsFor && !isHole(other)) putInTray([other], tile.closest('#tray') ? tile : tray.firstChild);
-  setSpots(fitToTile ? spots : settled(withJoints(spots)));
-  if (inCollage && other.standsFor) setSpots(without([other]));
+  const after = fitToTile ? spots : settled(withJoints(spots));
+  return other.standsFor && other !== tile ? without([other], after) : after;
 }
 // The sides that a drop at an edge pushes back, to open it: those on the tile's side of it, next to each other, as it goes in one
 // place. Outside the collage: its bottom (the last tile in reading order is always on it).

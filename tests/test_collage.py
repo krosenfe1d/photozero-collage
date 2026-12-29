@@ -1022,6 +1022,15 @@ async def run_group(p, group):
         await select(1, 2); await gesture('…but the two selected dragged to the border above them: a new row, as ever', lambda: drag(tile(1), first['x'] + first['width'] / 2, first['y'] + at_line),
                                           lambda _: rows(), [[1, 2], [3], [4, 5], [6, 7]], moves=True)
         await press('ControlOrMeta+z'); await pg.evaluate("main.scrollTo(0, 0)"); await settle()
+        # A very wide tile there, with a wide border, would leave no room for one of those around
+        plain = await layout(); await pg.evaluate("tile => undoable(() => { setSettings({ collageBorder: .04 }); tile.crop = { x: 0, y: .4, w: 1, h: .04 }; restoreImages([tile]) })", await tile(7).element_handle()); await settle(); wide = await layout()
+        await pg.evaluate("setViewZoom(0)"); await select(1, 4); box = await tile(4).bounding_box()   # (all in view)
+        async def refused():   # (7 pressed off its middle, where its × is, as it's so low)
+            low = await tile(7).bounding_box(); await pg.mouse.move(low['x'] + low['width'] / 4, low['y'] + low['height'] / 2); await pg.mouse.down()
+            await pg.mouse.move(box['x'] + at_own_edge, box['y'] + box['height'] / 2, steps=8); seen = [await pointer_label(), await says_why(), await marker()]; await pg.mouse.up(); return seen
+        await gesture('one too wide to go beside them: while it’s dragged there, a label says there’s no room, no bar; let go, nothing changes', refused,
+                      lambda seen: awaited(seen, layout()), [['No room for that', True, ''], wide], moves=False, selected=[1, 4])
+        await press('Escape'); await restore_to(plain); await pg.evaluate("setViewZoom(1), main.scrollTo(0, 0)"); await settle()
         async def below_1(seen): now = (await places())[0]; return [seen, [now['7'][0], now['7'][2]] == [now['1'][0], now['1'][2]]]
         await select(1, 3); await gesture('two selected with another between, one dropped just inside the bottom of one: only below that one',
                                           lambda: drag_onto(7, 1, 'bottom', during=bars), below_1, [[[[1], True]], True], moves=True)
@@ -1583,7 +1592,7 @@ async def run_group(p, group):
               return Math.abs(at('width') - 100 / w) < .01 && Math.abs(at('height') - 100 / h) < .01 && Math.abs(at('left') + 100 * x / w) < .01 && Math.abs(at('top') + 100 * y / h) < .01 };
             restoreImages(imageTiles()); squeeze(); const { left, right } = tile.sides, bottom = boundsOf(spotsNow()).bottom, was = new Set(allTiles());
             setSpots([...spotsNow(), { left: 0, right: 1, top: bottom, bottom: bottom + 2 }]);   // room under it all
-            await drop([tile], { zone: 'empty space', aim: { x: .5, y: bottom + 1, grip: { x: .5, y: .5 }, width: right - left } }, true);
+            await drop([tile], newTilesOf([tile]), { zone: 'empty space', aim: { x: .5, y: bottom + 1, grip: { x: .5, y: .5 }, width: right - left } });
             const copy = imageTiles().find(tile => !was.has(tile)), seen = [isTrimmed(copy), Math.abs(copy.sides.right - copy.sides.left - right + left) < 1e-4, drawnRight(copy)];
             restore(JSON.parse(before)); return seen }""")
         check('a copy of a trimmed tile put in empty space, the same size: drawn as the tile is, not squashed', copied, [True] * 3)
@@ -1597,7 +1606,7 @@ async def run_group(p, group):
               setSpots(withCenters(spots, narrowed)); seen.push(inMiddle > shownCrop(tile).x, drawnRight(tile));   // as with Shift let go, the mouse still
               const { left, right, top, bottom } = to.sides, across = left + (right - left) / 4, down = top + (right - left) / 4, was = middleOf(shownCrop(tile));
               setSpots(spotsNow().flatMap(spot => spot.tile !== to ? spot : wide ? [{ ...spot, bottom: down }, { left, right, top: down, bottom }] : [{ ...spot, right: across }, { left: across, right, top, bottom }]));
-              const there = to.sides; swap(tile, to, true); const now = middleOf(shownCrop(tile)), own = middleOf(tile.crop), same = (a, b) => Math.abs(a - b) < 1e-3;
+              const there = to.sides; place([tile], { zone: 'middle', at: to, fitToTile: true }); const now = middleOf(shownCrop(tile)), own = middleOf(tile.crop), same = (a, b) => Math.abs(a - b) < 1e-3;
               seen.push(samePlace(tile.sides, there), isTrimmed(tile), drawnRight(tile), ...(wide ? [same(now.x, own.x), same(now.y, own.y)] : [same(now.x, was.x), !same(now.x, own.x)])); }
             restore(JSON.parse(before)); return seen }"""); await settle()
         check('a photo resized, its left side staying: drawn again as Shift changes that; Option-dropped on a narrower tile, it is centered on the same point; on a lower one, on its middle', centered_on, [True] * 14)
