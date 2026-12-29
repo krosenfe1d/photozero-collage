@@ -17,3 +17,4 @@ Known issues, and things to consider later.
 13. **An edited photo can go back to its original.** If a photo is edited while its collage is closed, and a copy of the original is in the folder too, the collage opens with the original: it's the one with the length saved. With the collage open, ↻ and then Save keeps the edited one.
 14. **Hidden photos that were moved or renamed show again.** Only the photos in the collage and tray have their length saved, to be found again by.
 15. **A tilted text near a photo's right edge can run out of view while it's written in**, as it's written upright. It's in its place again once done.
+16. **A drop with no room only says so after letting go.** If a tile would be squeezed to nothing, the drop isn't made and "No room for that" shows, but while dragging the label had said it would go there. It could be asked during the drag, for every kind of drop, as it is in empty space.
