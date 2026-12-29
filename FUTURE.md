@@ -17,3 +17,7 @@ Known issues, and things to consider later.
 13. **An edited photo can go back to its original.** If a photo is edited while its collage is closed, and a copy of the original is in the folder too, the collage opens with the original: it's the one with the length saved. With the collage open, ↻ and then Save keeps the edited one.
 14. **Hidden photos that were moved or renamed show again.** Only the photos in the collage and tray have their length saved, to be found again by.
 15. **A tilted text near a photo's right edge can run out of view while it's written in**, as it's written upright. It's in its place again once done.
+16. **Several photos dropped as new rows could match the row above**: as many in a row, so as large, for a page of photos all alike.
+17. **A blank keeps its color when the border color changes**, so it shows as a tile. Samples ▸ Blank again sets it right.
+18. **The note for a missing photo keeps the shape of its place** when a tile shape is chosen, and so does the photo once it's found again, till its image is restored (⤢).
+19. **With a tile shape chosen, Shuffle does nothing if no two tiles are the same size**, and isn't grayed.

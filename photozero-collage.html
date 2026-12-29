@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-29 01:04 -->
+<!-- 2026-12-29 15:01 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -40,9 +40,9 @@
            padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--hairline);
            view-transition-name: header; }
   label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-  /* Small gray text: the names above controls, the Size menu's headings, the picker's count and Show, and in the crop editor
+  /* Small gray text: the names above controls, the size menus' headings and boxes, the picker's count and Show, and in the crop editor
      the tile's name, a text's popup and the hint to type */
-  .name-above, .menu h4, #picker-count, #show, #crop-name, #text-look, #type-hint { font-size: 12px; color: var(--muted); }
+  .name-above, .menu :is(h4, label), #picker-count, #show, #crop-name, #text-look, #type-hint { font-size: 12px; color: var(--muted); }
   #tools { display: contents; }   /* (only to gray them all at once: no box of its own) */
   /* Buttons and boxes to type in: one look, as tall */
   button, [type=number], #new-name, #html-text { border: 1px solid var(--button-border); border-radius: 6px; background: var(--panel); }
@@ -78,24 +78,26 @@
   /* Flat buttons: in the menus, the collages dialog's list and the notice */
   :is(.menu, #collage-list, #notice) button { border: 0; background: none;
     &:hover:not(:disabled) { background: #8883; filter: none; } }
-  /* The menus: their actions as a list under the button (the collages dialog's list too); the Size menus are grids, below */
+  /* The menus: their actions as a list under the button (the collages dialog's list too); the size menus are grids, below */
   .menu { position-area: bottom span-right; padding: 4px; }
-  :is(.menu, #collage-list) button { display: block; width: 100%; text-align: left;
+  :where(.menu, #collage-list) button { display: block; width: 100%; text-align: left;
     &.current { color: var(--accent); } }   /* the size set now, the collage open */
   .menu kbd { float: right; margin-left: 2em; font: inherit; opacity: .6; }   /* an item's shortcut, at its right, dimmed (more when it's grayed) */
   .restore-icon { font-size: 20px; line-height: 0; vertical-align: -1px; }   /* the ⤢ on a tile (see .restore-btn), in the Collage menu and the help */
-  /* The Size menus, the collage's and an HTML tile's: what each size is for, then its shape's outline and its name (its
-     numbers are in the tooltip), or its numbers if it has no name. An outline as large as fits 24 px; the prints' to one
-     scale instead, to tell them apart */
-  :is(#size-menu, #page-size-menu) { grid-template-columns: repeat(3, auto); align-items: center;
+  /* The size menus (Collage size, Tile shape, an HTML tile's Size): two boxes to type in; then what each size is for, its shape's
+     outline and its name (its numbers are in the tooltip), or its numbers if it has no name. An outline as large as fits 24 px;
+     the prints' to one scale instead, to tell them apart */
+  .sizes { grid-template-columns: repeat(3, auto); align-items: center;
     &:popover-open { display: grid; }
+    label { grid-column: 1 / -1; gap: 6px; margin-bottom: 4px; padding: 6px 10px 10px; border-bottom: 1px solid var(--hairline); }
     span { grid-column: 1; padding: 0 14px 0 10px; white-space: nowrap; }
-    button { --px-wide: attr(data-width type(<number>)); --px-tall: attr(data-height type(<number>), var(--px-wide)); --unit: calc(24px / max(var(--px-wide), var(--px-tall)));
+    button { --px-wide: attr(data-width type(<number>), 1); --px-tall: attr(data-height type(<number>), var(--px-wide)); --unit: calc(24px / max(var(--px-wide), var(--px-tall)));
       display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; padding: 0 10px;
       &::before { content: ''; justify-self: center; box-sizing: border-box; width: calc(var(--px-wide) * var(--unit)); height: calc(var(--px-tall) * var(--unit));
                   border: 1.5px solid var(--muted); border-radius: 2px; }
       &:empty::after { content: attr(data-width) " × " attr(data-height, "any"); }
       &:not([data-height])::before { border-bottom-style: dashed; }   /* any height */
+      &:not([data-width]) { grid-column: 1 / -1; &::before { border-style: dashed; } }   /* any shape: Photo's own */
       &:empty { grid-column: 2 / -1; }
       &.current::before { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); } }
     #prints ~ button { --unit: calc(26px / 3000); }   /* the longest is 3000 px */
@@ -188,7 +190,7 @@
   .tile { aspect-ratio: var(--shape); overflow: hidden; view-transition-name: match-element; }
   #collage .tile { position: absolute; left: calc(100cqw * var(--left)); top: calc(100cqw * var(--top)); width: calc(100cqw * var(--width)); height: calc(100cqw * var(--height));
                    border-radius: calc(100cqw * var(--corner-radius));   /* Corners: a share of the collage's width, every tile alike */
-                   box-shadow: 0 0 calc(100cqw * var(--shadow-blur)) var(--shadow-color);   /* Shadow (see tileShadow) */
+                   box-shadow: if(style(--page-color: var(--collage-color)): none; else: 0 0 calc(100cqw * var(--shadow-blur)) var(--shadow-color));   /* Shadow (see tileShadow): none on an HTML tile in the border's color, which looks like empty space. Export goes by this too */
                    container-type: size; }   /* so its size label can go by its own size, below */
   #collage .hole { box-shadow: none;   /* only the border's color (see Layout) */
     &:hover { outline: 1px solid var(--muted); } }   /* what its × closes */
@@ -210,7 +212,7 @@
      what letting go there does, or in red why it can't be. On an edge, dragged or just pointed at, by what dragging it
      does (see showPointerLabel). After a moment, as the pointer passes over many places, but at once for a key just pressed */
   #ghost, #badge, #pointer-label { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; }
-  #ghost { height: 80px; outline: 3px solid var(--accent); box-shadow: 0 4px 12px #0006; }
+  #ghost { height: 80px; aspect-ratio: var(--shape); object-fit: cover; outline: 3px solid var(--accent); box-shadow: 0 4px 12px #0006; }
   #badge, #pointer-label { padding: 2px 8px; border-radius: 10px; background: var(--accent); font-size: 12px; }
   #pointer-label { animation: fade-in .2s .5s backwards; &.why-not { background: var(--red); } &.at-once { animation: none; } }
   /* Where a drop goes: a bar on the edge the tiles go in at, or a ring round the tile they replace. Or the edge that dragging
@@ -234,11 +236,11 @@
      while the pointer's near the top (.x-near: see showRule), so the image is left clear */
   #collage .x-btn { top: min(32px, 25%); right: calc(50% - 12px); }
   #collage .tile:not(.x-near) .x-btn { visibility: hidden; }
-  /* On a tile that shows only part of its crop (.shows-part: see drawTiles), a second one, ⤢, to restore its image: under the ×;
+  /* On a tile that's zoomed in or reshaped (.can-restore: see drawTiles), a second one, ⤢, to restore its image: under the ×;
      in the collage, if the tile's wide enough for both, left of it, the two centered together */
   .restore-btn { translate: 0 28px; background-image: none; font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
-  .tile:not(.shows-part) .x-btn.restore-btn { display: none; }
-  @container (width >= 90px) { #collage .shows-part .x-btn { translate: 14px; &.restore-btn { translate: -14px; } } }
+  .tile:not(.can-restore) .x-btn.restore-btn { display: none; }
+  @container (width >= 90px) { #collage .can-restore .x-btn { translate: 14px; &.restore-btn { translate: -14px; } } }
   /* The pointer rules' cursor (see setCursor), over every other; the stylesheet's own are for things with only one */
   body.cursor-set, body.cursor-set * { cursor: var(--cursor) !important; }
 
@@ -313,7 +315,6 @@
      text box is narrowed. The pane slides open and shut, to and from the text box's width. */
   #html-pane { display: grid; gap: 14px; margin-right: 12px; flex: none; overflow: hidden; interpolate-size: allow-keywords; transition: .2s;
     p { flex-wrap: wrap; align-items: center; contain: inline-size; }
-    [type=number] { width: 4ch; }   /* up to 2000 */
     #redraw { margin-left: auto; } }   /* at the line's right */
   #html-text { grid-area: 2 / 1; width: min(64ch, 42vw); min-width: 24ch; height: var(--image-height); box-sizing: border-box; padding: 8px; font: 12px ui-monospace, monospace; resize: horizontal; }
   #copy-ai-prompt { grid-area: 2 / 1; place-self: start end; margin: 6px; }   /* over the text box, in its top right corner, above where the AI's answer goes */
@@ -330,9 +331,10 @@
   #crop-layer { position: absolute; inset: 0; width: 100%; height: 100%; }   /* its HTML, over the image */
   #shade { position: absolute; z-index: 2; inset: 0; overflow: hidden; pointer-events: none; }   /* clips the darkening, not the grips; over the texts */
   #crop-hole, #crop-box, #tile-view { position: absolute; left: calc(var(--crop-x) * 100%); top: calc(var(--crop-y) * 100%); width: calc(var(--crop-w) * 100%); height: calc(var(--crop-h) * 100%); }   /* (see placeCrop) */
-  /* What the tile shows of its crop, dashed, with ✓ and × in its top corners, clear of the crop box's grips */
+  /* What the tile will show of its crop, dashed; if it can be restored, with ✓ and × in its top corners, clear of the crop box's grips */
   #tile-view { box-sizing: border-box; z-index: 3; border: 1px dashed #fff; pointer-events: none; }
-  #tile-view .x-btn { display: block; top: 10px; right: 10px; pointer-events: auto; }
+  #tile-view .x-btn { top: 10px; right: 10px; pointer-events: auto; }
+  #tile-view.can-restore .x-btn { display: block; }
   #tile-view #adopt-tile-view { right: auto; left: 10px; background-image: none; &::before { content: '✓'; } }
   #crop-hole { box-shadow: 0 0 0 100vmax #000a; }
   #crop-box { box-sizing: border-box; border: 1px solid #fff; cursor: move;
@@ -424,18 +426,16 @@
     <button class="icon" id="undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 9l5 4M4 9h9a5 5 0 0 1 5 5v2"/></svg></button>
     <button class="icon" id="redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 4-5 4m5-4h-9a5 5 0 0 0-5 5v2"/></svg></button>
     <span class="sep"></span>
-    <button id="collage-btn" popovertarget="collage-menu" title="Shuffle the collage's tiles into a new layout, restore their images, move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
-    <button id="html-tile-btn" title="Make a tile of text or graphics. Apply puts it in the tray">HTML Tile</button>
-    <span class="sep"></span>
+    <button id="collage-btn" popovertarget="collage-menu" title="Shuffle the collage's tiles, restore their images, move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
+    <button id="size-btn" popovertarget="size-menu" title="Choose the JPEG's size for a screen, for sharing or for a print, or type your own">Collage size ⏷</button>
+    <button id="fit-height" title="Resize the rows so the collage matches the height you entered">Fit</button>
     <label class="name-above" title="Border width. The number is its width in pixels in the JPEG">Border<span id="border-px"></span><input id="collage-border" type="range" min="0" max="50"></label>
     <label class="name-above" title="Rounds the corners of the tiles. The number is their radius in pixels in the JPEG">Corners<span id="corner-px"></span><input id="corner-radius" type="range" min="0" max="20" step="0.1"></label>
     <label class="name-above" title="A soft shadow around each tile, so it stands out from the border. The number is its strength, from 0 (none) to 10">Shadow<span id="shadow-number"></span><input id="shadow-strength" type="range" min="0" max="1000" step="100"></label>
     <label class="name-above" title="Border color">Color<input id="collage-color" type="color"></label>
     <span class="sep"></span>
-    <button id="size-btn" popovertarget="size-menu" title="Choose a size for a screen, for sharing or for a print">Size ⏷</button>
-    <label title="Width and height of the JPEG, in pixels. With no height, the collage is as tall as its rows">
-      <input id="size-w" type="number" min="100" max="30000"> × <input id="size-h" type="number" min="100" max="30000" placeholder="any"></label>
-    <button id="fit-height" title="Resize the rows so the collage matches the height you entered">Fit</button>
+    <button id="tile-shape-btn" popovertarget="tile-shape-menu" title="Choose one shape for every photo. New HTML tiles start in it">Tile shape ⏷</button>
+    <button id="html-tile-btn" title="Make a tile of text or graphics. Apply puts it in the tray">HTML Tile</button>
   </fieldset>
   <div id="zoom-and-help">
     <label class="name-above" title="Zoom the view, from the whole collage to its full width. The JPEG stays the same">Zoom<input id="view-zoom" type="range" max="1" step="any"></label>
@@ -453,14 +453,16 @@
   <button id="revert" title="Undo all changes since you last saved">Revert to saved</button>
 </div>
 <div id="collage-menu" class="menu" popover focusgroup="menu">
-  <button id="shuffle" title="Shuffle the collage's tiles into a new random layout">Shuffle<kbd>R</kbd></button>
+  <button id="shuffle" title="Shuffle the collage's tiles into a new random layout. With a tile shape chosen, tiles the same size trade places instead">Shuffle<kbd>R</kbd></button>
   <button id="restore-images" title="Restore every tile's image">Restore images <span class="restore-icon">⤢</span></button>
   <button id="all-to-tray" title="Move every tile from the collage to the tray">All to tray</button>
   <button id="clear-tray" title="Empty the tray">Clear tray</button>
   <button id="clear-collage" title="Remove every tile from the collage">Clear collage</button>
 </div>
 <!-- Each the JPEG's width and height, in pixels (a print's 300 to an inch); with no height, as tall as its rows -->
-<div id="size-menu" class="menu" popover focusgroup="menu">
+<div id="size-menu" class="menu sizes" popover focusgroup="menu">
+  <label focusgroup="none" title="Width and height of the JPEG, in pixels. With no height, the collage is as tall as its rows">
+    <input id="size-w" type="number" min="100" max="30000"> × <input id="size-h" type="number" min="100" max="30000" placeholder="any"> pixels</label>
   <span>Any use</span>
   <button id="any-use" title="Large enough for any use, with no height: the collage is as tall as its rows"></button>
   <h4>Screen</h4>
@@ -494,6 +496,23 @@
   <span>8 × 10 in</span>
   <button data-width="3000" data-height="2400">5:4</button>
   <button data-width="2400" data-height="3000">4:5</button>
+</div>
+<!-- Each a shape's width and height. The HTML tile's Size menu has the same ones, copied (see Settings) -->
+<div id="tile-shape-menu" class="menu sizes" popover focusgroup="menu">
+  <label focusgroup="none" title="Width and height of the shape. With either one empty, each photo has its own">
+    <input id="tile-shape-w" type="number" min="1" max="30000" placeholder="any"> : <input id="tile-shape-h" type="number" min="1" max="30000" placeholder="any"> width : height</label>
+  <button id="photo-own" title="Each photo in its own shape">Photo's own</button>
+  <span>Phone photo</span>
+  <button data-width="4" data-height="3">4:3</button>
+  <button data-width="3" data-height="4">3:4</button>
+  <span>Camera photo</span>
+  <button data-width="3" data-height="2">3:2</button>
+  <button data-width="2" data-height="3">2:3</button>
+  <span>Square</span>
+  <button data-width="1" data-height="1">1:1</button>
+  <span>8 × 10 in</span>
+  <button data-width="5" data-height="4">5:4</button>
+  <button data-width="4" data-height="5">4:5</button>
 </div>
 
 <div id="help" popover>
@@ -605,7 +624,7 @@
       <hr>
       <p>This collage is set to<br>
         <span id="start-size"></span><br>
-        Border <span id="start-border"></span>, <span id="start-color"></span> / Corners <span id="start-corners"></span> / Shadow <span id="start-shadow"></span><br>
+        Border <span id="start-border"></span>, <span id="start-color"></span> / Corners <span id="start-corners"></span> / Shadow <span id="start-shadow"></span><span id="start-tile-shape"></span><br>
         Change these in the toolbar at any time</p>
       <p id="start-left-out"></p>
     </div>
@@ -633,12 +652,12 @@
   <div id="html-pane">
     <p>
       <button id="samples-btn" popovertarget="samples-menu" title="Load a sample. It replaces your HTML, and on an HTML tile its size and color">Samples ⏷</button>
-      <button id="page-size-btn" popovertarget="page-size-menu" title="Choose a shape to match your photos, or a banner or spacer. It resets the crop">Size ⏷</button>
-      <label title="Tile size in pixels. A larger size makes the text smaller"><input id="page-w" type="number" min="50" max="2000"> × <input id="page-h" type="number" min="50" max="2000"></label>
+      <button id="page-size-btn" popovertarget="page-size-menu" title="Choose a shape to match your photos, a banner or a spacer, or type a size. It resets the crop">Size ⏷</button>
       <label title="Background color"><input id="page-color" type="color"></label>
-      <button class="icon" id="redraw" title="Redraw the tile with your HTML, size and color">↻</button>
+      <button class="icon" id="redraw" title="Redraw the tile with your HTML">↻</button>
     </p>
     <div id="samples-menu" class="menu" popover focusgroup="menu">
+      <button data-sample="blank" title="An empty tile in the border color, to hold a space">Blank</button>
       <button data-sample="prompt" title="Get an AI chat to design the tile for you">AI Prompt</button>
       <button data-sample="styled" title="Text with fonts and colors set in HTML">Styled text</button>
       <button data-sample="edge" title="Text along each side of the tile: keep the lines you want">Edge text</button>
@@ -646,16 +665,10 @@
       <button data-sample="shapes" title="A drawing made in SVG">Shapes</button>
     </div>
     <!-- Each a page's width and height, a piece of a collage 1200 px wide with rows 300 px tall: text of the same px is as
-         large on every one -->
-    <div id="page-size-menu" class="menu" popover focusgroup="menu">
-      <span>Phone photo</span>
-      <button data-width="400" data-height="300">4:3</button>
-      <button data-width="225" data-height="300">3:4</button>
-      <span>Camera photo</span>
-      <button data-width="450" data-height="300">3:2</button>
-      <button data-width="200" data-height="300">2:3</button>
-      <span>Square</span>
-      <button data-width="300" data-height="300">1:1</button>
+         large on every one. The shapes are the Tile shape menu's, put in above these -->
+    <div id="page-size-menu" class="menu sizes" popover focusgroup="menu">
+      <label focusgroup="none" title="Tile size in pixels. A larger size makes the text smaller">
+        <input id="page-w" type="number" min="50" max="2000"> × <input id="page-h" type="number" min="50" max="2000"> pixels</label>
       <span>Banner</span>
       <button data-width="1200" data-height="150" title="A title across the collage, in a row of its own"></button>
       <span>Tall spacer</span>
@@ -773,10 +786,10 @@ function track(captor, e, move, up, cursor) {
   onpointermove = e => e.buttons ? move(e, e.clientX - sx, e.clientY - sy) : end(e);
   onpointerup = onpointercancel = cancelDrag = end;
 }
-// A menu (File, Collage, Size, Samples, an HTML tile's Size) opens with its first action focused, for the arrow keys (its
-// `focusgroup`), and closes once one is chosen.
+// A menu (File, Collage, Collage size, Tile shape, Samples, an HTML tile's Size) opens with its first action focused, for the
+// arrow keys (its `focusgroup`; not a number box, which would take them), and closes once one is chosen.
 for (const menu of document.querySelectorAll('.menu')) {
-  menu.addEventListener('toggle', e => e.newState === 'open' && menu.querySelector(':enabled').focus());
+  menu.addEventListener('toggle', e => e.newState === 'open' && menu.querySelector('button:enabled').focus());
   menu.addEventListener('click', e => e.target.closest('button') && menu.hidePopover());
 }
 // Names in the order Finder and File Explorer sort them ("photo 2" before "photo 10").
@@ -860,13 +873,12 @@ onbeforeunload = e => { if (unsaved()) e.preventDefault(); };
 // photos zapped as it has them, marked in the picker. Each tile as its entry has it (see tileFrom): the tiles on screen
 // reused by name, in order (so undo slides the same tiles back), others made. A photo without a screen copy (no longer
 // in the folder, or unreadable) gets a stand-in; the notice counts those that weren't stand-ins already. What the plan
-// leaves out is as in a new collage: no crop, the whole image; no zoom, 1; no page, or part of one, as newPage's; the border,
-// corners, shadow, color and size as at first.
+// leaves out is as in a new collage: no crop, the whole image; no zoom, 1; no page, or part of one, as newPage's; the settings
+// as collageDefaults has them.
 function restore(plan) {
   const onScreen = Map.groupBy(allTiles(), tileName), missing = new Set();
   collage.replaceChildren();   // first: the tiles are drawn out of it, and it's fitted once, by setSpots(), to its new border
-  const { collageBorder, cornerRadius, shadowStrength, collageColor, size } = { ...collageDefaults, ...plan };
-  setSettings({ collageBorder, cornerRadius, shadowStrength, collageColor, size });
+  setSettings({ ...collageDefaults, ...plan });
   const toTile = (item, sides) => {
     item = orStandIn(item, sides && spotShape(sides));
     if (item.standsFor && !onScreen.has(item.htmlTile)) missing.add(item.htmlTile);
@@ -878,15 +890,15 @@ function restore(plan) {
   if (missing.size) notify(`${plural(missing.size, 'photo')} can't be found or read: a note stands in for each.`);
 }
 // An entry as it can be shown: a photo's without a screen copy, as its stand-in: an HTML tile that says the photo is no
-// longer in the folder (or can't be read), on a page the `shape` of its place (none, in the tray: of the photo's crop), so
+// longer in the folder (or can't be read), on a page the `shape` of its place (none, in the tray: the photo's default), so
 // all of it is seen. Named for the photo, with " (missing)": a photo dropped on it takes its place, and it goes (see swapped).
 // `standsFor`: the photo's entry.
 function orStandIn(item, shape) {
-  const { photoTile, photoRatio = 1, crop = wholeCrop } = item;
+  const { photoTile } = item;
   if (!photoTile || screenCopies.has(photoTile)) return item;
   const why = pickerItem(photoTile) ? `can't be read` : 'is no longer in the folder';
   return { htmlTile: `${photoTile} (missing)`, html: `${photoTile}\n${why}`, standsFor: item,
-           page: { ...newPage(), height: round(pageWidth / (shape ?? photoRatio * crop.w / crop.h)) } };
+           page: { ...newPage(), width: pageWidth, height: round(pageWidth / (shape ?? defaultShape({ photoRatio: 1, crop: wholeCrop, ...item }))) } };
 }
 
 // ── Crops ── A tile has a crop and, in the collage, a place (its `sides`). It shows as much of its crop as fills its place: all
@@ -894,44 +906,51 @@ function orStandIn(item, shape) {
 // zoomed in (`zoom`), that much less of it. It's centered as near as it can be on one point of the image (`centeredOn`). So only
 // the crop editor changes the crop, whether it's the whole image or not; the layout changes places and that point; zoom and pan,
 // the zoom and that point. What's shown is worked out from them, never kept.
+// A tile has its default shape (defaultShape) until it's reshaped (an edge dragged, Fit…), and again once it's restored (⤢).
 const minCrop = 0.03;   // the smallest crop, and the least a tile shows: 3% of the image's width or height (crop box, zoom, resizing, Fit, Shuffle)
 const minExtent = 0.03;   // the lowest or narrowest a tile in the collage can be: 3% of the collage's width (resizing, Fit, Shuffle)
 // The crop that shows the whole image (crops are replaced, never changed in place: frozen, so that can't happen by
 // mistake).
 const wholeCrop = Object.freeze({ x: 0, y: 0, w: 1, h: 1 });
-// The shape (width / height) a crop of the tile's page has (a photo tile's page has the photo's shape: see pageOf); and
-// the shape of the tile's own crop.
-const cropShape = (tile, { w, h }) => {
+// The shape (width / height) of a tile's crop, or of another crop of its page (a photo tile's page has the photo's shape: see
+// pageOf); and the shape it has until it's reshaped: the only place that says it.
+const cropShape = (tile, { w, h } = tile.crop) => {
   const { width, height } = pageOf(tile);
   return w / h * width / height;
 };
-const ownShape = tile => cropShape(tile, tile.crop);
+const chosenShape = () => settings.tileShape.width / settings.tileShape.height;   // Tile shape's, for every photo; without both numbers, none (NaN)
+const defaultShape = tile => !tile.page && chosenShape() || cropShape(tile);   // (an HTML tile's is its page's)
+// A tile's box, to measure it by: its place's in the collage; in the tray, where it has none, one of its default shape, 1 high.
+const tileBox = tile => tile.sides ? shareBox(tile.sides) : { w: defaultShape(tile), h: 1 };
 const middleOf = ({ x, y, w, h }) => ({ x: x + w / 2, y: y + h / 2 });   // a crop's
 // The point to center on to show `now` ({w, h}) of the image instead of `before` (as shownCrop gives it), with one point of the image
 // kept where it is: `stays`, {x, y}, how far across and down what's shown it is (0: its left or top, 1: its right or bottom).
 const centerKeeping = (before, now, stays) => ({ x: before.x + (before.w - now.w) * stays.x + now.w / 2, y: before.y + (before.h - now.h) * stays.y + now.h / 2 });
-// The part of its image a tile shows, in its place (none, in the tray: one of its crop's shape), or in one of another `shape`.
-function shownCrop(tile, shape = tile.sides ? spotShape(tile.sides) : ownShape(tile), on = tile.centeredOn) {
-  const { crop, zoom } = tile, times = shape / ownShape(tile);   // times as wide for its height
+// The part of its image a tile shows, in its box, or in one of another `shape`.
+function shownCrop(tile, shape = shapeOfBox(tileBox(tile)), on = tile.centeredOn) {
+  const { crop, zoom } = tile, times = shape / cropShape(tile);   // times as wide for its height
   const w = crop.w * Math.min(1, times) / zoom, h = crop.h / Math.max(1, times) / zoom;
   return { x: crop.x + clamp(on.x - w / 2 - crop.x, 0, crop.w - w), y: crop.y + clamp(on.y - h / 2 - crop.y, 0, crop.h - h), w, h };
 }
-// Whether its place trims its crop, by enough to see: as much as the thinnest hole. (Places are rounded, so none is exactly its
-// crop's shape.) And the shape the layout keeps for a tile: its place's if it's trimmed, or else its crop's.
-function isTrimmed(tile) {
-  if (isHole(tile) || !tile.sides) return false;
-  const { w, h } = shareBox(tile.sides), shape = ownShape(tile);
+// Whether a tile's box isn't of that shape, by enough to see: as much as the thinnest hole. (Places are rounded, and a photo's
+// pixels whole, so none is exactly so.)
+function isOffShape(tile, shape) {
+  const { w, h } = tileBox(tile);
   return Math.max(h * shape - w, w / shape - h) > minHole;
 }
-const tileShape = tile => isTrimmed(tile) ? spotShape(tile.sides) : ownShape(tile);
-const showsPart = tile => tile.zoom > 1 || isTrimmed(tile);   // only part of its crop, so there's more to restore
+const isTrimmed = tile => isOffShape(tile, cropShape(tile));   // its crop doesn't all fit
+const isReshaped = tile => isOffShape(tile, defaultShape(tile));
+const currentShape = tile => isReshaped(tile) ? shapeOfBox(tileBox(tile)) : defaultShape(tile);   // the one the layout keeps: its default exactly, if it has that
+const showsPart = tile => tile.zoom > 1 || isTrimmed(tile);   // only part of its crop
+const canRestore = tile => tile.zoom > 1 || isReshaped(tile);   // there's something for ⤢ to undo
 // Each tile drawn as its crop and its place have it: its images made (a photo tile's HTML is laid out on what it shows), and its
 // image (and its layer) sized and shifted so only what it shows is seen.
 function drawTiles(...list) {
   for (const tile of list) if (!isHole(tile)) {
     const shown = shownCrop(tile), { x, y, w, h } = shown;
-    tile.classList.toggle('shows-part', showsPart(tile));   // (it can be restored: see newTile)
-    tile.style.setProperty('--shape', tileShape(tile));
+    tile.classList.toggle('can-restore', canRestore(tile));   // (its ⤢: see newTile)
+    tile.style.setProperty('--shape', currentShape(tile));
+    tile.style.setProperty('--page-color', tile.page?.color ?? '');   // (none on a photo)
     makeImages(tile, shown);
     for (const img of [tile.image, tile.layer])
       Object.assign(img.style, { width: `${100 / w}%`, height: `${100 / h}%`, left: `${-100 * x / w}%`, top: `${-100 * y / h}%` });
@@ -939,16 +958,19 @@ function drawTiles(...list) {
 }
 // What a tile shows of its crop, changed (zoom, pan): its `zoom` or `centeredOn`, or both.
 const setShown = (tile, changes) => { Object.assign(tile, changes); drawTiles(tile); };
-// These tiles' whole crops shown again: no longer zoomed in, and those that are trimmed get places of their crops' shapes,
-// and the others adjust. The holes that go with them close up first (see withHoles): it's mostly the space they had. (With
-// none trimmed, nothing's settled again: that would change the last digits of the sides, as if there were something to
-// save.)
+// These tiles' images restored: no longer zoomed in, and their default shapes back.
 function restoreImages(tiles) {
-  tiles.filter(showsPart).forEach(tile => setShown(tile, { zoom: 1 }));
-  const trimmed = tiles.filter(isTrimmed);
-  if (!trimmed.length) return;
-  const holes = withHoles(trimmed).filter(isHole);
-  const spots = withJoints(spotsNow().map(spot => trimmed.includes(spot.tile) ? { ...spot, shape: ownShape(spot.tile) } : spot));
+  tiles.filter(tile => tile.zoom > 1).forEach(tile => setShown(tile, { zoom: 1 }));
+  restoreShapes(tiles);
+}
+// Those of these tiles that are reshaped get places of their default shapes, and the others adjust. The holes that go with them
+// close up first (see withHoles): it's mostly the space they had. (With none reshaped, nothing's settled again: that would change
+// the last digits of the sides, as if there were something to save.)
+function restoreShapes(tiles) {
+  const reshaped = tiles.filter(isReshaped);
+  if (!reshaped.length) return;
+  const holes = withHoles(reshaped).filter(isHole);
+  const spots = withJoints(spotsNow().map(spot => reshaped.includes(spot.tile) ? { ...spot, shape: defaultShape(spot.tile) } : spot));
   setSpots(settled(takenOut(spots, spots.filter(({ tile }) => holes.includes(tile)))));
 }
 const turned = ({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w });   // across for down (a box on screen)
@@ -999,7 +1021,7 @@ function grayButtons() {
   $('export').disabled = !inCollage || underWay.has('exporting');
   $('all-to-tray').disabled = $('clear-collage').disabled = !inCollage;
   $('shuffle').disabled = imageTiles().length < 2;
-  $('restore-images').disabled = !collageTiles().some(showsPart);
+  $('restore-images').disabled = !imageTiles().some(canRestore);
   $('clear-tray').disabled = !inTray;
   $('collage-btn').disabled = !inCollage && !inTray;
   $('fit-height').disabled = !inCollage || !settings.size.height;
@@ -1201,8 +1223,8 @@ $('notice').lastChild.onclick = clearNotice;
 // copies; hidden photos; undo steps; the view's zoom).
 const collageNameOf = file => file.replace(/\.pz\.json$/, '');   // its name on screen: "Holiday"
 const collageName = () => collageNameOf(collageFile) || 'Untitled';
-// A new collage's border, corners, shadow, color and size; also what a file leaves out.
-const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, shadowStrength: 0, collageColor: '#ffffff', size: { width: 3840 } };
+// A new collage's border, corners, shadow, color, size and tile shape (none: photos have their own); also what a file leaves out.
+const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, shadowStrength: 0, collageColor: '#ffffff', size: { width: 3840 }, tileShape: {} };
 // The collage intro: a collage's file like any other, but in this page (at its end).
 const introPlan = () => JSON.parse($('collage-intro').textContent);
 // Changes not saved: carry on only if the user says so.
@@ -1560,19 +1582,19 @@ async function refreshScreenCopies() {
   return { gone, redrawn };
 }
 
-// A tile as its entry (see entry) has it: a photo's (showing its screen copy, which must be made already) or an HTML
+// A tile as its entry (see entry) has it: a photo's (showing its screen copy; not made yet, no image, but the shape the entry has) or an HTML
 // tile's, with its HTML, texts and crop, drawn for its place if it has one (`sides`). On `tile`, one on screen reused (see
 // restore), or a new one: from the picker, a photo's whole image; a copy, another tile's entry; from the HTML Tile button, a
 // blank page. An entry of neither: a hole.
-function tileFrom({ photoTile, htmlTile, html = '', page, texts, crop = wholeCrop, zoom = 1, centeredOn = middleOf(crop), standsFor, sides }, tile = newTile({ photoTile, htmlTile })) {
+function tileFrom({ photoTile, htmlTile, html = '', page, texts, crop = wholeCrop, zoom = 1, centeredOn = middleOf(crop), standsFor, sides, ...photo }, tile = newTile({ photoTile, htmlTile })) {
   tile.sides = sides;
   if (isHole(tile)) return tile;
   Object.assign(tile, { html, texts, crop, zoom, centeredOn, standsFor });
   if (htmlTile) tile.page = { ...newPage(), ...page };
   else {
-    const { src, photoRatio, photoBytes } = screenCopies.get(photoTile);
+    const { src, photoRatio, photoBytes } = { ...photo, ...screenCopies.get(photoTile) };   // (a promise while it's being made: nothing in it)
     Object.assign(tile, { photoRatio, photoBytes });
-    tile.image.src = src;
+    setSrc(tile.image, src);
   }
   drawTiles(tile);
   return tile;
@@ -1580,7 +1602,7 @@ function tileFrom({ photoTile, htmlTile, html = '', page, texts, crop = wholeCro
 const tileName = tile => tile.photoTile ?? tile.htmlTile;   // a photo's key, or an HTML tile's name
 // A tile with `props` (a photo's key, or an HTML tile's name): moved by dragging, its × takes it out (if it's selected,
 // the selection): from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a
-// hole; from the tray, see removeTiles. Showing only part of its crop, it has a ⤢ too, which restores its image (or the
+// hole; from the tray, see removeTiles. Zoomed in or reshaped, it has a ⤢ too, which restores its image (or the
 // selection's). Its name in `data-name` (shown by the crop editor; the tests find tiles by it).
 // A hole has no name or image, and its × closes it.
 function newTile(props) {
@@ -1611,15 +1633,18 @@ function addXBtn(item, tooltip, onclick) {
   return item.appendChild(xBtn);
 }
 
-// ── HTML tiles ── A tile whose image is its `page`: {width, height} px of one `color` (400 × 300 white to start; set in
+// ── HTML tiles ── A tile whose image is its `page`: {width, height} px of one `color` (white to start, in the tile shape: see newPage; set in
 // the crop editor), with its `html` (HTML, SVG, or plain text: anything without a "<") laid out on it: part of its image,
 // cropped, zoomed, panned and resized with it. A photo tile can have `html` too, laid out on what the tile shows, its
 // shown crop, on a page pageWidth wide: it stays put on the tile, and the photo moves behind it. (`texts` are the photo's,
 // and move with it: see Texts.) Shown as an SVG image (<foreignObject>) in the tile's layer, over its image. Its name,
 // `htmlTile`: "HTML 1", "HTML 2", … (or an intro tile's, its title; or "… (missing)": see orStandIn): never a photo's key,
 // which ends with its extension.
-const pageWidth = 400;   // a page's width, but for an HTML tile whose size is set otherwise
-const newPage = () => ({ width: pageWidth, height: 300, color: '#ffffff' });
+const pageWidth = 400;   // the width of the page a photo's HTML is on, and a stand-in's
+// A page's size in a shape: 300 px tall, so text of the same px is as large on all tiles as tall. And a new HTML tile's page, in the
+// tile shape, if one is chosen.
+const pageSizeOf = shape => ({ width: Math.round(300 * shape), height: 300 });
+const newPage = () => ({ ...pageSizeOf(chosenShape() || 4 / 3), color: '#ffffff' });
 // The part of the image a tile's HTML is laid out on: an HTML tile's whole page, or what a photo tile shows, `crop`.
 const htmlCropOf = (tile, crop) => tile.page ? wholeCrop : crop;
 // The tile's whole image as a page: an HTML tile's own, or one the photo's shape (its HTML is on a part of that: see
@@ -1629,6 +1654,7 @@ const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile
 // own edge, so any can be deleted and the rest stay. Shapes: the viewBox scales the <svg> to the page's width. AI Prompt:
 // the AI's answer replaces "REPLACE ME"; the request below it is kept for next time, and is what Copy AI prompt adds.
 const samples = {
+  blank: '',
   styled: `<p style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 18px;
 border-radius: 50px; background: #777; color: white; box-shadow: 0 0 3px 1px white; font: italic bold 20px Georgia, serif">Nice photo!</p>`,
   edge: `<p style="position: absolute; top: 10px; width: 100%">Top of tile</p>
@@ -1652,7 +1678,7 @@ border-radius: 50px; background: #777; color: white; box-shadow: 0 0 3px 1px whi
 
 <!-- INSTRUCTIONS
 
-1. Set size/color then hit refresh button (HTML tiles only)
+1. Set size/color (HTML tiles only)
 2. Write your wish below "REQUEST" overwriting the example
 3. Hit the Copy AI prompt button
 4. Paste the clipboard into your AI chat tool
@@ -1666,8 +1692,9 @@ border-radius: 50px; background: #777; color: white; box-shadow: 0 0 3px 1px whi
 
 -->`,
 };
-const samplePages = {   // a sample's page (Edge, AI Prompt: newPage's)
-  styled:  { width: 400, height: 300, color: '#a7bccf' },
+const samplePages = {   // what a sample's page has of its own; the rest is as newPage's
+  get blank() { return { color: settings.collageColor }; },
+  styled:  { color: '#a7bccf' },
   pattern: { width: 100, height: 300, color: '#9b1c1c' },
   shapes:  { width: 300, height: 300, color: '#f3ecd8' } };
 // HTML Tile: a new tile, nothing written on a new page, in the crop editor; not placed until Apply (see there).
@@ -1753,11 +1780,12 @@ function onScrollbar(el, x, y) {
 // What letting go does is decided in dropAnswer and done in drop; how the layout takes it: see Drops.
 
 // One dragged: its ghost, to follow the pointer. A tile's as it's shown (its crop; not selected: #ghost has its own
-// ring); a thumbnail's from its canvas, the whole photo, as it will land (a cloned canvas would be blank).
+// ring); a thumbnail's from its canvas (a cloned one would be blank), the shape of the tile it will be.
 function ghostOf(item) {
   if (item.matches('.tile')) return Object.assign(item.cloneNode(true), { id: 'ghost', className: 'tile' });
   const canvas = item.firstChild, ghost = newElement('canvas', { id: 'ghost', width: canvas.width, height: canvas.height });
   ghost.getContext('2d').drawImage(canvas, 0, 0);
+  ghost.style.setProperty('--shape', currentShape(newTilesOf([item])[0]));
   return ghost;
 }
 // What's dragged (`list`) follows the pointer (`e`), as a ghost of it or a badge with their count, dimmed where it was,
@@ -1860,8 +1888,9 @@ function autoScroll(e) {
 //   a press          Zones → Edges → Pointer rules → grab or edgeDrag
 //   a drop           Zones → Edges → Drops → Keeping shapes → setSpots
 //   an edge dragged  Resizing → Moving edges → setSpots
-//   ×, a crop, the border, Shuffle: Keeping shapes → setSpots; Fit: Moving edges → setSpots
-// A tile slid in empty space, or fitted to another's place, needs neither: nothing else moves (see landed and swapped).
+//   ×, a crop, the border, Shuffle's new layout: Keeping shapes → setSpots; Fit: Moving edges → setSpots
+// A tile slid in empty space, or fitted to another's place, needs neither: nothing else moves (see landed and swapped). Nor do
+// tiles that trade places in Shuffle (see tradePlaces).
 
 // ── Zones ── where the pointer is, for a drop, a press, a double-click and the cursor (see Pointer rules). `zone`:
 //   'line edge'  on the border, or within `lineBand` px of it: by the tile `at`, on its `side` ('left', 'right', 'top' or 'bottom')
@@ -1993,7 +2022,7 @@ const outward = side => side === 'right' || side === 'bottom' ? 1 : -1;
 const endsOf = side => nearFar(!isWide(side));   // the sides an edge on that side runs between
 // A tile's spot, there or where it is, with its shape and the point it's centered on, kept until it's resized (a hole has
 // neither: see withJoints). And the collage's, a new list, free to change.
-const spotFrom = (tile, sides = tile.sides) => isHole(tile) ? { tile, ...sides } : { tile, shape: tileShape(tile), centeredOn: middleOf(shownCrop(tile)), ...sides };
+const spotFrom = (tile, sides = tile.sides) => isHole(tile) ? { tile, ...sides } : { tile, shape: currentShape(tile), centeredOn: middleOf(shownCrop(tile)), ...sides };
 const spotsNow = () => collageTiles().map(tile => spotFrom(tile));
 const spotOf = (tile, spots) => spots.find(spot => spot.tile === tile);
 // Level lines are exactly so (see leveled); `slack` is only for rounding.
@@ -2002,6 +2031,7 @@ const isLevel = (a, b) => Math.abs(a - b) < slack;
 const minHole = 2e-3;   // the thinnest a hole can be: about 2 px; any thinner, it's closed up (see leveled)
 const toTheEye = 1e-3;   // two places closer than this, about a px, look the same
 const samePlace = (a, b) => allSides.every(side => Math.abs(a[side] - b[side]) < toTheEye);   // two spots
+const sameSize = (a, b) => bothWays.every(([near, far]) => Math.abs((a[far] - a[near]) - (b[far] - b[near])) < toTheEye);
 const sidesOf = ({ left, right, top, bottom }) => ({ left, right, top, bottom });   // a spot's, without its tile
 const withSides = (spot, placeOfSide, sides = allSides) => ({ ...spot, ...Object.fromEntries(sides.map(side => [side, placeOfSide(side)])) });   // the spot, these sides of it there
 const hasRoom = spot => bothWays.every(([near, far]) => spot[far] - spot[near] > slack);   // or else it's squeezed to nothing, or inside out
@@ -2111,7 +2141,8 @@ function shareBox({ left, right, top, bottom }) {
   const b = settings.collageBorder;
   return { x: left * (1 - b) + b, y: top * (1 - b) + b, w: (right - left) * (1 - b) - b, h: (bottom - top) * (1 - b) - b };
 }
-const spotShape = spot => { const { w, h } = shareBox(spot); return w / h; };   // its width / height there
+const shapeOfBox = ({ w, h }) => w / h;
+const spotShape = spot => shapeOfBox(shareBox(spot));   // its width / height there
 const smallerSide = spot => { const { w, h } = shareBox(spot); return Math.min(w, h); };
 const heightOf = spots => boundsOf(spots).bottom * (1 - settings.collageBorder) + settings.collageBorder;   // the collage's, its border included, as a share of its width
 // A spot's box on screen, in px.
@@ -2239,7 +2270,7 @@ function growths(spots, after, gone) {
   const before = widths(spots).filter((_, i) => spots[i] !== gone);
   return widths(after).map((width, i) => width / before[i]).filter((_, i) => !isHole(after[i].tile));
 }
-// The collage's spots without these tiles, settled; as they are, if none is in it (see restoreImages).
+// The collage's spots without these tiles, settled; as they are, if none is in it (see restoreShapes).
 function without(tiles, now = spotsNow()) {
   const spots = withJoints(now), leaving = withHoles(tiles, now), gone = spots.filter(({ tile }) => leaving.includes(tile));
   return gone.length ? settled(takenOut(spots, gone)) : now;
@@ -2416,7 +2447,7 @@ function dropZone(list, e, grip, copying, tilesOf) {
   const [item] = list, placed = item.closest('#collage'), own = placed && !copying ? item : null;
   if (list.length === 1 && !e.altKey && inEmptySpace(target, e, own)) {
     const aim = { ...onPage(e), grip, width: placed ? item.sides.right - item.sides.left : Infinity };
-    return { zone: 'empty space', own, aim, landing: landingOf(spotsNow(), own, tileShape(tilesOf(!own)[0]), aim) };
+    return { zone: 'empty space', own, aim, landing: landingOf(spotsNow(), own, currentShape(tilesOf(!own)[0]), aim) };
   }
   if (!target.at) return target;
   if (!target.side) return { ...target, fitToTile: e.altKey };
@@ -2445,10 +2476,10 @@ function outcomeOf(tiles, target) {
   return { spots, toTray, changes: !spots.every(isThere) || toTray.some(tile => !tile.closest('#tray')) };
 }
 // New tiles, of what's dragged: copies of tiles, with their places, to be trimmed and arranged as they are (see blockOf); or
-// of thumbnails, blank ones of their photos' shapes, till those are read (see drop).
+// of thumbnails, their photos', with no image till those are read (see drop).
 function newTilesOf(list) {
-  return list.map(item => tileFrom(item.matches('.tile') ? { ...orStandIn(entry(item), tileShape(item)), sides: item.sides }
-    : { htmlTile: item.key, page: { ...newPage(), height: pageWidth * item.firstChild.height / item.firstChild.width } }));
+  return list.map(item => tileFrom(item.matches('.tile') ? { ...orStandIn(entry(item), currentShape(item)), sides: item.sides }
+    : { photoTile: item.key, photoRatio: item.firstChild.width / item.firstChild.height }));
 }
 // `list` dropped at `target` as these `tiles`; of thumbnails, as new ones, each the whole image, once the photos are read.
 async function drop(list, tiles, target) {
@@ -2509,7 +2540,7 @@ function landingOf(spots, own, shape, { x, y, grip, width }) {
 // The collage's spots with the tile where it lands: its old place a hole, and the holes in its way cut round it. Nothing, if
 // there's no room.
 function landed(tile, aim) {
-  const spots = spotsNow(), landing = landingOf(spots, tile, tileShape(tile), aim);
+  const spots = spotsNow(), landing = landingOf(spots, tile, currentShape(tile), aim);
   return landing && [...holesLeft(spots, [tile]).flatMap(spot => isHole(spot.tile) ? cutRound(spot, landing) : spot), spotFrom(tile, landing)];
 }
 // And with a tile in another's place, and that in its, if it had one; a stand-in or a hole just goes. `fitToTile`: each is
@@ -2552,26 +2583,50 @@ function inRows(list) {
   for (const tile of list) {
     if (rowWidth >= newRowWidth) rows.push([]), rowWidth = 0;
     rows.at(-1).push(tile);
-    rowWidth += tileShape(tile);
+    rowWidth += currentShape(tile);
   }
   return rows;
 }
 
-// ── Shuffle ── (Collage ⏷ Shuffle, or R) the collage's tiles in a new random layout, its holes gone, the tray left as it
-// is, none trimmed (as it was for its old place). One step, sliding. Many layouts are made
-// as rows and stacks (see spotsFrom) and worked out, nothing put on screen; the one chosen becomes the collage, fitted to
-// the height set, if any (see Size), keeping the tiles' tops (heads are near the top more often than not).
+// ── Shuffle ── (Collage ⏷ Shuffle, or R) the collage's tiles in a random order: in a new layout, or if Tile shape gives the
+// photos one shape, in the places there are (so a grid stays one). One step, sliding; the tray's left as it is.
+$('shuffle').onclick = () => undoable(chosenShape() ? tradePlaces : newLayout, { moves: true });
 const shuffleTries = 1000;   // layouts made for each shuffle
 const randomBetween = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));   // a whole number, lo to hi
+// These in a random order (a new list).
+function inRandomOrder(list) {
+  const order = [...list];
+  for (let i = order.length - 1; i > 0; i--) { const j = randomBetween(0, i); [order[i], order[j]] = [order[j], order[i]]; }
+  return order;
+}
+// Each tile in the place of one the same size, maybe its own, so it shows what it did; the holes stay.
+function tradePlaces() {
+  const spots = spotsNow(), bySize = [];   // the tiles' spots, those the same size together
+  for (const spot of spots.filter(({ tile }) => !isHole(tile))) {
+    const alike = bySize.find(([first]) => sameSize(first, spot));
+    alike ? alike.push(spot) : bySize.push([spot]);
+  }
+  const traded = bySize.flatMap(alike => inRandomOrder(alike).map(({ tile }, i) => spotFrom(tile, sidesOf(alike[i]))));
+  setSpots([...traded, ...spots.filter(({ tile }) => isHole(tile))]);
+}
+// A new layout: the holes gone, no tile trimmed (as it was for its old place). Many are made as rows and stacks (see
+// spotsFrom) and worked out, nothing put on screen; the one chosen becomes the collage, fitted to the height set, if any
+// (see Size), keeping the tiles' tops (heads are near the top more often than not).
+function newLayout() {
+  const tiles = imageTiles();
+  tiles.forEach(tile => delete tile.sides);   // none has a place now, so each has its default shape, to choose by
+  setSpots(shuffledSpots(tiles));
+  const fitted = settings.size.height && fittedSpots(false);   // the tops kept
+  if (fitted) setSpots(fitted);
+}
 // An item's shape (how many times its height its width is), borders left out: a row's adds up its items'.
-const shapeOf = item => item.stack ? 1 / sum(item.stack.map(row => 1 / sum(row.map(shapeOf)))) : tileShape(item);
+const shapeOf = item => item.stack ? 1 / sum(item.stack.map(row => 1 / sum(row.map(shapeOf)))) : currentShape(item);
 // One layout: the tiles in a random order, in rows each filled to a third either side of `base` times its height, so none is a
 // tower or a strip; the last of them taking the tiles still to place if they'd fill under two thirds of `base`. About one
 // item in four a stack of two rows of 1–2 tiles each.
 function randomRows(tiles, base) {
-  const toPlace = [...tiles], rows = [], leastRowWidth = base * 2 / 3;
-  for (let i = toPlace.length - 1; i > 0; i--) { const j = randomBetween(0, i); [toPlace[i], toPlace[j]] = [toPlace[j], toPlace[i]]; }
-  const toPlaceWidth = () => sum(toPlace.map(tileShape));
+  const toPlace = inRandomOrder(tiles), rows = [], leastRowWidth = base * 2 / 3;
+  const toPlaceWidth = () => sum(toPlace.map(currentShape));
   while (toPlace.length) {
     const row = [], rowWidth = leastRowWidth + base * 2 / 3 * Math.random();
     for (let filled = 0; toPlace.length && (filled < rowWidth || toPlaceWidth() < leastRowWidth); filled += shapeOf(row.at(-1)))
@@ -2590,7 +2645,7 @@ function randomRows(tiles, base) {
 // r = √(T·S) rows of √(S/T) units.
 function shuffledSpots(tiles) {
   const { size } = settings, heightSet = size.height && size.height / size.width;   // as a share of the width
-  const base = heightSet ? Math.sqrt(sum(tiles.map(tileShape)) / heightSet) : newRowWidth;
+  const base = heightSet ? Math.sqrt(sum(tiles.map(currentShape)) / heightSet) : newRowWidth;
   const candidates = Array.from({ length: shuffleTries }, () => {
     const spots = settled(spotsFrom(randomRows(tiles, base))), areas = spots.map(spot => { const { w, h } = shareBox(spot); return w * h; });
     return { spots, height: heightOf(spots), spread: unevenness(areas), smallest: Math.min(...spots.map(smallerSide)) };
@@ -2604,13 +2659,6 @@ function shuffledSpots(tiles) {
   pool.sort((p, q) => p.spread - q.spread);
   return pool[randomBetween(0, Math.ceil(pool.length / 10) - 1)].spots;
 }
-$('shuffle').onclick = () => undoable(() => {
-  const tiles = imageTiles();
-  tiles.forEach(tile => delete tile.sides);   // none has a place now, so each has its crop's shape, to choose by
-  setSpots(shuffledSpots(tiles));
-  const fitted = settings.size.height && fittedSpots(false);   // the tops kept
-  if (fitted) setSpots(fitted);
-}, { moves: true });
 
 // ── Pointer rules ── what the pointer does where it is (see pointerAt): the first of these that applies says the cursor,
 // whether the edge there lights up, and what a press and a double-click do. Nothing else decides any of it. The keys held, on
@@ -2871,7 +2919,7 @@ picks.onclick = e => {
 // The Collage menu. Shuffle: see Shuffle. Restore images: every tile's ⤢ (see restoreImages). All to tray: the whole collage to the
 // front of the tray, in its order, crops kept. Clear tray, Clear collage: every tile out of it (see removeTiles). Each one
 // undo step.
-$('restore-images').onclick = () => undoable(() => restoreImages(collageTiles()));
+$('restore-images').onclick = () => undoable(() => restoreImages(imageTiles()));
 $('all-to-tray').onclick = () => undoable(() => place(imageTiles(), { zone: 'tray' }), { moves: true });
 $('clear-tray').onclick = () => undoable(() => removeTiles([...tray.children]), { moves: true });
 $('clear-collage').onclick = () => undoable(() => removeTiles(collageTiles()), { moves: true });
@@ -3079,28 +3127,24 @@ function fitToScreen() {
   collage.style.marginTop = `${(main.clientHeight - collage.getBoundingClientRect().height) / 2}px`;
 }
 
-// ── Crop editor ── the whole image with a box: drag inside it to move, its grips to resize. The tile takes its shape. If the
-// tile shows only part of its crop (see Crops), that part is dashed, the tile view: ✓ makes it the crop box, × drops it, for the
-// whole crop. Its HTML (and an HTML tile's page: size and color) is in a pane beside it, open to start if it has any, or it's
-// an HTML tile. ↻ draws them, and so does any change to the crop box (a photo's HTML is laid out on it), but not typing
-// (half-typed HTML would show). A click outside doesn't close it: what's been typed would be lost. Apply: the crop box is
-// the tile's crop, and its place takes that shape, unless the tile view's kept (see cropToShow); a new tile (from HTML Tile,
-// not yet placed) goes to the front of the tray; one undo step. × or Esc: nothing kept, a new tile dropped. The same dialog
-// previews a thumbnail's photo. Crop zoom shows only the crop, to see it and write on it, not to change it; not ticked to start.
-let editing, cropBox;   // the tile being cropped, and the crop box as edited ({x, y, w, h} fractions; a new one on each change)
-let tileView;   // what the tile shows, if it's only part of its crop: as the editor opened, until it's adopted or discarded (then none)
-let openedWith;   // the crop box and page size it opened with (see boxAndPage)
+// ── Crop editor ── the whole image with a box: drag inside it to move, its grips to resize. What's edited is a `draft` of the tile,
+// drawn as it changes and copied to the tile by Apply. A new crop or page size takes the draft out of its place, for its default
+// shape, no longer zoomed in. If it shows only part of its crop, that part is dashed, the tile view; if ⤢ would restore it, with ✓,
+// which makes that the crop, and ×, which restores it. An HTML tile's or a photo's HTML (and an HTML tile's page: size and color)
+// is in a pane beside it, open to start if it has any, or it's an HTML tile. ↻ draws the HTML, and so does any change to the draft
+// (a photo's HTML is laid out on what's shown), but not typing (half-typed HTML would show). A click outside doesn't close it:
+// what's been typed would be lost. Apply is one undo step; a new tile (from HTML Tile, not yet placed) goes to the front of the
+// tray. × or Esc: nothing kept, a new tile dropped. The same dialog previews a thumbnail's photo. Crop zoom shows only the crop, to
+// see it and write on it, not to change it; not ticked to start.
+let editing, draft;   // the tile being edited, and what it's to be: its crop (the crop box), page, zoom, point and place (none: its default shape)
 function openCropEditor(tile) {
   editing = tile;
   $('crop-editor').classList.toggle('html-tile', !!tile.htmlTile);
   toggleHtmlPane(!!tile.html || !!tile.htmlTile);
   $('html-text').value = tile.html;
-  pageToPane(tile.page ?? newPage());
   showTexts(tile);
-  tileView = showsPart(tile) ? shownCrop(tile) : null;
-  placeCrop($('tile-view'), tileView);
-  openedWith = boxAndPage(tile.crop);
-  setCropBox(tile.crop);
+  const { photoTile, photoRatio, page, crop, zoom, centeredOn, sides } = tile;
+  setDraft({ photoTile, photoRatio, page, crop, zoom, centeredOn, sides: canRestore(tile) ? sides : undefined });   // (its place only if it differs from the default, which is exact)
   editorHistory.setBaseline();
   editorHistory.beginStep();   // for HTML typed at once, with no press before it
   grayApply();
@@ -3128,47 +3172,38 @@ async function showCropEditor(item, src, cropping) {
 // The HTML pane open (on: true), shut (false), or the other way (none). The button says which, for screen readers.
 const toggleHtmlPane = on => $('html-toggle').ariaExpanded = $('crop-editor').classList.toggle('html-open', on);
 $('html-toggle').onclick = () => toggleHtmlPane();
-// A page (an HTML tile's, or a sample's) shown in the pane's Size and Color.
-function pageToPane(page) {
-  $('page-color').value = page.color;
-  $('page-w').value = page.width;
-  $('page-h').value = Math.round(page.height);
-}
-// The page as set in the pane: an HTML tile's size (each side 50–2000 px; a box left empty: a new page's) and color. None
-// for a photo tile.
-function pageInPane() {
-  if (!editing.htmlTile) return;
-  const [width, height] = [['page-w', 'width'], ['page-h', 'height']].map(([id, side]) => $(id).value = numberIn($(id)) ?? newPage()[side]);
-  return { width, height, color: $('page-color').value };
-}
 // The page the HTML in the pane is laid out on: an HTML tile's, or a photo tile's, the shape of what it will show (see htmlCropOf).
-const htmlPage = () => pageInPane() ?? { width: pageWidth, height: pageWidth / cropShape(editing, cropToShow()) };
-$('redraw').onclick = () => {
-  $('tile-view').hidden = !tileView;
-  placeCrop($('crop-editor'), $('crop-zoom').checked ? cropToShow() : cropBox);
-  makeImages({ image: $('crop-image'), layer: $('crop-layer'), html: $('html-text').value,
-    page: pageInPane(), photoRatio: editing.photoRatio }, cropToShow());
+const htmlPage = () => draft.page ?? { width: pageWidth, height: pageWidth / cropShape(draft, cropToShow()) };
+// The draft changed: the only place it does (but undo). All of it is drawn again.
+function setDraft(changes) {
+  draft = { ...draft, ...changes };
+  drawDraft();
+}
+function drawDraft() {
+  const view = cropToShow(), { page } = draft;
+  if (page) {   // an HTML tile's, in the pane's Size and Color
+    showSize($('page-size-menu'), { width: page.width, height: Math.round(page.height) });
+    $('page-color').value = page.color;
+  }
+  $('reset-crop').disabled = $('crop-box').classList.toggle('whole', draft.crop.w * draft.crop.h === 1);
+  $('tile-view').hidden = !showsPart(draft);
+  $('tile-view').classList.toggle('can-restore', canRestore(draft));
+  placeCrop($('tile-view'), view);
+  placeCrop($('crop-editor'), $('crop-zoom').checked ? view : draft.crop);
+  makeImages({ ...draft, image: $('crop-image'), layer: $('crop-layer'), html: $('html-text').value }, view);
   readyToCopy();
-};
+}
+$('redraw').onclick = drawDraft;
+// A new crop box, or a new page and its crop box.
+const setCropBox = (crop, page = draft.page) => setDraft({ page, crop, zoom: 1, centeredOn: middleOf(crop), sides: undefined });
+$('page-color').oninput = () => setDraft({ page: { ...draft.page, color: $('page-color').value } });
 // A sample in the HTML text box, drawn at once; on an HTML tile, its page too, the crop box the whole page.
 $('samples-menu').onclick = e => {
   const sample = e.target.closest('button')?.dataset.sample;
   if (!sample) return;
   $('html-text').value = samples[sample];
-  if (editing.htmlTile) {
-    pageToPane(samplePages[sample] ?? newPage());
-    setCropBox(wholeCrop);
-  } else $('redraw').onclick();
-};
-// An HTML tile's Size menu: a choice sets the page's size, drawn at once, its color kept, the crop box the whole page.
-$('page-size-menu').addEventListener('beforetoggle', () => {
-  showCurrentSize($('page-size-menu'), { width: +$('page-w').value, height: +$('page-h').value });
-});
-$('page-size-menu').onclick = e => {
-  const choice = e.target.closest('button');
-  if (!choice) return;
-  pageToPane({ ...choiceSize(choice), color: $('page-color').value });
-  setCropBox(wholeCrop);
+  if (draft.page) setCropBox(wholeCrop, { ...newPage(), ...samplePages[sample] });
+  else drawDraft();
 };
 // The request for Copy AI prompt: what's written after "** REQUEST **" in a comment (AI Prompt's); empty with its
 // text deleted, undefined with no such comment.
@@ -3222,18 +3257,9 @@ ${requestWritten()}`);
   $('copy-ai-prompt').style.minWidth = `${$('copy-ai-prompt').getBoundingClientRect().width}px`;
   $('copy-ai-prompt').textContent = 'Copied ✓';
 };
-// What the tile will show once Apply's clicked: the tile view, as long as the crop box and an HTML tile's page size are as the
-// editor opened; or else the crop box.
-const boxAndPage = box => JSON.stringify([box, $('page-w').value, $('page-h').value]);
-const cropToShow = () => tileView && boxAndPage(cropBox) === openedWith ? tileView : cropBox;
+const cropToShow = () => shownCrop(draft);   // what the tile will show once Apply's clicked
 // A crop as the stylesheet has it, for what's placed by it in `el`.
 const placeCrop = (el, crop) => { for (const side in crop) el.style.setProperty(`--crop-${side}`, crop[side]); };
-// The crop box is `box` now: the only place it changes. All of it is drawn again.
-function setCropBox(box) {
-  cropBox = box;
-  $('reset-crop').disabled = $('crop-box').classList.toggle('whole', cropBox.w * cropBox.h === 1);
-  $('redraw').onclick();
-}
 // The crop box dragged from `start`, by dx, dy (fractions of the image): by a grip, or else by its inside.
 function cropBoxDragged({ x, y, w, h }, grip, dx, dy) {
   const box = grip ? { x, y, w, h } : { x: clamp(x + dx, 0, 1 - w), y: clamp(y + dy, 0, 1 - h), w, h };
@@ -3255,7 +3281,7 @@ $('stage').onpointerdown = e => {
   if (!textBox && textWritten()) return finishText();
   if (!textWritten()) document.activeElement.blur();   // out of the HTML text box, say: ⌘Z is for the image now
   if (!textBox && !$('crop-box').contains(e.target)) return;
-  const grip = e.target.dataset.grip ?? '', start = textBox ? textBox.text : cropBox;
+  const grip = e.target.dataset.grip ?? '', start = textBox ? textBox.text : draft.crop;
   const copy = textBox && !grip && textBoxFrom({ ...start, content: cleanContent(textBox.innerHTML) });
   let dragStarted = !!grip;   // by a grip, at once: a click on one does nothing
   track(e.target, e, (e, dx, dy) => {
@@ -3271,38 +3297,31 @@ $('stage').onpointerdown = e => {
   });
 };
 $('reset-crop').onclick = () => setCropBox(wholeCrop);
-$('adopt-tile-view').onclick = () => {
-  const box = tileView;
-  tileView = null;
-  setCropBox(box);
-};
-$('discard-tile-view').onclick = () => {
-  tileView = null;
-  $('redraw').onclick();
-};
-$('crop-zoom').onchange = $('redraw').onclick;
+$('adopt-tile-view').onclick = () => { const crop = cropToShow(); setDraft({ crop, zoom: 1, centeredOn: middleOf(crop) }); };   // (its place kept: it shows the same)
+$('discard-tile-view').onclick = () => setDraft({ zoom: 1, sides: undefined });
+$('crop-zoom').onchange = drawDraft;
 $('apply').onclick = () => {
   finishText();
-  const page = pageInPane(), texts = textsShown(), unplaced = !editing.isConnected, kept = cropToShow() === tileView;   // unplaced: a new tile, from HTML Tile
+  const { sides, ...changes } = draft, texts = textsShown(), unplaced = !editing.isConnected;   // unplaced: a new tile, from HTML Tile
   $('crop-editor').close();
   undoable(() => {
     // (a stand-in edited is an HTML tile as any other from then on)
-    Object.assign(editing, { html: $('html-text').value, page, texts, standsFor: undefined, crop: cropBox });
-    if (!kept) restoreImages([editing]);
+    Object.assign(editing, { html: $('html-text').value, texts, standsFor: undefined, ...changes });
+    if (!sides) restoreShapes([editing]);
     drawTiles(editing);
     if (unplaced) place([editing], { zone: 'tray' });
   }, { moves: unplaced });
 };
 // The editor's own undo and redo, until it's closed (see undoHistory; Apply is one step of the collage's), of all that
-// Apply keeps: the texts, the crop box, the tile view, and what's in the HTML pane's boxes. A step starts as it opens, and with every
+// Apply keeps: the texts, the draft, and what's in the HTML pane's boxes (a number half typed too). A step starts as it opens, and with every
 // press; not while a text is written in: ⌘Z is Chrome's then, for the typing (and in the HTML text box and number boxes).
 const paneIds = ['html-text', 'page-w', 'page-h', 'page-color'];
-const editorHistory = undoHistory(() => JSON.stringify([textsShown() ?? [], cropBox, paneIds.map(id => $(id).value), tileView]), before => {
-  const [texts, box, pane, offered] = JSON.parse(before);
-  tileView = offered;
+const editorHistory = undoHistory(() => JSON.stringify([textsShown() ?? [], draft, paneIds.map(id => $(id).value)]), before => {
+  const [texts, earlier, pane] = JSON.parse(before);
   $('text-boxes').replaceChildren(...texts.map(textBoxFrom));
   paneIds.forEach((id, n) => $(id).value = pane[n]);
-  setCropBox(box);
+  draft = earlier;
+  drawDraft();
   grayApply();
 });
 // Apply, grayed while nothing differs from how the editor opened; never for a new tile, which Apply places. Asked after
@@ -3508,7 +3527,7 @@ $('text-to-html').onclick = () => {
 // A text box as HTML, as short as our samples: only what isn't so already (see htmlImage). Placed from the nearer of the
 // page's top and bottom, so it isn't cut off if the tile gets lower.
 function textAsHtml(textBox) {
-  const { x, y, w, angle, content, font, size, color, center, shadow } = textBox.text, crop = htmlCropOf(editing, cropToShow());
+  const { x, y, w, angle, content, font, size, color, center, shadow } = textBox.text, crop = htmlCropOf(draft, cropToShow());
   const top = (y - crop.y) / crop.h, bottom = 1 - top - cssPx('height', textBox) / cssPx('height', $('text-boxes')) / crop.h;
   const percent = share => `${Math.round(share * 1000) / 10}%`, fontSize = round(size / crop.w * htmlPage().width);
   return `<p style="position: absolute; ${bottom < top ? `bottom: ${percent(bottom)}` : `top: ${percent(top)}`}; left: ${percent((x - crop.x) / crop.w)}; width: ${percent(w / crop.w)}; font: ${fontSize}px/1.2 ${font}; color: ${color}${
@@ -3517,14 +3536,14 @@ function textAsHtml(textBox) {
 $('text-look').onmousedown = e => { if (!e.target.matches('select, input')) e.preventDefault(); };   // or the angle box loses the focus, the text goes upright, and the popup moves with it: the click would miss
 $('text-look').onkeydown = e => { if (e.key === 'Enter' && e.target.type === 'number') e.preventDefault(), caretToText(); };
 
-// ── Settings ── the collage's border, corners, shadow, color and size, named as in its file (see layout): the border's
+// ── Settings ── the collage's border, corners, shadow, color, size and tile shape, named as in its file (see layout): the border's
 // width and the corners' radius, each a share of the collage's width; the shadow's strength, 0 to 1 (0 to 10 on screen);
-// and the JPEG's {width, height} (no height: as tall as the rows make it; see Size). Kept here, not only in their
-// controls, which run ahead while being dragged.
+// the JPEG's {width, height} (no height: as tall as the rows make it; see Size); and the tile shape, the {width, height} of the
+// shape every photo has by default (see defaultShape). Kept here, not only in their controls, which run ahead while being dragged.
 let settings = collageDefaults;
 // In thousandths, of the width: Border's whole, 50 at most, Corners' in tenths, 20 at most; of full strength: Shadow's.
 const sliders = { collageBorder: $('collage-border'), cornerRadius: $('corner-radius'), shadowStrength: $('shadow-strength') };
-const sizeBoxes = { width: $('size-w'), height: $('size-h') };
+const sizeMenus = { size: $('size-menu'), tileShape: $('tile-shape-menu') };   // (see sizeMenu)
 // What stands out from `color`, for a text on it or a shadow by it: white if it's darker than mid gray, or else black.
 function blackOrWhiteOn(color) {
   const [r, g, b] = color.match(/\w\w/g).map(pair => parseInt(pair, 16));
@@ -3536,21 +3555,19 @@ function tileShadow() {
   const { shadowStrength, collageColor, collageBorder } = settings;
   return { color: `rgb(from ${blackOrWhiteOn(collageColor)} r g b / ${shadowStrength})`, blur: collageBorder / 2 };
 }
-// Any of them changed: shown in their controls, each as its control takes it (within its limits), and on the collage.
+// Any of them changed: shown in their controls, each as its control takes it (within its limits), and on the collage and tray.
 function setSettings(changes) {
-  settings = { ...settings, ...changes };
-  const { size } = settings;
+  settings = Object.fromEntries(Object.keys(collageDefaults).map(name => [name, changes[name] ?? settings[name]]));   // (a plan has more: its tiles…)
   for (const [name, slider] of Object.entries(sliders)) {
     slider.value = settings[name] * 1000;
     settings[name] = Math.round(slider.value * 10) / 10000;   // 6.1 → 0.0061, not 0.0060999…
   }
   $('collage-color').value = settings.collageColor;
   settings.collageColor = $('collage-color').value;
-  settings.size = {};
-  for (const [side, box] of Object.entries(sizeBoxes)) {
-    box.value = size[side] ?? collageDefaults.size[side] ?? '';   // (no width: a new collage's)
-    settings.size[side] = numberIn(box);
-    box.value = settings.size[side] ?? '';
+  for (const [name, menu] of Object.entries(sizeMenus)) {
+    showSize(menu, settings[name]);
+    const { width = collageDefaults[name].width, height } = numbersIn(menu);
+    showSize(menu, settings[name] = { width, height });
   }
   $('collage-space').style.setProperty('--target-height', settings.size.height / settings.size.width);   // a share of the width, as --collage-height
   collage.style.setProperty('--corner-radius', settings.cornerRadius);
@@ -3559,6 +3576,7 @@ function setSettings(changes) {
   collage.style.setProperty('--shadow-color', shadow.color);
   collage.style.setProperty('--shadow-blur', shadow.blur);
   fit();
+  drawTiles(...allTiles());
   grayButtons();   // Fit
 }
 let adjustStep, adjustFrom;   // a slider or color-picker drag's undo step (see undoHistory): one, when it ends; and the border and spots as it began
@@ -3574,32 +3592,49 @@ function adjust(changes) {
 for (const [name, slider] of Object.entries(sliders)) slider.oninput = () => adjust({ [name]: slider.value / 1000 });
 $('collage-color').oninput = () => adjust({ collageColor: $('collage-color').value });
 for (const control of [...Object.values(sliders), $('collage-color')]) control.onchange = () => collageHistory.endStep();
-for (const box of Object.values(sizeBoxes)) box.onchange = () => {
-  undoable(() => setSettings({ size: { width: numberIn(sizeBoxes.width), height: numberIn(sizeBoxes.height) } }));
-};
-// The Size menu: a choice sets the size shown on it or in its tooltip. Any use is what a new collage starts with.
-$('any-use').dataset.width = collageDefaults.size.width;
-// A button named by its shape has its numbers in its tooltip (in an HTML tile's Size menu too: see Crop editor).
-for (const choice of document.querySelectorAll('.menu [data-width]:not(:empty)')) choice.title = `${choice.dataset.width} × ${choice.dataset.height} px`;
-for (const choice of $('size-menu').querySelectorAll('#prints ~ button')) choice.title += ', 300 DPI';
-const choiceSize = ({ dataset: { width, height } }) => ({ width: +width, height: height && +height });
-// The choice in a Size menu that's the `current` size, blue.
-function showCurrentSize(menu, current) {
+
+// The size menus: Collage size, Tile shape, and an HTML tile's Size. Each a width and a height, in two number boxes at its top, over
+// ready-made ones. One of those sets both and closes the menu; a number typed is set on Enter or leaving its box, and the menu stays
+// open. The one set now is blue.
+const boxesIn = menu => menu.querySelectorAll('[type=number]');
+const numbersIn = menu => { const [width, height] = [...boxesIn(menu)].map(numberIn); return { width, height }; };
+const choiceSize = ({ dataset: { width, height } }) => ({ width: width && +width, height: height && +height });   // (Photo's own has neither)
+function sizeMenu(menu, choose) {
+  menu.addEventListener('click', e => { const choice = e.target.closest('button'); if (choice) choose(choiceSize(choice)); });
+  for (const box of boxesIn(menu)) box.onchange = () => choose(numbersIn(menu));
+}
+function showSize(menu, { width, height }) {
+  [width, height].forEach((n, i) => boxesIn(menu)[i].value = n ?? '');
   for (const choice of menu.querySelectorAll('button')) {
-    const { width, height } = choiceSize(choice);
-    choice.classList.toggle('current', width === current.width && height === current.height);
+    const size = choiceSize(choice);
+    choice.classList.toggle('current', width === size.width && height === size.height);
   }
 }
-// My screen: the screen the window is on as the menu opens.
+sizeMenu($('size-menu'), size => undoable(() => setSettings({ size })));
+// Every photo gets the shape: those dragged to another too, but any zoom stays.
+sizeMenu($('tile-shape-menu'), tileShape => undoable(() => {
+  setSettings({ tileShape });
+  restoreShapes(imageTiles().filter(tile => tile.photoTile));
+}));
+// An HTML tile's page: drawn at once, its color kept, the crop box the whole page.
+sizeMenu($('page-size-menu'), ({ width = newPage().width, height = newPage().height }) => setCropBox(wholeCrop, { width, height, color: draft.page.color }));
+// The shapes in its menu are the Tile shape menu's, as pages.
+$('page-size-menu').querySelector('label').after(...[...$('tile-shape-menu').querySelectorAll('span, [data-width]')].map(item => {
+  const copy = item.cloneNode(true), { width, height } = choiceSize(item);
+  if (width) Object.assign(copy.dataset, pageSizeOf(width / height));
+  return copy;
+}));
+// Any use is what a new collage starts with; My screen, the screen the window is on as the menu opens.
+$('any-use').dataset.width = collageDefaults.size.width;
 $('size-menu').addEventListener('beforetoggle', () => {
   const [width, height] = [screen.width, screen.height].map(length => Math.round(length * devicePixelRatio));
   Object.assign($('my-screen').dataset, { width, height });
-  showCurrentSize($('size-menu'), settings.size);
+  showSize($('size-menu'), settings.size);
 });
-$('size-menu').onclick = e => {
-  const choice = e.target.closest('button');
-  if (choice) undoable(() => setSettings({ size: choiceSize(choice) }));
-};
+// A size named by its shape has its numbers in its tooltip.
+for (const choice of document.querySelectorAll(':is(#size-menu, #page-size-menu) [data-width]:not(:empty)')) choice.title = `${choice.dataset.width} × ${choice.dataset.height} px`;
+for (const choice of $('size-menu').querySelectorAll('#prints ~ button')) choice.title += ', 300 DPI';
+for (const choice of $('tile-shape-menu').querySelectorAll('[data-width]')) choice.title = `Trim every photo to ${choice.textContent}`;
 
 // ── Undo and redo ── the collage and the crop editor each have a history, with its own steps: undoHistory makes one, the
 // rules the same for both. A step is what's there as text, from before a change: `now()` gives it, `putBack(before)`
@@ -3742,11 +3777,12 @@ addEventListener('focusin', e => e.target.matches('[type=number]') && e.target.s
 // #how-to-start).
 const jpegHeight = () => Math.round(heightOf(spotsNow()) * settings.size.width);
 function showReadout() {
-  const { size, collageBorder, cornerRadius, shadowStrength, collageColor } = settings, list = imageTiles();
+  const { size, collageBorder, cornerRadius, shadowStrength, collageColor, tileShape } = settings, list = imageTiles();
   $('border-px').textContent = $('start-border').textContent = Math.round(size.width * collageBorder);
   $('corner-px').textContent = $('start-corners').textContent = Math.round(size.width * cornerRadius);
   $('shadow-number').textContent = $('start-shadow').textContent = Math.round(shadowStrength * 10);
   $('start-size').textContent = size.height ? `${size.width} × ${size.height} px` : `${size.width} px wide, any height`;
+  $('start-tile-shape').textContent = chosenShape() ? ` / Tile shape ${tileShape.width}:${tileShape.height}` : '';
   $('start-color').textContent = collageColor === '#ffffff' ? 'white' : collageColor;
   const height = list.length && jpegHeight(), off = list.length && size.height ? height - size.height : 0, fits = Math.abs(off) <= 1;
   $('fit-height').classList.toggle('to-fit', !fits);
@@ -3783,7 +3819,7 @@ $('export').onclick = async () => {
     const name = `${collageFile ? collageName() : 'collage'}.jpg`, unreadable = new Set();   // photos' keys
     const { size, collageColor, cornerRadius } = settings, shadow = tileShadow();
     const toDraw = spotsNow().filter(({ tile }) => !isHole(tile)).map(spot => [spot.tile, shareBox(spot), shownCrop(spot.tile),
-      spot.tile.photoTile && fileOf(spot.tile.photoTile).catch(() => null)]);
+      spot.tile.photoTile && fileOf(spot.tile.photoTile).catch(() => null), getComputedStyle(spot.tile).boxShadow !== 'none']);
     const height = jpegHeight(), canvas = new OffscreenCanvas(size.width, size.height ?? height), off = height - canvas.height;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
@@ -3791,7 +3827,7 @@ $('export').onclick = async () => {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     // Each tile drawn as soon as its photo is decoded, decodeLimit at a time: tiles never overlap, so the order doesn't
     // matter.
-    await inParallel(toDraw, decodeLimit, async ([tile, box, { x, y, w, h }, photoFile]) => {
+    await inParallel(toDraw, decodeLimit, async ([tile, box, { x, y, w, h }, photoFile, hasShadow]) => {
       const to = [box.x, box.y, box.w, box.h].map(share => share * size.width);   // its place in the JPEG, in px
       // Its image, then what's written on it (its layer), the same part of each. A photo's decoded from its file, as
       // wide as its crop needs to fill the tile, across and down (by the photo's shape), and drawn straight from that;
@@ -3802,7 +3838,7 @@ $('export').onclick = async () => {
       if (!source) return unreadable.add(tile.photoTile);
       ctx.save();
       ctx.beginPath(); ctx.roundRect(...to, cornerRadius * size.width);   // its corners, as on screen
-      ctx.shadowColor = shadow.color; ctx.shadowBlur = shadow.blur * size.width;
+      ctx.shadowColor = hasShadow ? shadow.color : 'transparent'; ctx.shadowBlur = shadow.blur * size.width;
       ctx.fill();   // only for its shadow: the image covers the rest
       ctx.shadowColor = 'transparent';
       ctx.clip();
@@ -3873,6 +3909,7 @@ tab's and Undo's icons. -->
   "shadowStrength": 0,
   "collageColor": "#1c1c1e",
   "size": { "width": 3840 },
+  "tileShape": {},
   "tiles": [
     {
       "place": { "x": 0, "y": 0, "w": 1, "h": 0.04731 },
