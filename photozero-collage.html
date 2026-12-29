@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 23:03 -->
+<!-- 2026-12-28 23:37 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1629,7 +1629,8 @@ const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile
 // own edge, so any can be deleted and the rest stay. Shapes: the viewBox scales the <svg> to the page's width. AI Prompt:
 // the AI's answer replaces "REPLACE ME"; the request below it is kept for next time, and is what Copy AI prompt adds.
 const samples = {
-  styled: `<p style="position: absolute; bottom: 10px; width: 100%; font: italic 20px Georgia, serif">Season's Greetings</p>`,
+  styled: `<p style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 18px;
+border-radius: 50px; background: #777; color: white; box-shadow: 0 0 3px 1px white; font: italic bold 20px Georgia, serif">Nice photo!</p>`,
   edge: `<p style="position: absolute; top: 10px; width: 100%">Top of tile</p>
 <p style="position: absolute; bottom: 10px; width: 100%">Bottom of tile</p>
 <p style="position: absolute; left: 10px; height: 100%; writing-mode: sideways-lr">Left of tile</p>
@@ -1923,10 +1924,11 @@ function inEmptySpace({ zone, at, side }, e, own) {
   return zone !== 'line edge' || collageTiles().some(tile => tile !== at && isEmpty(tile) && holds(tile.sides, across));
 }
 
-// What's highlighted, a zone (see zoneAt) or none: an edge, by a bar on it, in the middle of the border, as long as it goes
-// (its `strips`: see dropZone and edgeToResize); tiles' own edges, to resize them (`tiles`: see edgeToResize), by a bar just
-// inside them, one for those side by side, and their selection's ring gone; at a tile's corner (see headingOf), both its edges
-// there, as far as the corner goes (see bandOf); a tile, by a ring; the tray or the space around the collage, lit up.
+// What's highlighted, a zone (see zoneAt) or none: an edge, by a bar as long as it goes (its `strips`: see dropZone and
+// edgeToResize), a row's or stack's in the middle of the border, a tile's own just inside it, for a drop and a resize alike. To
+// resize tiles' own (`tiles`: see edgeToResize), one bar for those side by side, and their selection's ring gone; at a tile's
+// corner (see headingOf), both its edges there, as far as the corner goes (see bandOf). A tile, by a ring; the tray or the space
+// around the collage, lit up.
 const barWidth = 10;   // px, with its outline
 function mark(target) {
   const { zone, at, side, cornerSide, tiles, strips } = target ?? {}, ring = zone === 'middle';
@@ -1936,7 +1938,7 @@ function mark(target) {
   const barOn = strip => {   // on the edge itself, where the border's middle is, or a tile's own, just inside it
     const orient = isWide(strip.side) ? turned : asIs, { x, y, w, h } = orient(screenBox(strip));   // worked out for a row; turned for left or right
     const corner = tiles && cornerSide, length = corner ? bandOf(at) : w, atEnd = corner && outward(strip.side === side ? cornerSide : side) > 0;
-    return orient({ x: atEnd ? x + w - length : x, w: length, y: !tiles ? y + (h - barWidth) / 2 : outward(strip.side) > 0 ? y + h - barWidth : y, h: barWidth });
+    return orient({ x: atEnd ? x + w - length : x, w: length, y: !isTileEdge(target) ? y + (h - barWidth) / 2 : outward(strip.side) > 0 ? y + h - barWidth : y, h: barWidth });
   };
   const boxes = !at ? [] : ring ? [boxOf(at)] : strips.map(barOn);
   $('markers').replaceChildren(...boxes.map(({ x, y, w, h }) => newElement('div', { className: ring ? 'marker ring' : 'marker',
