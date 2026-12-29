@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 21:32 -->
+<!-- 2026-12-28 21:47 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -748,10 +748,12 @@ function slide(change) {
 // move (dx, dy: px from the press), then `up` (with a 'pointercancel' event if Chrome took the pointer away, or a
 // 'pointermove' with no button down, which is a let-go too: on a Mac, moves made just before it can come so, ahead of its
 // 'pointerup', often with a trackpad; or it was missed). Heard on the window, as Chrome lets go of the captor at such a move,
-// which then goes to what's under the pointer. Returns what ends it sooner (see cancelDrag, calledOff).
+// which then goes to what's under the pointer. Or it's called off (see calledOff): then all is as it was at the press.
 // `cursor`: shown everywhere meanwhile, so it doesn't flicker as the pointer runs ahead. A key pressed or let go is a
 // move too: what the drag does can depend on it.
 let trackedMove = null;   // while something's dragged: its move, from where the pointer is with the keys held now
+let cancelDrag = null;   // and what calls it off (Esc: see Keyboard)
+const calledOff = e => ['keydown', 'pointercancel'].includes(e?.type);   // by what ended a drag: Esc, or Chrome taking the pointer away
 let dragDone;   // a promise, kept once what's dragged is let go: a change that was waiting for photos waits for it too
 const isDrag = (dx, dy) => Math.hypot(dx, dy) >= 5;   // px from the press: less is a click
 function track(captor, e, move, up, cursor) {
@@ -762,15 +764,14 @@ function track(captor, e, move, up, cursor) {
   const sx = e.clientX, sy = e.clientY, { promise, resolve: dragEnded } = Promise.withResolvers();
   dragDone = promise;
   const end = e => {
-    onpointermove = onpointerup = onpointercancel = trackedMove = null;
+    onpointermove = onpointerup = onpointercancel = trackedMove = cancelDrag = null;
     dragEnded();
     up?.(e);
     lookAgain();
   };
   trackedMove = () => move(pointerNow, pointerNow.clientX - sx, pointerNow.clientY - sy);
   onpointermove = e => e.buttons ? move(e, e.clientX - sx, e.clientY - sy) : end(e);
-  onpointerup = onpointercancel = end;
-  return end;
+  onpointerup = onpointercancel = cancelDrag = end;
 }
 // A menu (File, Collage, Size, Samples, an HTML tile's Size) opens with its first action focused, for the arrow keys (its
 // `focusgroup`), and closes once one is chosen.
@@ -1797,20 +1798,17 @@ const dropsCopy = (item, e) => item.matches('.tile') && commandKey(e);
 //   { cursor, mark or landing, label?, atOnce?, letGo }  something: `mark` highlighted (see mark), `label` saying what, and letGo() does it
 //   { cursor }                       nothing: it's there already
 //   noEntry(whyNot)                  it's not allowed: no highlight, the no-entry cursor, and a label saying why (none: it's plain)
-// `done(e)`: what else ends with the drag. Esc calls it off (cancelDrag), or Chrome taking the pointer away: nothing's done, and
-// what's selected stays so. However else it ends, it's let go (see track), where it was last shown.
+// `done(e)`: what else ends with the drag. Called off (see calledOff), nothing's done, and what's selected stays so. However
+// else it ends, it's let go (see track), where it was last shown.
 const noEntry = whyNot => ({ cursor: 'not-allowed', whyNot });
-let cancelDrag = null;   // while one is on: ends it, doing nothing
-const calledOff = e => ['keydown', 'pointercancel'].includes(e.type);   // by what ended a drag
 function dragToDrop(captor, e, ask, done) {
   let answer = null;
-  cancelDrag = track(captor, e, (e, dx, dy) => {
+  track(captor, e, (e, dx, dy) => {
     answer = ask(e, dx, dy);
     mark(answer.mark);
     setCursor(answer.cursor);
     showPointerLabel(answer, e);
   }, e => {
-    cancelDrag = null;
     mark(null);
     showPointerLabel({});
     done?.(e);
@@ -2693,7 +2691,7 @@ function edgeDrag(edge, e) {
     resizing = tiles;
   };
   showSizes(tilesAt(spots, edge, dragReach(edge, e, spots)));
-  cancelDrag = track(collage, e, e => {
+  track(collage, e, e => {
     autoScroll(e);
     const edgeNow = { ...edge, whole: !e.altKey }, reachAt = d => dragReach(edge, e, spots, d * heading[side]);
     const to = onPage(e), wanted = sum(Object.entries(heading).map(([side, rate]) => rate * (to[axisOf(side)] - from[axisOf(side)])));   // how far along it the pointer's gone
@@ -2705,12 +2703,10 @@ function edgeDrag(edge, e) {
     mark(!at.isConnected ? null : { ...edge, strips: movingStrips(spots, edgeNow, reach, after) });   // what moves, as at the press, even while it's level with another (a hole closed up is gone)
     showPointerLabel({ label: edgeLabel(edgeNow, e, spots), atOnce: true }, e);
   }, e => {
-    cancelDrag = null;
-    if (e.type === 'keydown') setSpots(spots);
     mark(null);
     showPointerLabel({});
     showSizes([]);
-    collageHistory.endStep();
+    collageHistory.endStep(e);
   }, resizeCursor(edge));
 }
 
@@ -2918,7 +2914,12 @@ function panelEdge(edge, variable, name, cursor, { least, onMove = () => {}, onE
       onMove(e);
       const to = sizeAtPress - (cursor === 'ew-resize' ? dx : dy), min = least(e);
       to < min / 2 ? hide(setAtPress) : showAt(clamp(to, min, most()));
-    }, () => (onEnd(), keepPanelSizes()), cursor);
+    }, e => {
+      onEnd();
+      if (!calledOff(e)) return keepPanelSizes();
+      body.cssText = localStorage.sizes ?? '';   // as at the press
+      retitle();
+    }, cursor);
   };
   edge.ondblclick = () => {
     panelHidden(variable) ? showAt(parseFloat(body.getPropertyValue(`${variable}-open`))) : hide(sizeSet());
@@ -3584,27 +3585,27 @@ $('size-menu').onclick = e => {
 // were done. Ended, it's kept if anything has changed since, and there's nothing to redo any more. beginStep returns what
 // ends it, for a gesture whose end can't be told (a zoom), which calls it at every event: kept once, dropped if it's back
 // where it began. Each also tells whether anything `isChanged` from its baseline: the collage as last saved or read, or the
-// tile as the crop editor opened. Only the collage's has the rest: what's done before each step and after it, whether a
-// change may be kept (or else it's not made: back to before), and how an undo or redo is shown, by whether the step `moves`
-// tiles.
+// tile as the crop editor opened. A drag called off (see calledOff) is put back. Only the collage's has the rest: what's done
+// before each step and after it, whether a change may be kept (or else it's put back too), and how an undo or redo is shown,
+// by whether the step `moves` tiles.
 function undoHistory(now, putBack, { beforeStep = () => {}, mayKeepStep = () => true, afterStep = () => {}, showUndoRedo = change => change() } = {}) {
   const undos = [], redos = [];
   let openStep = null;   // begun and not ended yet: called to keep it so far
   let baseline;
-  function endStep() {
+  function endStep(e) {   // `e`: what ended the drag, if it was one
     const keep = openStep;
     openStep = null;
-    keep?.();
+    keep?.(e);
   }
   function beginStep(moves) {
     endStep();
     beforeStep();
     const before = now();
     let kept = false;
-    return openStep = () => {
+    return openStep = e => {
       const changed = now() !== before;
       if (changed && !kept) {
-        if (!mayKeepStep()) return putBack(before);
+        if (calledOff(e) || !mayKeepStep()) return putBack(before);
         undos.push({ before, moves });
         redos.length = 0;
       } else if (kept && !changed) undos.pop();
@@ -3674,7 +3675,7 @@ function undoable(change, { moves = false } = {}) {
 $('undo').onclick = collageHistory.undo;
 $('redo').onclick = collageHistory.redo;
 
-// ── Keyboard ── not while a dialog is open. Esc calls off a drop or an edge being dragged, or else clears the selection.
+// ── Keyboard ── not while a dialog is open. Esc calls off what's being dragged, or else clears the selection.
 // In the crop editor ⌘Z and ⇧⌘Z are its own undo and redo, but typing they're Chrome's (here, as nothing in the editor may
 // have the focus, and it wouldn't hear them).
 // R alone shuffles, F alone is full screen, Delete or Backspace does what × does to the selection (not held down: once a

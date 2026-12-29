@@ -576,6 +576,11 @@ async def run_group(p, group):
         await pg.mouse.move(box['x'] - 20, box['y'] + 200, steps=3); await pg.keyboard.down('Shift')
         await pg.mouse.move(box['x'] - 120, box['y'] + 200, steps=5); await pg.mouse.up(); await pg.keyboard.up('Shift')
         mid = await columns()
+        sizes_now = lambda: pg.evaluate("[$('picker').offsetWidth, document.body.style.cssText, localStorage.sizes]"); sizes_were = await sizes_now()
+        box = await pg.locator('#divider').bounding_box(); at = box['x'] + box['width'] / 2, box['y'] + 200
+        await pg.mouse.move(*at); await pg.mouse.down(); await pg.keyboard.down('Shift'); await pg.mouse.move(at[0] + 60, at[1], steps=5); dragged_to = await sizes_now()
+        await pg.keyboard.press('Escape'); await pg.mouse.move(at[0] + 90, at[1], steps=2); await pg.mouse.up(); await pg.keyboard.up('Shift')
+        check('Esc while the divider is Shift-dragged: called off, its width and the thumbnails’ size as they were, on screen and as kept', [dragged_to[0] < sizes_were[0], await sizes_now()], [True, sizes_were])
         picker_state = lambda: pg.evaluate("[$('picker').offsetWidth, picks.checkVisibility(), collage.offsetWidth, localStorage.sizes.includes('--picker: 0px')]")
         strip = await pg.evaluate("parseFloat(getComputedStyle(document.body).getPropertyValue('--hidden-size'))")
         was = await picker_state(); await pg.locator('#divider').dblclick(); hidden = await picker_state()
@@ -1187,6 +1192,11 @@ async def run_group(p, group):
         check('on a tile Space is always the image’s: with the focus in a number box, or back on the HTML Tile button after Esc (not pressed again)',
               [from_box, await tap_works(), await pg.evaluate("$('crop-editor').open")], ['move', 'move', False])
         await restore_to(before_tap)
+        was = await shown_crop(3); as_it_was = await layout()
+        async def esc_mid_pan():   # panned, Esc, moved on, let go; whether it had moved
+            await pg.mouse.move(x, y); await pg.keyboard.down('Space'); await pg.mouse.down(); await pg.mouse.move(x - 30, y, steps=3); moved = await shown_crop(3) != was
+            await pg.keyboard.press('Escape'); await pg.mouse.move(x - 60, y, steps=2); await pg.mouse.up(); await pg.keyboard.up('Space'); return moved
+        await gesture('Esc while an image is panned: called off, it’s where it was', esc_mid_pan, lambda moved: awaited(moved, layout()), [True, as_it_was], moves=False)
         rows_were = await rows()
         async def panned(lit):
             x = (await shown_crop(3))['x']; w = (await shown_crop(3))['w']
