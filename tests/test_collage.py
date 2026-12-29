@@ -2164,6 +2164,12 @@ async def run_group(p, group):
         await press('ControlOrMeta+z'); await pg.evaluate("main.scrollTo(0, 0)")
         await gesture('a tile onto the middle of another: a ring round it; then the two swap places', lambda: drag_onto(a, b, 'middle'),
                       lambda seen: awaited(seen, rows()), ['ring', swapped], moves=True)
+        await press('ControlOrMeta+z'); await pg.evaluate("main.scrollTo(0, 0)")
+        cdp = await pg.context.new_cdp_session(pg)
+        async def last_move_unpressed():   # as Chrome on a Mac reports a move made just before letting go
+            x, y = await on_own_edge(b, None); await pg.mouse.move(*await on_own_edge(a, None)); await pg.mouse.down(); await pg.mouse.move(x, y, steps=8)
+            await cdp.send('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': x + 3, 'y': y, 'buttons': 0}); await pg.mouse.up(); await settle()
+        await gesture('…its last move, before the button’s let go, saying no button is down: dropped all the same', last_move_unpressed, lambda _: rows(), swapped, moves=True)
 
         # ── Copies: ⌘-drag ──
         await tile(top_left).hover(); await pg.keyboard.down('ControlOrMeta')

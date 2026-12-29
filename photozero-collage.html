@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-28 16:52 -->
+<!-- 2026-12-28 21:32 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -746,8 +746,9 @@ function slide(change) {
 }
 // A press on `captor` (what's pressed and dragged), followed until the button is let go: `move(e, dx, dy)` on each
 // move (dx, dy: px from the press), then `up` (with a 'pointercancel' event if Chrome took the pointer away, or a
-// 'pointermove' with no button down if the let-go was missed: otherwise the next hover would drag, and the next press
-// orphan what it left on screen). Returns what ends it sooner (see cancelDrag).
+// 'pointermove' with no button down, which is a let-go too: on a Mac, moves made just before it can come so, ahead of its
+// 'pointerup', often with a trackpad; or it was missed). Heard on the window, as Chrome lets go of the captor at such a move,
+// which then goes to what's under the pointer. Returns what ends it sooner (see cancelDrag, calledOff).
 // `cursor`: shown everywhere meanwhile, so it doesn't flicker as the pointer runs ahead. A key pressed or let go is a
 // move too: what the drag does can depend on it.
 let trackedMove = null;   // while something's dragged: its move, from where the pointer is with the keys held now
@@ -761,14 +762,14 @@ function track(captor, e, move, up, cursor) {
   const sx = e.clientX, sy = e.clientY, { promise, resolve: dragEnded } = Promise.withResolvers();
   dragDone = promise;
   const end = e => {
-    captor.onpointermove = captor.onpointerup = captor.onpointercancel = trackedMove = null;
+    onpointermove = onpointerup = onpointercancel = trackedMove = null;
     dragEnded();
     up?.(e);
     lookAgain();
   };
   trackedMove = () => move(pointerNow, pointerNow.clientX - sx, pointerNow.clientY - sy);
-  captor.onpointermove = e => e.buttons ? move(e, e.clientX - sx, e.clientY - sy) : end(e);
-  captor.onpointerup = captor.onpointercancel = end;
+  onpointermove = e => e.buttons ? move(e, e.clientX - sx, e.clientY - sy) : end(e);
+  onpointerup = onpointercancel = end;
   return end;
 }
 // A menu (File, Collage, Size, Samples, an HTML tile's Size) opens with its first action focused, for the arrow keys (its
@@ -1782,7 +1783,7 @@ function grab({ item }, e) {
     return answer;
   }, e => {
     showDragged(list, null);
-    if (dragStarted || e.type !== 'pointerup' || e.shiftKey) return;
+    if (dragStarted || calledOff(e) || e.shiftKey) return;
     // A click: plain, it selects only this one; with ⌘/Ctrl, one selected before the press is taken out
     if (!commandKey(e)) setSelection([item]);
     else if (wasSelected) setSelection(selected().filter(el => el !== item));
@@ -1796,9 +1797,11 @@ const dropsCopy = (item, e) => item.matches('.tile') && commandKey(e);
 //   { cursor, mark or landing, label?, atOnce?, letGo }  something: `mark` highlighted (see mark), `label` saying what, and letGo() does it
 //   { cursor }                       nothing: it's there already
 //   noEntry(whyNot)                  it's not allowed: no highlight, the no-entry cursor, and a label saying why (none: it's plain)
-// `done(e)`: what else ends with the drag. Esc calls it off (cancelDrag): nothing's done, and what's selected stays so.
+// `done(e)`: what else ends with the drag. Esc calls it off (cancelDrag), or Chrome taking the pointer away: nothing's done, and
+// what's selected stays so. However else it ends, it's let go (see track), where it was last shown.
 const noEntry = whyNot => ({ cursor: 'not-allowed', whyNot });
 let cancelDrag = null;   // while one is on: ends it, doing nothing
+const calledOff = e => ['keydown', 'pointercancel'].includes(e.type);   // by what ended a drag
 function dragToDrop(captor, e, ask, done) {
   let answer = null;
   cancelDrag = track(captor, e, (e, dx, dy) => {
@@ -1811,7 +1814,7 @@ function dragToDrop(captor, e, ask, done) {
     mark(null);
     showPointerLabel({});
     done?.(e);
-    if (e.type === 'pointerup') answer?.letGo?.();   // or else cancelled
+    if (!calledOff(e)) answer?.letGo?.();
   });
 }
 
