@@ -62,14 +62,14 @@ SETUP = """async () => {
 # The groups, and the headings (── … ──) in the app's code each covers; '<body>' is the page's own HTML. A heading not listed here
 # is code everything uses (Layout, Undo and redo…): a change there runs every group. The longest first, for the shortest run.
 COVERS = {
-    'pointer': ['Zones and edges', 'Pointer rules', 'Resizing', 'Zooming in a tile'],
-    'layout': ['The collage', 'Zones and edges', 'Pointer rules', 'Resizing'],
-    'tray': ['Tray', 'Selection', 'Zones and edges', 'Tray and the Collage menu', 'Sidebar and tray edges'],
+    'pointer': ['Zones', 'Pointer rules', 'Resizing', 'Moving edges', 'Zooming in a tile'],
+    'layout': ['The collage', 'Zones', 'Pointer rules', 'Resizing', 'Moving edges'],
+    'tray': ['Tray', 'Selection', 'Zones', 'Tray and the Collage menu', 'Sidebar and tray edges'],
     'files': ['<body>', 'Toolbar', 'First screen', 'Collages dialog', 'Folder', 'Messages', 'Notice', 'Collage files', 'Decoding photos', 'HEIC',
               'HTML tiles', 'Collage intro', 'Settings', 'Export'],
-    'sizes': ['<body>', 'Toolbar', 'The collage', 'Crops', 'Pointer rules', 'Resizing', 'Tray and the Collage menu', 'Zooming the collage', 'Full screen', 'Settings', 'Keyboard', 'Size',
+    'sizes': ['<body>', 'Toolbar', 'The collage', 'Crops', 'Pointer rules', 'Resizing', 'Moving edges', 'Tray and the Collage menu', 'Zooming the collage', 'Full screen', 'Settings', 'Keyboard', 'Size',
               'Zooming in a tile', 'Crop editor', 'Shuffle'],
-    'actions': ['Selection', 'Zones and edges', 'Shuffle', 'Resizing', 'Tray and the Collage menu', 'Zooming in a tile', 'Keyboard', 'Size'],
+    'actions': ['Selection', 'Zones', 'Shuffle', 'Resizing', 'Moving edges', 'Tray and the Collage menu', 'Zooming in a tile', 'Keyboard', 'Size'],
     'picker': ['Picker', 'Folder', 'Decoding photos', 'Selection', 'Sidebar and tray edges'],
     'crop': ['<body>', 'Crop editor', 'Texts', 'Crops', 'HTML tiles', 'Pointer rules', 'Zooming in a tile', 'Keyboard', 'Export'],
 }
