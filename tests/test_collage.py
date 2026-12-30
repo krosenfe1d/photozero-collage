@@ -801,36 +801,31 @@ async def run_group(p, group):
             return [changed(was, now), holes == [[left, now['2'][3], right, bottom]], now['2'][:3] == [left, top, right], now['2'][3] < bottom, filled, seen[2], await saved_as_is()]
         await gesture('a tile’s own bottom edge pulled up: only it gets shorter, a hole under it; its neighbors stay; saved and opened, the same', lambda: own_edge_drag(2, 'bottom', 0, -80), pulled_in, [{2}, True, True, True, True, 1, True], moves=False)
         with_hole = (await places())[0]; hole = pg.locator('#collage .hole'); n_photos = await readout()
-        async def hole_drop(source, key=None):   # onto the first hole's middle, with that key held; what `drag` saw: a marker, or in empty space the ghost, where and as large as it will land
+        async def hole_drop(source, key=None):   # onto the first hole's middle, with that key held; the marker seen
             box = await hole.first.bounding_box()
-            async def shown(): return await pg.evaluate("$('ghost').style.height ? 'landing' : ''") and [round(v) for v in (await pg.locator('#ghost').bounding_box()).values()] or await marker()
             if key: await pg.keyboard.down(key)
-            seen = await drag(source, box['x'] + box['width'] / 2, box['y'] + box['height'] / 2, during=shown)
+            seen = await drag(source, box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
             if key: await pg.keyboard.up(key)
             return seen
-        async def landed(n, seen):   # where it was shown; in that hole, as large as fits, its shape its crop's; nothing else moved; the rest is holes
-            now, holes, filled = await places(); box = [round(v) for v in (await tile(n).bounding_box()).values()]; [left, top, right, bottom], (h_left, h_top, h_right, h_bottom) = now[str(n)], [with_hole['2'][0], with_hole['2'][3], with_hole['2'][2], was['2'][3]]
-            return [all(abs(a - b) <= 1 for a, b in zip(seen, box)), h_left <= left and right <= h_right and h_top <= top and bottom <= h_bottom, [left, right] == [h_left, h_right] or [top, bottom] == [h_top, h_bottom],
-                    await tile(n).evaluate("tile => Math.abs(currentShape(tile) / spotShape(tile.sides) - 1) < .006"), changed(with_hole, now) == {n}, len(holes) > 0, filled, await saved_as_is()]
+        shapes = lambda: pg.evaluate(f"Object.fromEntries(imageTiles().map(tile => [({NUMBER})(tile), currentShape(tile)]))"); shapes_were = await shapes()
+        async def in_hole(n, seen):   # under 2, where the hole was; its crop all there; the others' shapes kept; how many holes
+            now, holes, filled = await places(); return [seen, [now[str(n)][i] for i in (0, 1, 2)] == [now['2'][i] for i in (0, 3, 2)], await tile(n).evaluate("tile => !isTrimmed(tile)"),
+                    all(abs(shape / shapes_were[k] - 1) < 1e-3 for k, shape in (await shapes()).items() if k != str(n)), len(holes), filled, await saved_as_is()]
         async def filled_by(n, others):
             now, holes, filled = await places(); return [holes, now[str(n)] == [with_hole['2'][0], with_hole['2'][3], with_hole['2'][2], was['2'][3]], changed(with_hole, now) - {n} == others, filled]
-        await gesture('a photo dropped on the hole: there as shown, its shape kept, as large as fits; nothing else moves', lambda: hole_drop(thumbnail(8)), lambda seen: landed(8, seen), [True] * 8, moves=False)
+        await gesture('a photo dropped on the hole replaces it, as it would a tile: all its crop there, the others adjust, their shapes kept', lambda: hole_drop(thumbnail(8)), lambda seen: in_hole(8, seen), ['ring', True, True, True, 0, True, True], moves=True)
         await press('ControlOrMeta+z')
         await gesture('…with Option: it fills it, cropped to it', lambda: hole_drop(thumbnail(8), 'Alt'), lambda seen: awaited(seen, filled_by(8, set())), ['ring', [[], True, True, True]], moves=True)
-        await press('ControlOrMeta+z'); crop_was = await shown_crop(7)
-        async def moved_in(seen): holes = (await places())[1]; return [await landed(7, seen), with_hole['7'] in holes, await shown_crop(7) == crop_was]
-        await gesture('a tile of the collage dropped on it: the same, its crop kept, a hole in its old place', lambda: hole_drop(tile(7)), moved_in, [[True] * 8, True, True], moves=False)
+        await press('ControlOrMeta+z')
+        await gesture('a tile of the collage dropped on it: the same, a hole in its old place', lambda: hole_drop(tile(7)), lambda seen: in_hole(7, seen), ['ring', True, True, True, 1, True, True], moves=True)
         await press('ControlOrMeta+z')
         async def swapped_with_hole(seen): now, holes, filled = await places(); return [seen, holes == [with_hole['7']], (await filled_by(7, set()))[1], changed(with_hole, now), filled]
         await gesture('…with Option: the two swap', lambda: hole_drop(tile(7), 'Alt'), swapped_with_hole, ['ring', True, True, {7}, True], moves=True)
         await press('ControlOrMeta+z')
-        # Slid within its own empty space: it stays the same size, and nothing else moves
-        async def slid_down(): box = await tile(2).bounding_box(); await drag(tile(2), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2 + 40); return box
-        async def slid(box): now, holes, filled = await places(); after = await tile(2).bounding_box(); return [changed(with_hole, now), [round(after[k] - box[k]) for k in ('x', 'y', 'width', 'height')], len(holes), filled, await saved_as_is()]
-        await gesture('a photo dragged into the hole beside it: it slides that far, the same size; a hole above it and below', slid_down, slid, [{2}, [0, 40, 0, 0], 2, True, True], moves=False)
+        async def above_it(seen): now, holes, filled = await places(); return [seen, len(holes), holes[0][3] == now['2'][1], abs((await shapes())['2'] / shapes_were['2'] - 1) < 1e-3, filled]
+        await gesture('the tile right beside it dropped on it: they swap too, its shape kept', lambda: hole_drop(tile(2)), above_it, ['ring', 1, True, True, True], moves=True)
         await press('ControlOrMeta+z')
-        async def nudged(): box = await tile(2).bounding_box(); await drag(tile(2), box['x'] + box['width'] / 2 + 5, box['y'] + box['height'] / 2 + await pg.evaluate("edgeCatch") - 1)
-        await gesture('…let go almost where it was: it catches there, nothing changes', nudged, lambda _: places(), [with_hole, [[with_hole['2'][0], with_hole['2'][3], with_hole['2'][2], was['2'][3]]], True], moves=False)
+        await gesture('…let go just inside its own edge, by the hole: nothing changes', lambda: drag_onto(2, 2, 'bottom'), lambda seen: awaited(seen, places()), ['', [with_hole, [[with_hole['2'][0], with_hole['2'][3], with_hole['2'][2], was['2'][3]]], True]], moves=False)
         await press('Escape'); tray_was = await in_tray()
         async def border_past_hole():   # the border under 1 and the hole, dragged up by more than the hole's height
             box, gap = await tile(1).bounding_box(), (await hole.first.bounding_box())['height']; x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] - at_line
@@ -841,11 +836,9 @@ async def run_group(p, group):
         async def close_hole(): await press_x(hole)
         async def closed(_): now, holes, filled = await places(); return [holes, sorted(now) == sorted(was), filled, await in_tray() == tray_was, (await readout())[0] == n_photos[0]]
         await gesture('× on a hole closes it up: every photo still there, nothing to the tray', close_hole, closed, [[], True, True, True, True], moves=True)
-        # A hole with no room for a tile
+        # A very low hole
         await arrange([[1, 2, 3], [4, 5], [6, 7]]); await pg.evaluate("main.scrollTo(0, 0)"); await settle(); await own_edge_drag(2, 'bottom', 0, -12)
-        why_not = lambda: pg.evaluate("[$('pointer-label')?.className.includes('why-not'), getComputedStyle(document.body).cursor]")
-        async def onto_sliver(): box = await hole.first.bounding_box(); return await drag(thumbnail(8), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2, during=why_not)
-        await gesture('a photo dropped on a hole too low for any: not allowed, a label says why, nothing changes', onto_sliver, lambda seen: awaited(seen, hole.count()), [[True, 'not-allowed'], 1], moves=False)
+        await gesture('a photo dropped on a very low hole: it replaces it, all its crop there', lambda: hole_drop(thumbnail(8)), lambda seen: awaited(seen, hole.count(), tile(8).evaluate("tile => !isTrimmed(tile)")), ['ring', 0, True], moves=True)
         await press('ControlOrMeta+z'); await press('Escape')
         # Its hole goes with a tile moved away or taken out; Option-× leaves one
         await arrange([[1, 2, 3], [4, 5], [6, 7]]); await pg.evaluate("main.scrollTo(0, 0)"); await settle(); was = (await places())[0]
@@ -1620,12 +1613,12 @@ async def run_group(p, group):
         copied = await tile(k).evaluate("""async tile => { const before = layout();
             const drawnRight = tile => { const { x, y, w, h } = shownCrop(tile), at = side => parseFloat(tile.image.style[side]);
               return Math.abs(at('width') - 100 / w) < .01 && Math.abs(at('height') - 100 / h) < .01 && Math.abs(at('left') + 100 * x / w) < .01 && Math.abs(at('top') + 100 * y / h) < .01 };
-            restoreImages(imageTiles()); trimAll(); const { left, right } = tile.sides, bottom = boundsOf(spotsNow()).bottom, was = new Set(allTiles());
-            setSpots([...spotsNow(), { left: 0, right: 1, top: bottom, bottom: bottom + 2 }]);   // room under it all
-            await drop([tile], newTilesOf([tile]), { zone: 'empty space', aim: { x: .5, y: bottom + 1, grip: { x: .5, y: .5 }, width: right - left } });
-            const copy = imageTiles().find(tile => !was.has(tile)), seen = [isTrimmed(copy), Math.abs(copy.sides.right - copy.sides.left - right + left) < 1e-4, drawnRight(copy)];
+            restoreImages(imageTiles()); trimAll(); const bottom = boundsOf(spotsNow()).bottom, was = new Set(allTiles()), shape = currentShape(tile);
+            setSpots([...spotsNow(), { left: 0, right: 1, top: bottom, bottom: bottom + 2 }]);   // a hole under it all
+            place(newTilesOf([tile]), { zone: 'middle', at: collageTiles().find(isHole) });
+            const copy = imageTiles().find(tile => !was.has(tile)), seen = [isTrimmed(copy), Math.abs(currentShape(copy) / shape - 1) < 1e-3, drawnRight(copy)];
             restore(JSON.parse(before)); return seen }""")
-        check('a copy of a trimmed tile put in empty space, the same size: drawn as the tile is, not squashed', copied, [True] * 3)
+        check('a copy of a trimmed tile put on a hole, the same shape: drawn as the tile is, not squashed', copied, [True] * 3)
         centered_on = await pg.evaluate("""() => { const before = layout(), seen = [], photo = n => ({ photoTile: `./photo ${n}.jpg` });
             const drawnRight = tile => { const { x, w } = shownCrop(tile); return Math.abs(parseFloat(tile.image.style.width) - 100 / w) < .01 && Math.abs(parseFloat(tile.image.style.left) + 100 * x / w) < .01 };
             for (const wide of [false, true]) {
