@@ -168,7 +168,7 @@ async def run_group(p, group):
     rule_state = lambda: pg.evaluate(f"""({{ layout: layout(), undos: collageHistory.undos.length, slides, nothingShown: ({NOTHING_SHOWN}), aligned: ({ALIGNED}),
         selection: {SELECTION}, tileSelected: !!document.querySelector('.tile.selected') }})""")
 
-    restore_to = lambda text: pg.evaluate("text => restore(JSON.parse(text))", text)   # a layout() put back
+    restore_to = lambda text: pg.evaluate("text => { restore(JSON.parse(text)); setViewZoom(1) }", text)   # a layout() put back, at full width
     size_labels = lambda: pg.evaluate("Object.fromEntries(collageTiles().filter(tile => getComputedStyle(tile, '::before').content !== 'none').map(tile => [tileName(tile), tile.dataset.size]))")   # the sizes shown on tiles
     async def settle():   # after a slide (view transitions made near-instant in SETUP, but one may wait on its new images) or a resize; other changes are instant
         await pg.wait_for_timeout(60); await pg.wait_for_function("!document.activeViewTransition")
@@ -274,7 +274,7 @@ async def run_group(p, group):
         await pg.evaluate("""async ([rows, tray, crops, settings]) => {
             await Promise.all(allThumbnails().map(thumbnail => screenCopyOf(thumbnail.key)));
             const tile = n => ({ photoTile: `./photo ${n}.jpg`, ...(crops[n] && { crop: crops[n] }) });
-            restore({ ...inPlaces({ ...JSON.parse(layout()), ...settings, rows: rows.map(row => row.map(tile)) }), tray: tray.map(tile) }); }""",
+            restore({ ...inPlaces({ ...JSON.parse(layout()), ...settings, rows: rows.map(row => row.map(tile)) }), tray: tray.map(tile) }); setViewZoom(1); }""",
             [tile_rows, list(tray), {str(n): crop for n, crop in crops.items()}, settings])
         await pg.check('#show-used'); await settle()
 
@@ -693,10 +693,10 @@ async def run_group(p, group):
         async def arrange(spec):   # the collage as rows of these photos (a list in a row: a stack of rows), as rows() gives it
             await pg.evaluate("""spec => { const c = n => allTiles().find(tile => tile.photoTile === `./photo ${n}.jpg`);
                 const plan = rows => rows.map(row => row.map(item => Array.isArray(item) ? { stack: plan(item) } : entry(c(item))));
-                restore(inPlaces({ ...JSON.parse(layout()), rows: plan(spec) })); }""", spec)
+                restore(inPlaces({ ...JSON.parse(layout()), rows: plan(spec) })); setViewZoom(1); }""", spec)
         async def arrange_between(edges):   # or each photo between four edges, [left, right, top, bottom]: the collage's 0 to 3, any other numbers its own
             await pg.evaluate("""edges => { const spots = edges.map(([n, left, right, top, bottom]) => ({ tile: collageTiles().find(tile => tile.photoTile === `./photo ${n}.jpg`), left, right, top, bottom }));
-                setSpots(settled(spots.map(spot => ({ ...spot, shape: cropShape(spot.tile), centeredOn: middleOf(spot.tile.crop) })))); restore(JSON.parse(layout())); }""", edges)
+                setSpots(settled(spots.map(spot => ({ ...spot, shape: cropShape(spot.tile), centeredOn: middleOf(spot.tile.crop) })))); restore(JSON.parse(layout())); setViewZoom(1); }""", edges)
         same_box = lambda a, b: all(round(a[k]) == round(b[k]) for k in a)   # two bounding boxes, to the pixel
         await begin([[1, 2, 3], [4, 5], [6, 7, 8], [9, 10]])
         # ── Dragging ──
@@ -1827,7 +1827,7 @@ async def run_group(p, group):
         async def zoom_and_pan():
             before = await layout(); shown = lambda: tile(6).evaluate("tile => JSON.stringify(rounded(shownCrop(tile)))"); crop = lambda: tile(6).evaluate("tile => JSON.stringify(tile.crop)")
             async def zoom(by): await tile(6).hover(); await pg.keyboard.down('Space'); await pg.mouse.wheel(0, by); await pg.keyboard.up('Space'); await settle()
-            was_crop = await crop(); await resize_row(i, 120); trimmed = await layout(); await zoom(300); seen = [await layout() == trimmed]   # out: all that fits shows already
+            await pg.evaluate("setViewZoom(1)"); was_crop = await crop(); await resize_row(i, 120); trimmed = await layout(); await zoom(300); seen = [await layout() == trimmed]   # out: all that fits shows already
             was = await shown(); await pan(6, -30, 0); panned = await shown(); await zoom(-200); zoomed = await shown(); seen += [was != panned, panned != zoomed, await crop() == was_crop]
             await tile(6).evaluate('''tile => { const edge = { zone: 'line edge', at: tile, side: 'bottom', whole: true };
                 for (const d of [.05, -.05]) { const spots = spotsNow(); setSpots(withCenters(spots, edgeMoved(spots, edge, d, 'neighbors'), false)); } }'''); seen.append(await shown() == zoomed)
@@ -2066,6 +2066,7 @@ async def run_group(p, group):
         await restore_to(size_was)
 
         # ── Zooming the collage: a pinch (Ctrl + wheel) wherever the pointer is; beside it, out as far as it goes, then back in; a double-click the same ──
+        await pg.evaluate("setViewZoom(1)")   # (what's done above can leave it smaller: see fitView)
         width = lambda: pg.evaluate("collage.getBoundingClientRect().width"); full = await width()
         box = await pg.locator('main').bounding_box(); beside = (box['x'] + 10, box['y'] + box['height'] / 2)
         whole_in_view = lambda: pg.evaluate("collage.getBoundingClientRect().height <= main.clientHeight - 2 * parseFloat(getComputedStyle(main).paddingTop) + 1")
@@ -2094,9 +2095,36 @@ async def run_group(p, group):
         await slid(0.5); half_way = [full > await width(), await whole_in_view(), await slider_at()]
         await slid(0); whole = await whole_in_view(); await slid(1); back = round(await width()) == round(full)
         await pg.set_viewport_size({**window_size, 'height': 6000}); await settle(); all_fits = await slider_at(); await pg.set_viewport_size(window_size); await settle()
-        check('the Zoom slider: at its right end at full width, its left with the whole collage in view (a double-click moves it); it zooms the view between them; grayed at its right end if it all fits; no undo step',
+        check('the Zoom slider: at its right end at full width, its left with the whole collage in view (a double-click moves it); it zooms the view between them; grayed at its right end if it all fits, and still whole once it no longer does; no undo step',
               [at_full, at_whole, half_way, whole, back, all_fits, await slider_at(), await pg.evaluate("collageHistory.undos.length") == steps_were],
-              [[1, False], [0, False], [True, False, [0.5, False]], True, True, [1, True], [1, False], True])
+              [[1, False], [0, False], [True, False, [0.5, False]], True, True, [1, True], [0, False], True])
+
+        # ── In view whole before a change, it is after it; however tall it gets; not if it was zoomed in ──
+        was = await layout(); await begin([[1, 2, 3], [8, 10, 9], [6, 7, 5]], tray=[4]); await pg.evaluate("setViewZoom(0)")
+        view = lambda: pg.evaluate("[viewZoom, collage.getBoundingClientRect().width / main.clientWidth].map(share => +share.toFixed(2))")
+        add_row = lambda: pg.evaluate("""() => { const zoom = viewZoom; undoable(() => place([tray.firstChild], { zone: 'outside', side: 'bottom' }));   // 4, a wide one
+            return [collage.getBoundingClientRect().height <= main.clientHeight - 2 * cssPx('padding-top', main) + 1, viewZoom === zoom] }""")   # in view whole, before anything's drawn; and the zoom left as it was
+        before = await view(); box = await pg.locator('#collage').bounding_box()
+        await drag(tile(4), box['x'] + box['width'] / 2, box['y'] + box['height'] - 2); dropped = await whole_in_view(); after = await view()
+        await press('ControlOrMeta+z'); undone = [await whole_in_view(), await view() == before]; await press('ControlOrMeta+Shift+z'); redone = [await whole_in_view(), await view() == after]
+        await press('ControlOrMeta+z'); at_once = await add_row()
+        await press('ControlOrMeta+z'); await slid(0.5); zoomed_in = await add_row(); await press('ControlOrMeta+z'); await slid(0)
+        await pg.evaluate("for (let i = 0; i < 4; i++) undoable(() => place([tileFrom(entry(imageTiles()[0]))], { zone: 'outside', side: 'bottom' }))")   # rows of one: far taller than wide
+        tall = [await whole_in_view(), (await view())[1] < after[1] / 2]
+        check('in view whole before a drop, an undo or a redo, the collage is after it, before anything is drawn; however tall it gets; zoomed in, the view stays as it is',
+              [dropped, after[1] < before[1], undone, redone, at_once, tall, zoomed_in], [True, True, [True, True], [True, True], [True, False], [True, True], [False, True]])
+        # …and kept so as main's height changes, but not during a drag: the edge follows the pointer, and the view's fitted once it's let go
+        async def in_view(): await begin([[1, 2, 3], [8, 10, 9], [6, 7, 5]], tray=[4]); await pg.evaluate("setViewZoom(0)"); await settle()
+        await in_view(); await pg.evaluate("notify('a notice')"); await settle(); kept = [await whole_in_view(), (await add_row())[0]]; await pg.evaluate("clearNotice()"); await settle()
+        await in_view(); box = await pg.locator('#tray-edge').bounding_box(); tray_edge = box['x'] + box['width'] / 3, box['y'] + box['height'] / 2
+        await drag_by(*tray_edge, 0, -60); await settle(); kept.append(await whole_in_view()); await drag_by(tray_edge[0], tray_edge[1] - 60, 0, 60); await settle()
+        await pg.set_viewport_size({**window_size, 'height': window_size['height'] - 100}); await settle(); kept.append(await whole_in_view()); await pg.set_viewport_size(window_size); await settle()
+        await in_view(); x, y = await row_edge(2); zoom, height = (await view())[0], (await pg.locator('#collage').bounding_box())['height']
+        await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x, y - 40, steps=4); await settle()
+        dragged = [(await view())[0] == zoom, abs(height - (await pg.locator('#collage').bounding_box())['height'] - 40) < 2]; await pg.mouse.up(); await settle()
+        check('in view whole, the collage stays so with a notice (and a change then), a taller tray, a shorter window; its bottom edge dragged up follows the pointer, the view zoomed only once it’s let go',
+              [kept, dragged, (await view())[0] > zoom, await whole_in_view()], [[True] * 4, [True, True], True, True])
+        await restore_to(was); await pg.evaluate("setViewZoom(1), main.scrollTo(0, 0)"); await settle()
 
         # ── Full screen: F, and F again to leave (Esc there is Chrome's own, and never reaches the page) ──
         cdp = await pg.context.new_cdp_session(pg)
@@ -2126,7 +2154,9 @@ async def run_group(p, group):
               'F again: the view as it was, the toolbar and the rest back only once the window has shrunk',
               [fitted_each_time, top_stays, resized, await view_now() == in_window, await pg.evaluate("[...new Set(heightsInWindow)]")],
               [[[True] * 4] * 4, True, True, True, [window_size['height']]])
-        await pg.mouse.dblclick(*beside)   # full width again
+        was = await layout(); await in_view(); await toggle_full_screen(True); await add_row(); await toggle_full_screen(False)
+        check('in view whole before F, and a row added in full screen: whole when it’s left', await whole_in_view(), True)
+        await restore_to(was); await pg.evaluate("setViewZoom(1), main.scrollTo(0, 0)"); await settle()
 
     async def tray_checks():
         await begin([[2, 3], [4], [5, 1], [6, 7, 8], [9, 10]], crops={7: {'x': 0, 'y': 0.3, 'w': 1, 'h': 0.4}})   # 7 a wide strip: all in the tray, they don't fit
@@ -2325,6 +2355,7 @@ async def run_group(p, group):
         check('R shuffles, as Collage ▸ Shuffle does; not while typing in a box', [in_box, by_key], [0, [steps + 1, tray_before]])
         steps = await pg.evaluate("collageHistory.undos.length"); before_delete = await layout(); first, second, *others = await in_collage(); was_in_tray = await in_tray()
         await type_in('#size-w', await pg.input_value('#size-w'))   # the keys act on the tiles once one's pressed, not in the box
+        await pg.evaluate("setViewZoom(1)")
         await pg.locator('#collage > .tile').nth(0).click(); await pg.locator('#collage > .tile').nth(1).click(modifiers=['ControlOrMeta'])
         await pg.dispatch_event('#size-w', 'keydown', {'key': 'Delete'}); in_box = await pg.evaluate("collageHistory.undos.length") - steps
         await press('Delete'); await settle(); once = [sorted(await in_collage()), await in_tray(), await selection()]
@@ -2370,7 +2401,7 @@ async def run_group(p, group):
         await tile(first_n).evaluate("(tile, crop) => (tile.crop = crop, drawTiles(tile))", was)
 
         # ── Selection: in the collage as in the tray, dragged, and × on it; one in the whole app; Esc, an edge or empty space clears it ──
-        await pg.evaluate("main.scrollTo(0, 0)"); top_row = (await rows())[0]; p, q, r = top_row[:3]
+        await pg.evaluate("setViewZoom(1), main.scrollTo(0, 0)"); top_row = (await rows())[0]; p, q, r = top_row[:3]   # (full width: in view whole, the tiles are so small that a × covers a middle)
         await tile(p).click(); clicked = await selection()
         await tile(q).click(modifiers=['ControlOrMeta']); both = await selection()
         await tile(p).click(modifiers=['ControlOrMeta']); one_left = await selection()

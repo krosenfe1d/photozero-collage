@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-29 22:02 -->
+<!-- 2026-12-30 07:10 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -180,7 +180,7 @@
   #single-tile { display: none; position: sticky; bottom: 0; z-index: 1; width: fit-content; margin: 12px auto 0; padding: 4px 14px;
                  border-radius: 14px; background: var(--panel); pointer-events: none; }
   body:not(.full-screen) #collage:has(> .tile:only-child) ~ #single-tile { display: block; }
-  /* Full screen (F): only the collage, all of it in view (see fitToScreen), and messages */
+  /* Full screen (F): only the collage, all of it in view (see fitView), and messages */
   .full-screen { main { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
     #collage-space { --collage-width: calc(100cqw * var(--view-zoom, 1)); }
     #readout { position: fixed; inset: 4px 0 auto; margin: 0; &:not([data-said]) { display: none; } } }
@@ -1258,7 +1258,6 @@ function closeCollage() {
   freeScreenCopies();
   setZapped([]);
   collageHistory.clear();
-  setViewZoom(1);
   setSaved('');   // nothing to save meanwhile
 }
 // The collage as saved in `file` (none: a new one, not saved yet), its layout `text`; its name shown.
@@ -1288,6 +1287,7 @@ async function openCollage(file, newPlan = {}) {
     let ready = 0;   // counted as each is read
     await inParallel(keys, decodeLimit, key => screenCopyOf(key).then(() => busy('loading', `Reading the collage: ${++ready} of ${plural(keys.length, 'photo')}…`)));
     restore(plan);
+    setViewZoom(1);   // full width
     if (!allShow()) throw Error('its tiles have no room to show');
     if (moved.size) {
       savedText = text;
@@ -3015,11 +3015,12 @@ function zoomInTile(tile, times, e) {
 // the whole collage in view, or back up to its full width; a double-click outside the tiles jumps between the two (see
 // Pointer rules). Only the view: not saved, not an undo step. The slider shows the zoom, however it's changed; grayed if
 // the whole collage is in view at full width.
-let viewZoom = 1;
+let viewZoom = 1, isWhole = true;   // isWhole: the zoom set has the whole collage in view, so it's kept so (see fitView)
 function setViewZoom(to) {
   const room = main.clientHeight - 2 * cssPx('padding-top', main);
   const full = collage.getBoundingClientRect().height / viewZoom;   // the collage's height at full width
   const least = Math.min(1, room / full), slider = $('view-zoom');   // least: the whole collage in view
+  isWhole = to < least + 1e-3;   // (for rounding)
   to = clamp(to, least, 1);
   if (Math.abs(to - viewZoom) > 1e-4) $('collage-space').style.setProperty('--view-zoom', viewZoom = to);
   slider.disabled = least === 1;
@@ -3030,12 +3031,14 @@ $('view-zoom').oninput = e => {   // about the middle of what's in view
   const { top, height } = main.getBoundingClientRect();
   zoomViewAt(+e.target.value, top + height / 2);
 };
-const viewFitter = new ResizeObserver(() => {
-  if (inFullScreen()) trackedMove || fitToScreen();
-  else setViewZoom(viewZoom);   // a shorter collage or a taller window: no smaller than needed
-});
-viewFitter.observe(main);
-viewFitter.observe(collage);
+// The view fitted again: after each change to the collage (an undo or redo too), before it's drawn, but not during a drag, as it
+// would move under the pointer; and as main's size changes (the window's, a panel's, a notice). In view whole, the collage stays
+// so, however tall; or else the zoom stays, but no smaller than needed. In full screen it's always whole, and centered.
+function fitView() {
+  setViewZoom(inFullScreen() || isWhole ? 0 : viewZoom);
+  collage.style.marginTop = inFullScreen() ? `${(main.clientHeight - collage.getBoundingClientRect().height) / 2}px` : '';
+}
+new ResizeObserver(fitView).observe(main);
 // Both kinds of zoom: with Space on a tile (in the collage or the tray), its image; or else the view. Not in a dialog.
 addEventListener('wheel', e => {
   const { item, zone } = pointerAt(e), withSpace = spaceOn(item);
@@ -3063,19 +3066,17 @@ function zoomViewAt(to, y) {
 }
 
 // ── Full screen ── F: only the collage, whole, as large as fits, centered; everything in it works as in the window.
-// Fitted again after each change (see collageHistory and goBackTo) and as the window is resized (see viewFitter), not
-// during a drag: it would move under the pointer. F again, or Esc (Chrome's own: the page isn't told of the key), goes
-// back to the view as it was. The window can grow or shrink only after Chrome says it's full screen, or no longer (on a
-// Mac): so the collage is shown alone (.full-screen) from the press of F until the window has shrunk back, scaling with
-// it meanwhile.
+// F again, or Esc (Chrome's own: the page isn't told of the key), goes back to the view as it was, fitted again if the collage
+// has changed (see fitView). The window can grow or shrink only after Chrome says it's full screen, or no longer (on a Mac): so
+// the collage is shown alone (.full-screen) from the press of F until the window has shrunk back, scaling with it meanwhile.
 const inFullScreen = () => document.body.matches('.full-screen');
-let windowView;   // the view's zoom and scroll in the window, to go back to, and the window's height
+let windowView;   // the view's zoom and scroll in the window, to go back to, whether that's whole, and the window's height
 function toggleFullScreen() {
   if (document.fullscreenElement) return document.exitFullscreen();
   if (inFullScreen()) return;   // on its way in or out
-  windowView = { zoom: viewZoom, scrollTop: main.scrollTop, height: innerHeight };
+  windowView = { zoom: viewZoom, isWhole, scrollTop: main.scrollTop, height: innerHeight };
   document.body.classList.add('full-screen');
-  fitToScreen();
+  fitView();
   document.documentElement.requestFullscreen().catch(backToWindowView);
 }
 // Left: back to the window's view once the window has shrunk to its old height, checked now and each time it's resized,
@@ -3092,14 +3093,10 @@ function backToWindowView() {
   clearTimeout(leaveTimer);
   leaveTimer = 0;
   document.body.classList.remove('full-screen');
-  collage.style.marginTop = '';
   setViewZoom(windowView.zoom);
+  isWhole = windowView.isWhole;
+  fitView();
   main.scrollTop = windowView.scrollTop;
-}
-function fitToScreen() {
-  if (!inFullScreen()) return;
-  setViewZoom(0);
-  collage.style.marginTop = `${(main.clientHeight - collage.getBoundingClientRect().height) / 2}px`;
 }
 
 // ── Crop editor ── the whole image with a box: drag inside it to move, its grips to resize. What's edited is a `draft`
@@ -3679,7 +3676,7 @@ const collageHistory = undoHistory(layout, goBackTo, {
     say('No room for that');
   },
   afterStep() {
-    fitToScreen();
+    fitView();
     grayButtons();
   },
   // The selection's cleared (restore leaves tiles unselected; thumbnails too, as any action does). The first tile whose
@@ -3702,7 +3699,7 @@ const collageHistory = undoHistory(layout, goBackTo, {
 function goBackTo(earlier) {
   const scrolled = [main.scrollTop, tray.scrollLeft];
   restore(JSON.parse(earlier));
-  fitToScreen();
+  fitView();
   [main.scrollTop, tray.scrollLeft] = scrolled;
 }
 // `change` as one step, sliding if it `moves` tiles. Returns false if there was no room for it, so it was put back (not of one
