@@ -419,6 +419,19 @@ async def run_group(p, group):
         check('an HTML tile in the border’s color has no shadow, in the JPEG or on screen; in another it has', [[look for look, _ in by_html], on_screen[-2:]], [['none', 'darker'], [False, True]])
         check('the shadow in the JPEG: dark on a white border, light on a black one, none at 0; it never reaches halfway across the border',
               in_jpeg, [['darker', True], ['lighter', True], ['none', True]])
+
+        # ── A see-through picture on a border in a color: the middle of its clear left half, on screen and in the JPEG ──
+        async def see_through():
+            await pg.evaluate("""async () => {
+              const canvas = new OffscreenCanvas(400, 300); canvas.getContext('2d').fillRect(200, 0, 200, 300); await writeFile('logo.png', await canvas.convertToBlob());
+              await screenCopyOf('./logo.png'); restore(inPlaces({ collageColor: '#cc2222', rows: [[{ photoTile: './logo.png', photoRatio: 4 / 3 }]] })) }"""); await settle()
+            box = await pg.locator('#collage .tile').bounding_box(); part = {'x': box['x'] + box['width'] / 4, 'y': box['y'] + box['height'] / 4, 'width': 4, 'height': 4}
+            await pg.mouse.move(1, 1); on_screen = base64.b64encode(await pg.screenshot(clip=part)).decode(); _, jpeg = await exported_jpeg()
+            seen = [await pg.evaluate("""async ([image, share]) => {
+              const { width, height } = image = await createImageBitmap(new Blob([Uint8Array.fromBase64(image)])), ctx = new OffscreenCanvas(width, height).getContext('2d'); ctx.drawImage(image, 0, 0);
+              const [r, g, b] = ctx.getImageData(width * share, height * share, 1, 1).data; return [r, g, b].every((n, i) => Math.abs(n - parseInt(settings.collageColor.slice(1 + 2 * i, 3 + 2 * i), 16)) < 8) }""", [image, .25]) for image in (on_screen, jpeg)]
+            await pg.evaluate("async () => { await dir.removeEntry('logo.png'); freeScreenCopy(screenCopies.get('./logo.png')); screenCopies.delete('./logo.png') }"); return seen
+        check('a see-through picture shows the border’s color through it, on screen as in the JPEG', await see_through(), [True, True])
         await restore_to(was); await settle()
 
         # ── Another collage opened while the last one is still being saved or exported; what's under way stays said ──
@@ -1678,6 +1691,28 @@ async def run_group(p, group):
             return [taken_back, after]
         check('⌘Z just after a text’s size was typed takes back the text; and after the crop box is dragged with the HTML text box typed in last, the crop, not the typing', await undone_after_typing(), [1, [True, True, True]])
         check('a text’s HTML from a file: only bold, italic and underline kept', await pg.evaluate("textBoxFrom({ content: '<b>a</b><img src=x onerror=alert()><i onclick=alert()>b</i>' }).innerHTML"), '<b>a</b>b')
+        # ── What HTML allows and SVG doesn't ── each still drawn, as is every sample: a comment with "--" in it, a stray quote, names with ":" or "@", a tag missing its ">", control characters
+        drawn = await pg.evaluate("""async () => {
+          const draws = (html, texts) => { const img = new Image(); img.src = htmlImage(html, newPage(), wholeCrop, texts); return img.decode().then(() => true, () => false) };
+          const faulty = ['<!-- -- a -- --><p>a</p>', '<p style="color: red"">a</p>', '<p v-on:click="b" @click="b">a</p>', '<p>a<o:p>b</o:p></p>', '<b<p>a</p>', '<p>a\\u000bb</p>', 'a\\u000bb', 'a\\ud83db'];
+          return Promise.all([...faulty.map(html => draws(html)), ...Object.values(samples).map(html => draws(html)), draws('', [{ ...newText, content: 'a\\u000bb' }])]) }""")
+        check('HTML and texts with what SVG doesn’t allow in them are drawn', drawn, [True] * len(drawn))
+        await start_text(.3); await pg.evaluate("""() => { const dataTransfer = new DataTransfer(); dataTransfer.setData('text/plain', 'one\\u000btwo');
+          textWritten().dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertFromPaste', dataTransfer, bubbles: true, cancelable: true })) }""")
+        pasted = await pg.evaluate("textsShown().at(-1).content"); await press('Escape'); await close_editor()
+        check('a word processor’s line break pasted in a text is a line break', pasted, 'one\ntwo')
+        # ── Apply with no room for the new shape: refused, the editor still open; then one there's room for ──
+        async def refused_apply():
+            was = await layout(); await pg.evaluate("window.alert = text => window.refusal = text"); await begin([[1, 2]])
+            await pg.evaluate("""() => { const page = newPage(); undoable(() => setSpots(settled(spotsFrom([['A', 'B'].map(htmlTile => tileFrom({ htmlTile, page }))])))); openCropEditor(collageTiles()[0]) }"""); await pg.wait_for_selector('#crop-editor[open]')
+            before, steps, seen = await layout(), await pg.evaluate("collageHistory.undos.length"), []
+            await pg.fill('#html-text', 'typed')
+            for times in (10000, 2):
+                await pg.evaluate("times => { const page = newPage(); setCropBox(wholeCrop, { ...page, height: page.height * times }) }", times); await pg.click('#apply'); await settle()
+                seen.append([await pg.is_visible('#crop-editor'), await pg.input_value('#html-text'), await layout() == before, await pg.evaluate("collageHistory.undos.length") - steps, await pg.evaluate("collageTiles()[0].html")])
+            told = await pg.evaluate("!!window.refusal"); await restore_to(was); return [told, *seen]
+        check('Apply with no room for the new shape: it says so, the collage as it was, the editor open with what was typed; once there’s room, it’s applied, one undo step',
+              await refused_apply(), [True, [True, 'typed', True, 0, ''], [False, 'typed', False, 1, 'typed']])
         await press('Escape'); await html.scroll_into_view_if_needed()
         async def copied_html(_):
             pair = await pg.evaluate("[tray.firstChild, collageTiles().find(tile => tile.htmlTile)].map(tile => JSON.stringify([tile.htmlTile, tile.html, tile.page, tile.crop, tile.centeredOn]))")

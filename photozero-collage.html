@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-29 21:31 -->
+<!-- 2026-12-29 22:02 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -195,7 +195,8 @@
   #collage .hole { box-shadow: none;   /* only the border's color (see Layout) */
     &:hover { outline: 1px solid var(--muted); } }   /* what its × closes, or its ✓ keeps */
   .cropped { position: absolute; inset: 0; overflow: hidden; }
-  .cropped, .thumbnail { background: #8884; }   /* behind an image: till it's drawn, or where it's see-through */
+  .cropped, #crop-image { background: var(--collage-color); }   /* behind an image, where it's see-through: as Export has it */
+  .thumbnail { background: #8884; }   /* the same, and till it's drawn */
   .tile img { position: absolute; pointer-events: none; }
   img:not([src]) { visibility: hidden; }   /* an empty layer (nothing written): not a broken image */
   .dragging { opacity: .35; }   /* what's being dragged, where it was */
@@ -1555,11 +1556,11 @@ const notifyUnreadable = keys => notify(`${keys.length > 1 ? plural(keys.length,
 
 // A photo's screen copy: the photo at most screenCopyWidth px wide (Export decodes the file again, at the size it
 // needs), its shape (`photoRatio`), its file's length (`photoBytes`), and `modified`, the file's date then: ↻ makes a new
-// one if the file has changed since.
+// one if the file has changed since. A JPEG, quick to make and small; or a PNG for a kind of photo that can be see-through.
 const screenCopyWidth = Math.round(screen.width * devicePixelRatio);   // px: as wide as this screen, sharp on it
 async function decodeScreenCopy(key) {
   const file = await fileOf(key), canvas = await drawPhoto(file, screenCopyWidth);
-  const src = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
+  const src = URL.createObjectURL(await canvas.convertToBlob(/\.(jpe?g|hei[cf])$/i.test(key) ? { type: 'image/jpeg', quality: 0.9 } : { type: 'image/png' }));
   return { src, photoRatio: canvas.width / canvas.height, photoBytes: file.size, modified: file.lastModified };
 }
 // A screen copy freed, when it's replaced or its photo's gone. The browser keeps a blob: URL's copy until the tab
@@ -1734,10 +1735,22 @@ const colorImage = page => svgImage(`<rect width="100%" height="100%" fill="${co
 // screenCopyWidth wide, as a photo's screen copy is at most (as SVG, it's sharp at any size anyway).
 const svgImage = (content, { width, height }) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="${screenCopyWidth}" height="${screenCopyWidth * height / width}" viewBox="0 0 ${width} ${height}">${content}</svg>`);
+// An element as XHTML, which SVG needs, without what HTML allows and XML doesn't: comments (a "--" in one), names with other
+// characters in them (a stray quote in a tag, Word's <o:p>: what's in the element stays), and control characters. With any of
+// them, nothing on the tile would be drawn, and Export would fail.
+function xhtmlOf(el) {
+  const comments = document.createNodeIterator(el, NodeFilter.SHOW_COMMENT), xmlName = /^[a-z_][\w.-]*$/i;
+  for (let comment; comment = comments.nextNode();) comment.remove();
+  for (const child of el.querySelectorAll('*')) {
+    for (const { name, prefix } of [...child.attributes]) if (!prefix && !xmlName.test(name)) child.removeAttribute(name);
+    if (!xmlName.test(child.localName)) child.replaceWith(...child.childNodes);
+  }
+  return new XMLSerializer().serializeToString(el).replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, ' ');
+}
 // The HTML on a clear page (sizes in it are px on the page), or on a part of it, {x, y, w, h}, as if that were the page:
 // as wide in px, and scaled to it. Centered, top to bottom too, in Georgia 24 px unless the HTML says otherwise; plain
 // text with its lines as typed. No element has a margin it isn't given. Cut off if there's too little room. Read as HTML,
-// so it needn't be well-formed XML, then written out as XHTML, which SVG needs. Nothing in it runs: an image's scripts
+// so it needn't be well-formed XML, then written out as XHTML (see xhtmlOf). Nothing in it runs: an image's scripts
 // never do. The tile's texts go over it.
 function htmlImage(html, page, { x, y, w, h }, texts) {
   const div = new DOMParser().parseFromString('<div></div>', 'text/html').body.firstChild, plain = !html.includes('<');
@@ -1747,7 +1760,7 @@ function htmlImage(html, page, { x, y, w, h }, texts) {
   // Too little room: a drawing scales down to leave room for the rest (its viewBox keeps its shape); anything else is
   // cut off, not squashed.
   for (const el of div.children) el.style.cssText += el.localName === 'svg' ? '; min-height: 0' : '; flex-shrink: 0';
-  return svgImage(`<style>* { margin: 0 }</style><foreignObject width="${page.width}" height="${page.height * h / w}" transform="translate(${x * page.width} ${y * page.height}) scale(${w})">${new XMLSerializer().serializeToString(div)}</foreignObject>${texts ? textsDrawn(texts, page) : ''}`, page);
+  return svgImage(`<style>* { margin: 0 }</style><foreignObject width="${page.width}" height="${page.height * h / w}" transform="translate(${x * page.width} ${y * page.height}) scale(${w})">${xhtmlOf(div)}</foreignObject>${texts ? textsDrawn(texts, page) : ''}`, page);
 }
 
 // ── Selection ── one in the whole app, in the picker, the tray or the collage, made as in Finder: by a click, never by a
@@ -3266,14 +3279,15 @@ $('crop-zoom').onchange = drawDraft;
 $('apply').onclick = () => {
   finishText();
   const { sides, ...changes } = draft, texts = textsShown(), unplaced = !editing.isConnected;   // unplaced: a new tile, from HTML Tile
-  $('crop-editor').close();
-  undoable(() => {
+  const kept = undoable(() => {
     // (a stand-in edited is an HTML tile as any other from then on)
     Object.assign(editing, { html: $('html-text').value, texts, standsFor: undefined, ...changes });
     if (!sides) restoreShapes([editing]);
     drawTiles(editing);
     if (unplaced) place([editing], { zone: 'tray' });
   }, { moves: unplaced });
+  if (kept === false) alert(`There's no room for that shape: a tile would be too small to see.`);   // the editor left open, or what's typed would be lost
+  else $('crop-editor').close();
 };
 // The editor's own undo and redo, until it's closed (see undoHistory; Apply is one step of the collage's), of all that
 // Apply keeps: the texts, the draft, and what's in the HTML pane's boxes (a number half typed too). A step starts as it
@@ -3340,7 +3354,7 @@ function textsDrawn(texts, { width, height }) {
   const div = newElement('div'), scale = width / textPageWidth;
   div.style.cssText = 'position: relative; width: 100%; height: 100%';
   div.append(...texts.map(textBoxFrom));
-  return `<g transform="scale(${scale})"><foreignObject width="${textPageWidth}" height="${height / scale}">${new XMLSerializer().serializeToString(div)}</foreignObject></g>`;
+  return `<g transform="scale(${scale})"><foreignObject width="${textPageWidth}" height="${height / scale}">${xhtmlOf(div)}</foreignObject></g>`;
 }
 // Writing. A <br> in the text box is one Chrome puts in for the caret: it goes at the end. A text left empty goes too.
 const textWritten = () => $('text-boxes').querySelector('[contenteditable]');
@@ -3348,6 +3362,8 @@ const textWritten = () => $('text-boxes').querySelector('[contenteditable]');
 function imageColor({ x, y, w, h }) {
   const ctx = new OffscreenCanvas(1, 1).getContext('2d');
   ctx.imageSmoothingQuality = 'high';   // so the one pixel is the average
+  ctx.fillStyle = settings.collageColor;   // behind it, where it's see-through
+  ctx.fillRect(0, 0, 1, 1);
   for (const img of [$('crop-image'), $('crop-layer')]) if (img.naturalWidth) {   // (none: no HTML)
     const { naturalWidth: W, naturalHeight: H } = img;
     ctx.drawImage(img, x * W, y * H, w * W, h * H, 0, 0, 1, 1);
@@ -3436,12 +3452,12 @@ function textDragged(textBox, { x, y, w }, grip, dx, dy) {   // from {x, y, w}: 
   if (grip) textBox.grows = false;
 }
 // Enter: a line break, not a new block. A paste: its words only, a line at a time (a "\n" in insertText makes a block in
-// some versions). ⌘B, ⌘I and ⌘U are Chrome's own.
+// some versions; "\v" is a word processor's line break). ⌘B, ⌘I and ⌘U are Chrome's own.
 $('text-boxes').onbeforeinput = e => {
   const words = e.inputType === 'insertParagraph' ? '\n' : e.dataTransfer?.getData('text/plain');
   if (words === undefined) return;
   e.preventDefault();
-  words.split(/\r?\n/).forEach((line, n) => {
+  words.split(/\r?\n|\v/).forEach((line, n) => {
     if (n) document.execCommand('insertLineBreak');
     if (line) document.execCommand('insertText', false, line);
   });
@@ -3535,7 +3551,7 @@ function setSettings(changes) {
   }
   $('collage-space').style.setProperty('--target-height', settings.size.height / settings.size.width);   // a share of the width, as --collage-height
   collage.style.setProperty('--corner-radius', settings.cornerRadius);
-  collage.style.setProperty('--collage-color', settings.collageColor);
+  document.documentElement.style.setProperty('--collage-color', settings.collageColor);   // (the tray and the crop editor use it too)
   const shadow = tileShadow();
   collage.style.setProperty('--shadow-color', shadow.color);
   collage.style.setProperty('--shadow-blur', shadow.blur);
@@ -3615,10 +3631,10 @@ function undoHistory(now, putBack, { beforeStep = () => {}, mayKeepStep = () => 
   const undos = [], redos = [];
   let openStep = null;   // begun and not ended yet: called to keep it so far
   let baseline;
-  function endStep(e) {   // `e`: what ended the drag, if it was one
+  function endStep(e) {   // `e`: what ended the drag, if it was one. Returns false if the change was put back
     const keep = openStep;
     openStep = null;
-    keep?.(e);
+    return keep?.(e);
   }
   function beginStep(moves) {
     endStep();
@@ -3628,7 +3644,7 @@ function undoHistory(now, putBack, { beforeStep = () => {}, mayKeepStep = () => 
     return openStep = e => {
       const changed = now() !== before;
       if (changed && !kept) {
-        if (calledOff(e) || !mayKeepStep()) return putBack(before);
+        if (calledOff(e) || !mayKeepStep()) return putBack(before), false;
         undos.push({ before, moves });
         redos.length = 0;
       } else if (kept && !changed) undos.pop();
@@ -3689,10 +3705,11 @@ function goBackTo(earlier) {
   fitToScreen();
   [main.scrollTop, tray.scrollLeft] = scrolled;
 }
-// `change` as one step, sliding if it `moves` tiles.
+// `change` as one step, sliding if it `moves` tiles. Returns false if there was no room for it, so it was put back (not of one
+// that slides: that's done later).
 function undoable(change, { moves = false } = {}) {
-  const run = () => { collageHistory.beginStep(moves); change(); collageHistory.endStep(); };
-  moves ? slide(run) : run();
+  const run = () => { collageHistory.beginStep(moves); change(); return collageHistory.endStep(); };
+  return moves ? slide(run) : run();
 }
 // Undo and Redo in the toolbar (the keys press them).
 $('undo').onclick = collageHistory.undo;
