@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-29 18:03 -->
+<!-- 2026-12-29 20:52 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -193,7 +193,7 @@
                    box-shadow: if(style(--page-color: var(--collage-color)): none; else: 0 0 calc(100cqw * var(--shadow-blur)) var(--shadow-color));   /* Shadow (see tileShadow): none on an HTML tile in the border's color, which looks like empty space. Export goes by this too */
                    container-type: size; }   /* so its size label can go by its own size, below */
   #collage .hole { box-shadow: none;   /* only the border's color (see Layout) */
-    &:hover { outline: 1px solid var(--muted); } }   /* what its × closes */
+    &:hover { outline: 1px solid var(--muted); } }   /* what its × closes, or its ✓ keeps */
   .cropped { position: absolute; inset: 0; overflow: hidden; }
   .cropped, .thumbnail { background: #8884; }   /* behind an image: till it's drawn, or where it's see-through */
   .tile img { position: absolute; pointer-events: none; }
@@ -237,10 +237,13 @@
   #collage .x-btn { top: min(32px, 25%); right: calc(50% - 12px); }
   #collage .tile:not(.x-near) .x-btn { visibility: hidden; }
   /* On a tile that's zoomed in or reshaped (.can-restore: see drawTiles), a second one, ⤢, to restore its image: under the ×;
-     in the collage, if the tile's wide enough for both, left of it, the two centered together */
-  .restore-btn { translate: 0 28px; background-image: none; font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
+     in the collage, if the tile's wide enough for both, left of it, the two centered together. On a hole, ✓ the same way */
+  :is(.restore-btn, .keep-btn) { translate: 0 28px; }
+  .restore-btn { font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
+  :is(.keep-btn, #adopt-tile-view)::before { content: '✓'; }   /* (and the crop editor's) */
+  :is(.restore-btn, .keep-btn, #adopt-tile-view) { background-image: none; }   /* not the × */
   .tile:not(.can-restore) .x-btn.restore-btn { display: none; }
-  @container (width >= 90px) { #collage .can-restore .x-btn { translate: 14px; &.restore-btn { translate: -14px; } } }
+  @container (width >= 90px) { #collage :is(.can-restore, .hole) .x-btn { translate: 14px; &:is(.restore-btn, .keep-btn) { translate: -14px; } } }
   /* The pointer rules' cursor (see setCursor), over every other; the stylesheet's own are for things with only one */
   body.cursor-set, body.cursor-set * { cursor: var(--cursor) !important; }
 
@@ -335,7 +338,7 @@
   #tile-view { box-sizing: border-box; z-index: 3; border: 1px dashed #fff; pointer-events: none; }
   #tile-view .x-btn { top: 10px; right: 10px; pointer-events: auto; }
   #tile-view.can-restore .x-btn { display: block; }
-  #tile-view #adopt-tile-view { right: auto; left: 10px; background-image: none; &::before { content: '✓'; } }
+  #tile-view #adopt-tile-view { right: auto; left: 10px; }
   #crop-hole { box-shadow: 0 0 0 100vmax #000a; }
   #crop-box { box-sizing: border-box; border: 1px solid #fff; cursor: move;
     &.whole { cursor: text; }   /* nothing to move: a click types */
@@ -547,6 +550,7 @@
   <dl>
     <dt><b>×</b> on tile</dt><dd>Move to tray; click again to remove.</dd>
     <dt>⌥ click <b>×</b></dt><dd>Leave a hole.</dd>
+    <dt><b>✓</b> on hole</dt><dd>Convert to blank tile.</dd>
     <dt>HTML Tile</dt><dd>Make an HTML tile; Apply adds it to tray.</dd>
     <dt><b>×</b> on thumbnail</dt><dd>Hide photo; Show: hidden restores it.</dd>
     <dt>⌘A</dt><dd>Select all in collage, tray or sidebar, by pointer.</dd>
@@ -951,7 +955,7 @@ function drawTiles(...list) {
     const shown = shownCrop(tile), { x, y, w, h } = shown;
     tile.classList.toggle('can-restore', canRestore(tile));   // (its ⤢: see newTile)
     tile.style.setProperty('--shape', currentShape(tile));
-    tile.style.setProperty('--page-color', tile.page?.color ?? '');   // (none on a photo)
+    tile.style.setProperty('--page-color', tile.page ? colorOf(tile.page) : '');   // (none on a photo)
     makeImages(tile, shown);
     for (const img of [tile.image, tile.layer])
       Object.assign(img.style, { width: `${100 / w}%`, height: `${100 / h}%`, left: `${-100 * x / w}%`, top: `${-100 * y / h}%` });
@@ -1605,12 +1609,18 @@ const tileName = tile => tile.photoTile ?? tile.htmlTile;   // a photo's key, or
 // the selection): from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a
 // hole; from the tray, see removeTiles. Zoomed in or reshaped, it has a ⤢ too, which restores its image (or the
 // selection's). Its name in `data-name` (shown by the crop editor; the tests find tiles by it).
-// A hole has no name or image, and its × closes it.
+// A hole has no name or image. Its × closes it, and its ✓ puts a blank its shape in its place, so the space is kept (a hole can
+// close up); selected, as it looks the same.
 function newTile(props) {
   const hole = isHole(props), tile = newElement('div', { className: hole ? 'tile hole' : 'tile',
     innerHTML: hole ? '' : '<div class="cropped"><img><img></div>', ...props });
   if (hole) {
-    addXBtn(tile, () => 'Close this hole', () => undoable(() => setSpots(without([tile])), { moves: true }));
+    addXBtn(tile, () => 'Close the hole', () => undoable(() => setSpots(without([tile])), { moves: true }));
+    addXBtn(tile, () => 'Convert to blank tile', () => {
+      const width = Math.round(1200 * shareBox(tile.sides).w);   // its part of a collage 1200 px wide, as the Size menu's: text is as large on it as on other tiles
+      const blank = newHtmlTile({ width, height: round(width / spotShape(tile.sides)), ...samplePages.blank });
+      undoable(() => { place([blank], { zone: 'middle', at: tile, fitToTile: true }); setSelection([blank]); });
+    }).classList.add('keep-btn');
     return tile;
   }
   tile.dataset.name = tileName(props);
@@ -1628,24 +1638,25 @@ function newTile(props) {
   return tile;
 }
 // The × on a tile or a thumbnail, or a text the pointer's on: its tooltip, as it is when the pointer comes onto it, and
-// what a click does. (And a tile's ⤢, the same but for its icon.)
+// what a click does. (And a tile's ⤢ and a hole's ✓, the same but for their icons.)
 function addXBtn(item, tooltip, onclick) {
   const xBtn = newElement('button', { className: 'x-btn', onpointerenter: () => xBtn.title = tooltip(), onclick });
   return item.appendChild(xBtn);
 }
 
 // ── HTML tiles ── A tile whose image is its `page`: {width, height} px of one `color` (white to start, in the tile
-// shape: see newPage; set in the crop editor), with its `html` (HTML, SVG, or plain text: anything without a "<") laid
-// out on it: part of its image, cropped, zoomed, panned and resized with it. A photo tile can have `html` too, laid out
-// on what the tile shows, its shown crop, on a page pageWidth wide: it stays put on the tile, and the photo moves
-// behind it. (`texts` are the photo's, and move with it: see Texts.) Shown as an SVG image (<foreignObject>) in the
-// tile's layer, over its image. Its name, `htmlTile`: "HTML 1", "HTML 2", … (or an intro tile's, its title; or "…
-// (missing)": see orStandIn): never a photo's key, which ends with its extension.
+// shape: see newPage; set in the crop editor; null: the border's, whatever that is), with its `html` (HTML, SVG, or
+// plain text: anything without a "<") laid out on it: part of its image, cropped, zoomed, panned and resized with it. A
+// photo tile can have `html` too, laid out on what the tile shows, its shown crop, on a page pageWidth wide: it stays put
+// on the tile, and the photo moves behind it. (`texts` are the photo's, and move with it: see Texts.) Shown as an SVG
+// image (<foreignObject>) in the tile's layer, over its image. Its name, `htmlTile`: "HTML 1", "HTML 2", … (or an intro
+// tile's, its title; or "… (missing)": see orStandIn): never a photo's key, which ends with its extension.
 const pageWidth = 400;   // the width of the page a photo's HTML is on, and a stand-in's
 // A page's size in a shape: 300 px tall, so text of the same px is as large on all tiles as tall. And a new HTML tile's page, in the
 // tile shape, if one is chosen.
 const pageSizeOf = shape => ({ width: Math.round(300 * shape), height: 300 });
 const newPage = () => ({ ...pageSizeOf(chosenShape() || 4 / 3), color: '#ffffff' });
+const colorOf = page => page.color ?? settings.collageColor;   // a blank's is the border's, until one is picked
 // The part of the image a tile's HTML is laid out on: an HTML tile's whole page, or what a photo tile shows, `crop`.
 const htmlCropOf = (tile, crop) => tile.page ? wholeCrop : crop;
 // The tile's whole image as a page: an HTML tile's own, or one the photo's shape (its HTML is on a part of that: see
@@ -1694,17 +1705,19 @@ border-radius: 50px; background: #777; color: white; box-shadow: 0 0 3px 1px whi
 -->`,
 };
 const samplePages = {   // what a sample's page has of its own; the rest is as newPage's
-  get blank() { return { color: settings.collageColor }; },
+  blank:   { color: null },
   styled:  { color: '#a7bccf' },
   pattern: { width: 100, height: 300, color: '#9b1c1c' },
   shapes:  { width: 300, height: 300, color: '#f3ecd8' } };
-// HTML Tile: a new tile, nothing written on a new page, in the crop editor; not placed until Apply (see there).
-$('html-tile-btn').onclick = () => {
+// A new HTML tile with nothing written on it, not placed yet. `page`: what its page has of its own; the rest is as newPage's.
+function newHtmlTile(page) {
   const tileNames = new Set(allTiles().map(tileName));
   let n = 1;
   while (tileNames.has(`HTML ${n}`)) n++;   // the first not on a tile in the collage or tray
-  openCropEditor(tileFrom({ htmlTile: `HTML ${n}` }));
-};
+  return tileFrom({ htmlTile: `HTML ${n}`, page });
+}
+// HTML Tile: a new one in the crop editor; not placed until Apply (see there).
+$('html-tile-btn').onclick = () => openCropEditor(newHtmlTile());
 // A tile's images drawn again from what it has and the `crop` it shows, if that's changed (undo and redo restore every
 // tile): an HTML tile's image from its page, and any tile's layer from its HTML and texts (none: no layer). The crop
 // editor's too, without the texts: they're live there.
@@ -1713,7 +1726,7 @@ function makeImages(tile, crop) {
   setSrc(tile.layer, (tile.html || tile.texts) && htmlImage(tile.html, pageOf(tile), htmlCropOf(tile, crop), tile.texts));
 }
 const setSrc = (img, src) => !src ? img.removeAttribute('src') : img.getAttribute('src') !== src && (img.src = src);
-const colorImage = page => svgImage(`<rect width="100%" height="100%" fill="${page.color}"/>`, page);
+const colorImage = page => svgImage(`<rect width="100%" height="100%" fill="${colorOf(page)}"/>`, page);
 // An SVG image (a data: URL, not a blob: URL, which would stop Export) of a page {width, height}, the image
 // screenCopyWidth wide, as a photo's screen copy is at most (as SVG, it's sharp at any size anyway).
 const svgImage = (content, { width, height }) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
@@ -2715,7 +2728,7 @@ function showRule() {
   for (const tile of collageTiles()) tile.classList.toggle('x-near', tile === p.item && !rule?.edge && nearX(tile, pointerNow.clientY));
   showPointerLabel({ label: rule?.label?.(p), atOnce: !!$('pointer-label') }, pointerNow);   // one in place of another (a key pressed): at once
 }
-// Whether that's in the top third of a tile in the collage, or on a low one, down to the end of its × (or ⤢).
+// Whether that's in the top third of a tile in the collage, or on a low one, down to the end of its × (or its ⤢ or ✓).
 function nearX(tile, y) {
   const { top, height } = tile.getBoundingClientRect();
   return y < Math.max(top + height / 3, ...[...tile.querySelectorAll('.x-btn')].map(btn => btn.getBoundingClientRect().bottom));
@@ -3185,7 +3198,7 @@ function drawDraft() {
   const view = cropToShow(), { page } = draft;
   if (page) {   // an HTML tile's, in the pane's Size and Color
     showSize($('page-size-menu'), { width: page.width, height: Math.round(page.height) });
-    $('page-color').value = page.color;
+    $('page-color').value = colorOf(page);
   }
   $('reset-crop').disabled = $('crop-box').classList.toggle('whole', draft.crop.w * draft.crop.h === 1);
   $('tile-view').hidden = !showsPart(draft);
@@ -3224,7 +3237,7 @@ $('html-pane').oninput = readyToCopy;   // the HTML, size or color edited
 // thing (the page, an element, a drawing, a gap). Each example has its own request, so nothing is taken from it. Says so
 // on the button, kept as wide, until something in the pane is edited or drawn again (the crop changed, say).
 $('copy-ai-prompt').onclick = async () => {
-  const { width, height, color } = htmlPage();   // (a photo's has no color)
+  const { width, height } = htmlPage(), color = draft.page && colorOf(draft.page);   // (none for a photo)
   await navigator.clipboard.writeText(
 `Write HTML for a page ${width} px wide and ${Math.round(height)} px tall. The page is shown as a still image over ${color ? `a plain color, ${color}` : 'a photo'}.
 

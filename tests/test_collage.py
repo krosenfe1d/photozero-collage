@@ -73,7 +73,7 @@ COVERS = {
               'Zooming in a tile', 'Crop editor', 'Shuffle'],
     'actions': ['Selection', 'Zones', 'Shuffle', 'Resizing', 'Moving edges', 'Tray and the Collage menu', 'Zooming in a tile', 'Keyboard', 'Size'],
     'picker': ['Picker', 'Folder', 'Decoding photos', 'Selection', 'Sidebar and tray edges'],
-    'crop': ['<body>', 'Crop editor', 'Texts', 'Crops', 'HTML tiles', 'Settings', 'Pointer rules', 'Zooming in a tile', 'Keyboard', 'Export'],
+    'crop': ['<body>', 'The collage', 'Crop editor', 'Texts', 'Crops', 'HTML tiles', 'Settings', 'Pointer rules', 'Zooming in a tile', 'Keyboard', 'Export'],
 }
 AT_ONCE = 4   # groups run at the same time
 
@@ -1295,9 +1295,9 @@ async def run_group(p, group):
         async def new_html_tile(): await pg.click('#html-tile-btn'); await pg.wait_for_selector('#crop-editor.html-tile[open]')
         await new_html_tile(); await pg.keyboard.type('Hi'); typed = await pg.input_value('#html-text'); await close_editor()
         check('HTML Tile: typing goes into the HTML text box at once', typed, 'Hi')
-        await new_html_tile(); await choose_sample('pattern'); await pg.evaluate("setSettings({ collageColor: '#224466' })"); await choose_sample('blank')
-        blank = await pg.evaluate("[$('html-text').value, JSON.stringify(draft.page) === JSON.stringify({ ...newPage(), color: '#224466' })]"); await pg.evaluate("setSettings({ collageColor: collageDefaults.collageColor })"); await pg.click('#close-btn')
-        check('Samples ▸ Blank: no HTML, a new page’s size, in the color the collage has now', blank, ['', True])
+        await new_html_tile(); await choose_sample('pattern'); await choose_sample('blank')
+        blank = await pg.evaluate("[$('html-text').value, JSON.stringify(draft.page) === JSON.stringify({ ...newPage(), color: null })]"); await pg.click('#close-btn')
+        check('Samples ▸ Blank: no HTML, a new page’s size, no color of its own', blank, ['', True])
         await new_html_tile(); await type_in('#page-w', ''); await type_in('#page-h', 80); await press('Escape'); emptied = await pg.evaluate("[+$('page-w').value === newPage().width, $('page-h').value]"); await pg.click('#close-btn')
         check('an HTML tile’s size with the width left empty: a new page’s width', emptied, [True, '80'])
         await new_html_tile(); await pg.evaluate("$('page-color').value = '#123456'; $('page-color').oninput()"); page_set = "[+$('page-w').value, +$('page-h').value, $('page-color').value, draft.crop]"; choices = pg.locator('#page-size-menu button'); as_shown = []
@@ -1313,6 +1313,23 @@ async def run_group(p, group):
         async def made_and_closed(): tiles = await pg.evaluate("allTiles().length"); await new_html_tile(); await pg.click('#close-btn'); return tiles
         async def none_made(tiles): return [await pg.evaluate("allTiles().length") - tiles, await pg.is_visible('#crop-editor')]
         await gesture('HTML Tile, then ×: no tile made (nor an undo step)', made_and_closed, none_made, [0, False], moves=False)
+        # A hole kept, as a blank with a title: it goes with the border's color until one is picked
+        collage_was = await layout(); await pg.evaluate("setSettings({ shadowStrength: 0.5 }); setSpots(holesLeft(spotsNow(), [collageTiles()[0]]))"); await settle()
+        tile_places = "JSON.stringify(collageTiles().map(tile => placeOf(tile.sides)))"; places_were = await pg.evaluate(tile_places); hole = pg.locator('#collage .hole')
+        async def keep_hole(): await point_at_x(hole); await hole.locator('.keep-btn').click()
+        async def hole_kept(_): return [await hole.count(), await html.evaluate("tile => [!!tile.closest('#collage'), tile.html, tile.page.color]"), await pg.evaluate(tile_places) == places_were]
+        await gesture('✓ on a hole: a blank exactly in its place, selected, nothing else moved', keep_hole, hole_kept, [0, [True, '', None], True], moves=False, selected=['HTML 1'])
+        text_sizes = await pg.evaluate('''() => { const text = layout();   // of a tall hole and a low one, across the top: how large a px of their page is
+            return [.5, .05].map(height => { setSpots([{ left: 0, right: 1, top: 0, bottom: height }, ...spotsNow().map(spot => withSides(spot, side => spot[side] + height, ['top', 'bottom']))]);
+              document.querySelector('.keep-btn').click(); const { sides, page } = collageTiles()[0]; restore(JSON.parse(text)); return shareBox(sides).w / page.width }) }''')
+        check('✓ on a tall hole and on a low one: text is as large on both', abs(text_sizes[0] / text_sizes[1] - 1) < .01, True)
+        await html.dblclick(); await pg.wait_for_selector('#crop-editor[open]'); await pg.fill('#html-text', 'Our trip'); await pg.click('#apply')
+        looks = lambda: html.evaluate("tile => [tile.image.src === colorImage({ ...tile.page, color: settings.collageColor }), getComputedStyle(tile).boxShadow === 'none']")
+        followed = [await looks()]; await pg.evaluate("setSettings({ collageColor: '#224466' })"); followed.append(await looks())
+        await pg.evaluate("restore(JSON.parse(layout()))"); followed.append(await looks())
+        await html.dblclick(); await pg.wait_for_selector('#crop-editor[open]'); await pg.fill('#page-color', '#cc8844'); await pg.click('#apply'); picked = await looks()
+        check('it’s in the border’s color, with no shadow, also once that changes and the collage is opened again; with a color picked, that, and a shadow', [followed, picked], [[[True, True]] * 3, [False, False]])
+        await restore_to(collage_was); await settle()
         async def make_styled(): await new_html_tile(); await choose_sample('styled'); await pg.click('#apply'); await settle()
         await gesture('HTML Tile, Samples ▸ Styled text, Apply: a tile at the front of the tray, with that HTML on its page', make_styled,
                       lambda _: awaited(pg.evaluate("tray.firstChild.htmlTile"), html.evaluate("tile => [tile.html, tile.page.width, tile.page.height]")),
