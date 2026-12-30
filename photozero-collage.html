@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-29 21:18 -->
+<!-- 2026-12-29 21:31 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -3559,12 +3559,12 @@ for (const control of [...Object.values(sliders), $('collage-color')]) control.o
 
 // The size menus: Collage size, Tile shape, and an HTML tile's Size. Each a width and a height, in two number boxes at its top, over
 // ready-made ones. One of those sets both and closes the menu; a number typed is set on Enter or leaving its box, and the menu stays
-// open. The one set now is blue.
+// open. The one set now is blue, and a click on it does nothing.
 const numberBoxesIn = menu => menu.querySelectorAll('[type=number]');
 const numbersIn = menu => { const [width, height] = [...numberBoxesIn(menu)].map(numberIn); return { width, height }; };
 const choiceSize = ({ dataset: { width, height } }) => ({ width: width && +width, height: height && +height });   // (Photo's own has neither)
 function sizeMenu(menu, choose) {
-  menu.addEventListener('click', e => { const choice = e.target.closest('button'); if (choice) choose(choiceSize(choice)); });
+  menu.addEventListener('click', e => { const choice = e.target.closest('button:not(.current)'); if (choice) choose(choiceSize(choice)); });
   for (const box of numberBoxesIn(menu)) box.onchange = () => choose(numbersIn(menu));
 }
 function showSize(menu, { width, height }) {
