@@ -2153,17 +2153,18 @@ async def run_group(p, group):
         check('a width typed, then ⌘Z in the box: it’s undone; then ⌘S: it’s set before it’s saved', [undone, await pg.evaluate("collageNow().settings.size.width")], [[width_was, 0], 5000])
         await press('ControlOrMeta+z')
 
-        async def typed_then_esc(button, box, setting):   # whether a number typed in a menu's box, then Esc, is set (its line clicked: Esc gives it the focus back)
+        async def typed_then_esc(button, box, setting):   # whether a number typed in a menu's box, then Esc, is set (its item clicked: Esc gives it the focus back)
             here = await layout(); await pg.click('#size-btn'); await pg.click(button); await pg.fill(box, '777'); await pg.keyboard.press('Escape'); seen = await pg.evaluate(setting) == 777
             await shut_menus(); await restore_to(here); return seen
-        check('a number typed in a size menu, then Esc: it’s set, as on leaving its box any other way', [await typed_then_esc('#collage-size-btn', '#collage-size-w', 'collageNow().settings.size.width'), await typed_then_esc('#tile-shape-btn', '#tile-shape-w', 'collageNow().settings.tileShape.width')], [True, True])
+        check('a number typed in a size list, then Esc: it’s set, as on leaving its box any other way', [await typed_then_esc('#collage-size-btn', '#collage-size-w', 'collageNow().settings.size.width'), await typed_then_esc('#tile-shape-btn', '#tile-shape-w', 'collageNow().settings.tileShape.width')], [True, True])
 
-        open_menus = lambda: pg.evaluate("[[...document.querySelectorAll('.menu:popover-open')].map(menu => menu.id), document.activeElement.id]")   # and what has the focus
-        await pg.click('#size-btn'); await pg.click('#collage-size-btn'); await pg.click('#tile-shape-btn'); other = (await open_menus())[0]
-        await pg.keyboard.press('Escape'); back = await open_menus(); await pg.keyboard.press('Escape'); shut = await open_menus()
-        await pg.click('#size-btn'); await pg.click('#tile-shape-btn'); await pg.click('#photo-own'); chosen = (await open_menus())[0]
-        check('the Size menu: one of its two menus open at a time; Esc closes that, the focus back on its line, then the Size menu; a choice closes both',
-              [other, back, shut, chosen], [['size-menu', 'tile-shape-menu'], [['size-menu'], 'tile-shape-btn'], [[], 'size-btn'], []])
+        menus_now = lambda: pg.evaluate("[[...document.querySelectorAll('.menu:popover-open')].map(menu => menu.id), document.activeElement.id]")   # and what has the focus
+        await pg.click('#size-btn'); await pg.click('#collage-size-btn'); await pg.click('#tile-shape-btn'); other = (await menus_now())[0]
+        await pg.keyboard.press('Escape'); back = await menus_now(); await pg.keyboard.press('Escape'); shut = await menus_now()
+        await pg.click('#size-btn'); await pg.click('#tile-shape-btn'); await pg.click('#photo-own'); chosen = (await menus_now())[0]
+        await pg.click('#size-btn'); await pg.click('#tile-shape-btn'); await pg.click('#view-zoom'); elsewhere = await menus_now()
+        check('the Size menu: one of its two menus open at a time; Esc closes that, the focus back on its item, then the Size menu; a choice closes both, and so does a click elsewhere, which keeps the focus',
+              [other, back, shut, chosen, elsewhere], [['size-menu', 'tile-shape-menu'], [['size-menu'], 'tile-shape-btn'], [[], 'size-btn'], [], [[], 'view-zoom']])
 
         await set_height(await pg.get_attribute('#collage-size-h', 'min')); way_off = await layout(); await pg.click('#fit-height')
         check('Fit with the height too far off: nothing changed, and it says so', [await layout() == way_off, 'Too far' in await said()], [True, True])

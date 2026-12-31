@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-31 14:12 -->
+<!-- 2026-12-31 14:18 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -41,7 +41,7 @@
            padding: 10px 16px; background: var(--bg); border-bottom: 1px solid var(--hairline);
            view-transition-name: header; }
   label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-  /* Small gray text: the names above controls, the size menus' headings and boxes, the picker's count and Show, and in the crop editor
+  /* Small gray text: the names above controls, the size lists' headings and boxes, the picker's count and Show, and in the crop editor
      the tile's name, a text's popup and the hint to type */
   .name-above, .menu :is(h4, label), #picker-count, #show, #crop-name, #text-look, #type-hint { font-size: 12px; color: var(--muted); }
   #tools { display: contents; }   /* (only to gray them all at once: no box of its own) */
@@ -79,9 +79,9 @@
   /* Flat buttons: in the menus, the collages dialog's list and the notice */
   :is(.menu, #collage-list, #notice) button { border: 0; background: none;
     &:hover:not(:disabled) { background: var(--hover); filter: none; } }
-  /* The menus: their actions as a list under the button (the collages dialog's list too); the size menus are grids, below */
+  /* The menus: their actions as a list under the button (the collages dialog's list too); the size lists are grids, below */
   .menu { position-area: bottom span-right; padding: 4px;
-    .menu { position-area: right span-bottom; position-try-fallbacks: flip-inline; margin: 0 6px; } }   /* one in another, beside its line, on the side with room */
+    .menu { position-area: right span-bottom; position-try-fallbacks: flip-inline; margin: 0 6px; } }   /* one in another, beside its item, on the side with room */
   :where(.menu, #collage-list) button { display: block; width: 100%; text-align: left;
     &.current { color: var(--accent); } }   /* the size set now, the collage open */
   #show-groups::after { content: '✓'; }
@@ -89,7 +89,7 @@
   .menu kbd, .set-now, #show-groups::after { float: right; margin-left: 2em; font: inherit; opacity: .6; }   /* an item's shortcut, or what's set now, at its right, dimmed (more when it's grayed) */
   .set-now::after { content: ' ⏵'; }   /* it opens a menu */
   .restore-icon { font-size: 20px; line-height: 0; vertical-align: -1px; }   /* the ⤢ on a tile (see .restore-btn), in the Collage menu and the help */
-  /* The size menus (Collage size, Collage tile shape, an HTML tile's Size): two boxes to type in; then what each size is for, its shape's
+  /* The size lists (Collage size, Collage tile shape, an HTML tile's Size): two boxes to type in; then what each size is for, its shape's
      outline and its name (its numbers are in the tooltip), or its numbers if it has no name. An outline as large as fits 24 px;
      the prints' to one scale instead, to tell them apart */
   .sizes { grid-template-columns: repeat(3, auto); align-items: center;
@@ -475,7 +475,7 @@
   <button id="clear-tray" title="Empty the tray">Clear tray</button>
   <button id="clear-collage" title="Remove every tile from the collage">Clear collage</button>
 </div>
-<!-- Two lines, each with what's set now, that open a menu of their own beside it -->
+<!-- Two items, each with what's set now, that open a menu of their own beside it -->
 <div id="size-menu" class="menu" popover focusgroup="menu">
   <button id="collage-size-btn" popovertarget="collage-size-menu" title="Choose the JPEG's size for a screen, for sharing or for a print, or type your own">Collage size<span id="collage-size-now" class="set-now"></span></button>
   <button id="tile-shape-btn" popovertarget="tile-shape-menu" title="Choose one shape for every photo. New HTML tiles start in it">Collage tile shape<span id="tile-shape-now" class="set-now"></span></button>
@@ -1936,9 +1936,9 @@ function drawReadout(collage) {
   $('corner-px').textContent = $('start-corners').textContent = Math.round(size.width * cornerRadius);
   $('shadow-number').textContent = $('start-shadow').textContent = Math.round(shadowStrength * 10);
   $('collage-size-now').textContent = $('start-size').textContent = size.height ? `${size.width} × ${size.height} px` : `${size.width} px wide, any height`;
-  const shape = chosenShape(settings) ? `${tileShape.width}:${tileShape.height}` : '';
-  $('tile-shape-now').textContent = shape || $('photo-own').textContent;
-  $('start-tile-shape').textContent = shape && ` / Tile shape ${shape}`;
+  const shapeName = chosenShape(settings) ? `${tileShape.width}:${tileShape.height}` : '';
+  $('tile-shape-now').textContent = shapeName || $('photo-own').textContent;
+  $('start-tile-shape').textContent = shapeName && ` / Tile shape ${shapeName}`;
   $('start-color').textContent = collageColor === '#ffffff' ? 'white' : collageColor;
   const height = tiles.length && jpegHeight(collage), off = tiles.length && size.height ? height - size.height : 0, fits = Math.abs(off) <= 1;
   $('fit-height').classList.toggle('to-fit', !fits);
@@ -2701,13 +2701,13 @@ for (const control of [...Object.values(sliders), $('collage-color')]) control.o
   adjusted = undefined;
   endStep();
 };
-// The size menus: Collage size, Collage tile shape, and an HTML tile's Size. Each a width and a height, in two number boxes at its top, over
+// The size lists: Collage size, Collage tile shape, and an HTML tile's Size. Each a width and a height, in two number boxes at its top, over
 // ready-made ones. One of those sets both and closes the menu; a number typed is set on Enter or leaving its box, and the menu stays
 // open. The one set now is blue, and a click on it does nothing.
 const numberBoxesIn = menu => menu.querySelectorAll('[type=number]');
 const numbersIn = menu => { const [width, height] = [...numberBoxesIn(menu)].map(numberIn); return { width, height }; };
 const choiceSize = ({ dataset: { width, height } }) => ({ width: width && +width, height: height && +height });   // (Photo's own has neither)
-function sizeMenu(menu, choose) {
+function sizeList(menu, choose) {
   menu.addEventListener('click', e => { const choice = e.target.closest('button:not(.current)'); if (choice) choose(choiceSize(choice)); });
   for (const box of numberBoxesIn(menu)) box.onchange = () => choose(numbersIn(menu));
 }
@@ -2718,8 +2718,8 @@ function showSize(menu, { width, height }) {
     choice.classList.toggle('current', width === size.width && height === size.height);
   }
 }
-sizeMenu($('collage-size-menu'), ({ width = collageDefaults.size.width, height }) => change(withSettings(collageNow(), { size: { width, height } })));
-sizeMenu($('tile-shape-menu'), tileShape => change(withSettings(collageNow(), { tileShape })));
+sizeList($('collage-size-menu'), ({ width = collageDefaults.size.width, height }) => change(withSettings(collageNow(), { size: { width, height } })));
+sizeList($('tile-shape-menu'), tileShape => change(withSettings(collageNow(), { tileShape })));
 // Any use is what a new collage starts with; My screen, the screen the window is on as the menu opens.
 $('any-use').dataset.width = collageDefaults.size.width;
 $('collage-size-menu').addEventListener('beforetoggle', e => {
@@ -2953,8 +2953,8 @@ const setPage = changes => showDraft({ page: { ...draftNow().page, ...changes } 
 $('page-color').oninput = () => setPage({ color: $('page-color').value });
 $('match-collage-on').onchange = e => setPage({ color: e.target.checked ? null : collageNow().settings.collageColor });
 $('page-shadow-on').onchange = e => setPage({ shadow: e.target.checked });
-// Its size (see sizeMenu): its color and shadow kept, the crop box the whole page.
-sizeMenu($('page-size-menu'), size => showDraft(withPage(draftNow(), { ...draftNow().page, ...size }, collageNow().settings)));
+// Its size (see sizeList): its color and shadow kept, the crop box the whole page.
+sizeList($('page-size-menu'), size => showDraft(withPage(draftNow(), { ...draftNow().page, ...size }, collageNow().settings)));
 // The page the HTML is laid out on: an HTML tile's, or a photo tile's, the shape of what it will show (see htmlCropOf).
 const htmlPage = () => draftNow().page ?? { width: pageWidth, height: pageWidth / cropShape(draftNow(), cropToShow()) };
 // The Samples menu, in the crop editor's HTML pane: one of these in its HTML text box. Edge: each <p> is placed from its
@@ -3942,12 +3942,12 @@ async function svgDecoded(src) {
 }
 
 // ── Menus and keys ── a menu opens with its first action focused, for the arrow keys (its `focusgroup`; not a number box, which would take
-// them), and closes once one is chosen, with the one it's in. One in another gives its line the focus back as it closes (Chrome does so
-// only for the outer one), which sets a number just typed. The command key: ⌘ on a Mac (where Ctrl-click is a right-click), Ctrl elsewhere; the menus show it as
-// it is there.
+// them), and closes once one is chosen, with the one it's in. As it closes, the focus goes from it to its button (Chrome does so for the outer
+// one only), which sets a number just typed; not if something else has it, clicked. The command key: ⌘ on a Mac (where Ctrl-click is a
+// right-click), Ctrl elsewhere; the menus show it as it is there.
 for (const menu of document.querySelectorAll('.menu')) {
   menu.addEventListener('toggle', e => e.newState === 'open' && menu.querySelector('button:enabled')?.focus());
-  menu.addEventListener('beforetoggle', e => e.newState === 'closed' && menu.parentElement.matches(':popover-open') && document.querySelector(`[popovertarget=${menu.id}]`).focus());
+  menu.addEventListener('beforetoggle', e => e.newState === 'closed' && menu.contains(document.activeElement) && document.querySelector(`[popovertarget=${menu.id}]`).focus());
   menu.addEventListener('click', e => e.target.closest('button:not([popovertarget])') && menu.hidePopover());
 }
 const onMac = navigator.userAgentData?.platform === 'macOS';
