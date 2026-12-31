@@ -678,7 +678,7 @@ async def run_group(p, group):
         check('a photo of the collage dropped on the note: they trade places, as any two tiles; with Option, each fits the other’s and nothing else moves; without, all keep their shapes',
               [traded, await layout() == before_note], [[[True, False, swapped], [False, True, swapped]], True])
         k = (await in_tray())[-1]; was = await rows(); await note.scroll_into_view_if_needed(); box = await note.bounding_box()
-        await gesture('a tile dropped on the note takes its place; the note goes, not to the tray',
+        await gesture('a tile from the tray dropped on the note takes its place; the note goes, not to the tray',
                       lambda: drag(tile(k), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2),
                       lambda _: awaited(note.count(), rows(), tray_holds(k)),
                       [0, [[k if n == gone else n for n in row] for row in was], False], moves=True)

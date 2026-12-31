@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-31 10:00 -->
+<!-- 2026-12-31 10:01 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1593,7 +1593,7 @@ function collageFrom(plan, photoNow) {
 }
 // An entry as it can be shown now. `photoNow(key)`: a photo's { photoRatio, photoBytes }, or `whyNot`, why it can't be: then a note stands for
 // it, an HTML tile that says so, on a page the shape of its place (in the tray: the photo's default), so all of it is seen. Named for the
-// photo, with " (missing)": a photo dropped on it takes its place, and it goes (see dropped).
+// photo, with " (missing)".
 function entryNow(entry, sides, settings, photoNow) {
   const { photoTile } = entry;
   if (!photoTile) return entry;
