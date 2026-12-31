@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-30 21:38 -->
+<!-- 2026-12-30 22:03 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -239,7 +239,7 @@
      while the pointer's near the top (.x-near: see showRule), so the image is left clear */
   #collage .x-btn { top: min(32px, 25%); right: calc(50% - 12px); }
   #collage .tile:not(.x-near) .x-btn { visibility: hidden; }
-  /* On a tile that's zoomed in or reshaped (.can-restore: see drawTiles), a second one, ⤢, to restore its image: under the ×;
+  /* On a tile that's zoomed in or reshaped (.can-restore: see drawTile), a second one, ⤢, to restore its image: under the ×;
      in the collage, if the tile's wide enough for both, left of it, the two centered together */
   .restore-btn { translate: 0 28px; font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
   #adopt-tile-view::before { content: '✓'; }   /* (the crop editor's) */
@@ -715,7 +715,7 @@
         <div id="type-hint">Click anywhere to type</div>
       </div>
       <div id="text-look" popover="manual">
-        <select id="text-font" name="font" title="Font">
+        <select name="font" title="Font">
           <option>Georgia<option>Times New Roman<option>Arial<option>Verdana<option>Trebuchet MS<option>Impact<option>Comic Sans MS<option>Courier New
         </select>
         <input id="text-size" name="size" type="number" min="4" max="99" title="Enter value or press ↑ or ↓">
@@ -783,6 +783,7 @@ const newId = () => ++idsMade;
 const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, shadowStrength: 0, collageColor: '#ffffff', size: { width: 3840 }, tileShape: {} };
 const newCollage = () => ({ settings: collageDefaults, tiles: [], holes: [], tray: [], zapped: [] });
 const allTiles = ({ tiles, tray }) => [...tiles, ...tray];
+const photosUsed = collage => new Set(allTiles(collage).flatMap(({ photoTile }) => photoTile ?? []));   // the keys of the photos in use
 const tileName = tile => tile.photoTile ?? tile.htmlTile;   // a photo's key, or an HTML tile's name
 const idsOf = list => list.map(({ id }) => id);   // of tiles, holes or spots
 const oneWith = (list, id) => list.find(one => one.id === id);
@@ -1117,6 +1118,8 @@ function spotsFrom(rows, { left, right, top, bottom } = outerJoints) {
 // Of a tile's own edge, only that tile (or all in `tiles`), whatever the reach.
 // A `rate` says how far a spot's side goes for every 1 the edge does.
 const leastSize = gap => minExtent * (1 + gap) + gap;   // minExtent, in the layout
+// Whether a tile has come out too small, across or down: under minExtent, or if it was already, any smaller.
+const isTooSmall = (was, now, gap) => bothWays.some(([near, far]) => now[far] - now[near] < Math.min(leastSize(gap), was[far] - was[near]) - slack);
 // The rate that makes a `row` taller (or all the spots): in it in proportion, below it pushed down.
 function tallerRate(row) {
   const { top, bottom } = boundsOf(row);
@@ -1189,8 +1192,7 @@ function edgeMoved(spots, edge, d, reach, gap) {
     return kept;
   });
   const holes = moved.reduce((pieces, spot) => pieces.flatMap(piece => cutRound(piece, spot)), uncovered.filter(hasRoom));
-  const after = [...moved, ...staying, ...holes.map(sidesOf)], size = spot => spot[sides[1]] - spot[sides[0]];
-  const tooSmall = idsOf(spots.filter(was => !isHole(was) && size(oneWith(after, was.id)) < Math.min(least, size(was)) - slack));   // (one under it already: any smaller)
+  const after = [...moved, ...staying, ...holes.map(sidesOf)], tooSmall = idsOf(spots.filter(was => !isHole(was) && isTooSmall(was, oneWith(after, was.id), gap)));
   if (!tooSmall.length) return after;
   const holed = holesLeft(spots, tooSmall);
   return edgeMoved(holed, edgeIn(spots, edge, holed), d, reach, gap);
@@ -1323,8 +1325,8 @@ function dropped(collage, tiles, target) {
   const ids = idsOf(tiles), after = spotsAfterDrop(collage, tiles, target);
   if (!after) return;
   const toTray = [...tiles, ...collage.tiles.filter(({ id, standsFor }) => !ids.includes(id) && !standsFor)].filter(({ id }) => !oneWith(after, id)).map(inTray);
-  const rest = collage.tray.filter(({ id }) => !oneWith(toTray, id)), next = rest.findIndex(({ id }) => ids.includes(id));   // the one that came from the tray
-  return withSpots({ ...collage, tray: rest.toSpliced(Math.max(next, 0), 0, ...toTray) }, after, { added: tiles });
+  const rest = collage.tray.filter(({ id }) => !oneWith(toTray, id)), cameFrom = rest.findIndex(({ id }) => ids.includes(id));   // the one that came from the tray
+  return withSpots({ ...collage, tray: rest.toSpliced(Math.max(cameFrom, 0), 0, ...toTray) }, after, { added: tiles });
 }
 function spotsAfterDrop(collage, tiles, { zone, at, fitToPlace, leaveHoles, ...edge }) {
   const { settings } = collage, gap = gapOf(settings), spots = spotsOf(collage), items = tiles.map(tile => spotOf(tile, settings)), ids = idsOf(tiles);
@@ -1355,8 +1357,8 @@ function unreshaped(collage, ids) {
 const restored = (collage, ids) => unreshaped(withTiles(collage, ids, () => ({ zoom: 1 })), ids);
 // These tiles changed, wherever they are: `changes(tile)`, what's new of each.
 function withTiles(collage, ids, changes) {
-  const change = tile => ids.includes(tile.id) ? { ...tile, ...changes(tile) } : tile;
-  return { ...collage, tiles: collage.tiles.map(change), tray: collage.tray.map(change) };
+  const changed = tile => ids.includes(tile.id) ? { ...tile, ...changes(tile) } : tile;
+  return { ...collage, tiles: collage.tiles.map(changed), tray: collage.tray.map(changed) };
 }
 // Photos hidden in the picker (their keys), or shown again.
 const withZapped = (collage, keys) => ({ ...collage, zapped: [...collage.zapped, ...keys] });
@@ -1365,7 +1367,7 @@ const withUnzapped = (collage, keys) => ({ ...collage, zapped: collage.zapped.fi
 // the tray. A note for a missing photo is an HTML tile as any other from then on.
 function applied(collage, { sides, ...tile }) {
   tile = { ...tile, standsFor: undefined };
-  if (!tilesWith(collage, [tile.id]).length) return dropped(collage, [tile], { zone: 'tray' });
+  if (!oneWith(allTiles(collage), tile.id)) return dropped(collage, [tile], { zone: 'tray' });
   return unreshaped(withTiles(collage, [tile.id], () => tile), sides ? [] : [tile.id]);
 }
 // What a drag of an edge comes to `by` that far, { x, y } in the layout, from the collage at the press: on every move, all that's shown is asked
@@ -1380,8 +1382,8 @@ function edgeAnswer(collage, held, by, { reach, centered, within = 0 }) {
   const { edge, spots = spotsOf(collage), gone = [] } = held, gap = gapOf(collage.settings), heading = headingOf(spots, edge, gap);
   const reachAt = d => reach !== 'ahead' ? reach : d * heading[edge.side] < 0 ? 'before' : 'after';
   const wanted = sum(Object.entries(heading).map(([side, rate]) => rate * (isWide(side) ? by.x : by.y)));   // how far along it the pointer's gone
-  const d = caughtOn(catchesOf(spots, edge, reachAt(wanted), gap), wanted, within), reached = reachAt(d);
-  const moved = movedAlong(spots, edge, d, reached, gap), after = finished(moved, gap);
+  const d = caughtOn(catchesOf(spots, edge, reachAt(wanted), gap), wanted, within), reachNow = reachAt(d);
+  const moved = movedAlong(spots, edge, d, reachNow, gap), after = finished(moved, gap);
   if (!after) return;
   const tooSmall = idsOf(collage.tiles).filter(id => !oneWith(after, id) && !gone.includes(id)), allGone = [...tooSmall, ...gone];
   const tray = [...allGone.map(id => inTray(oneWith(collage.tiles, id))), ...collage.tray];
@@ -1392,7 +1394,7 @@ function edgeAnswer(collage, held, by, { reach, centered, within = 0 }) {
   }
   const isChanged = spot => { const now = oneWith(after, spot.id); return now && isResized(spot, now); };
   // The strips are where it was moved to, not from `after`: a hole closed up, or joined to another, has no edge there
-  return { next, held: { edge, spots, gone }, strips: movingStrips(spots, edge, reached, gap, moved), resizing: [...idsResized(spots, edge, reached), ...idsOf(spots.filter(isChanged))] };
+  return { next, held: { edge, spots, gone }, strips: movingStrips(spots, edge, reachNow, gap, moved), resizing: [...idsResized(spots, edge, reachNow), ...idsOf(spots.filter(isChanged))] };
 }
 // Where a tile resized is centered so it keeps what it showed where it was: its side away from the edge (both moved: its left or top), or
 // its center, if `centered` or no larger or smaller that way.
@@ -1403,12 +1405,11 @@ const keepingView = ({ settings }, centered) => (tile, spot) => {
   const staysOf = ([near, far]) => centered || isLevel(spot[far] - spot[near], was[far] - was[near]) ? 0.5 : isLevel(spot[far], was[far]) ? 1 : 0;
   return centerKeeping(before, now, { x: staysOf(nearFar(true)), y: staysOf(nearFar(false)) });
 };
-// The collage made as tall as the target height, all in proportion. Nothing, if that's too far: a tile would be under minExtent (one under it
-// already: any smaller).
+// The collage made as tall as the target height, all in proportion. Nothing, if that's too far: a tile would be too small.
 function fitted(collage, centered = true) {
   const { size } = collage.settings, gap = gapOf(collage.settings), spots = spotsOf(collage), tallerBy = size.height / size.width - heightOf(spots, gap);
   const after = finished(movedBy(spots, false, tallerRate(spots), tallerBy * (1 + gap)), gap);   // (the borders as they are)
-  const fits = after?.every(spot => isHole(spot) || smallerSide(spot, gap) >= Math.min(minExtent, smallerSide(oneWith(spots, spot.id), gap)) - slack);
+  const fits = after?.every(spot => isHole(spot) || !isTooSmall(oneWith(spots, spot.id), spot, gap));
   return fits ? withSpots(collage, after, { centerOf: keepingView(collage, centered) }) : undefined;
 }
 // Its settings changed. A new border: the tiles keep their shapes. A new tile shape: every photo gets it, those reshaped by hand too, but
@@ -1562,7 +1563,7 @@ function reshown(collage, photoNow) {
 //   cancel()           back to the last step
 //   undo(), redo()     return the step gone back over, or nothing
 //   isChanged()        since the baseline: as last saved or read
-//   remake(change)     every step, and what's shown, changed alike: not a step
+//   remake(changed)    every step, and what's shown, replaced by what `changed` gives for it: not a step
 // Something still under way when another thing is done is a step first.
 function newHistory(textOf) {
   const undos = [], redos = [];
@@ -1591,8 +1592,8 @@ function newHistory(textOf) {
     undo: () => goBack(undos, redos), redo: () => goBack(redos, undos),
     canUndo: () => undos.length > 0 || isUnderWay(), canRedo: () => redos.length > 0 && !isUnderWay(),
     isChanged: () => textOf(now) !== baseline,
-    remake(change) {
-      const made = new Map(), again = each => made.get(each) ?? made.set(each, change(each)).get(each);   // (one may be in two steps)
+    remake(changed) {
+      const made = new Map(), again = each => made.get(each) ?? made.set(each, changed(each)).get(each);   // (one may be in two steps)
       now = again(now);
       kept = again(kept);
       for (const step of [...undos, ...redos]) step.was = again(step.was);
@@ -1684,6 +1685,7 @@ function elementOf(id, make) {
   if (!elements.has(id)) elements.set(id, Object.assign(make(), { key: id }));   // (see Selection)
   return elements.get(id);
 }
+const markTiles = (className, ids) => elements.forEach((el, id) => el.classList.toggle(className, ids.includes(id)));   // these, and no others
 function newHoleElement() {
   const el = newElement('div', { className: 'tile hole' });
   el.dataset.label = 'Hole';
@@ -1730,7 +1732,7 @@ const setSrc = (img, src) => !src ? img.removeAttribute('src') : img.getAttribut
 // The picker's photos marked used or hidden, and those out of sight put there: what's in a folded folder (its subfolders too), and used or
 // hidden ones unless Show has them.
 function drawPicker(collage) {
-  const { zapped } = collage, used = new Set(allTiles(collage).map(({ photoTile }) => photoTile)), showUsed = $('show-used').checked, showZapped = $('show-zapped').checked;
+  const { zapped } = collage, used = photosUsed(collage), showUsed = $('show-used').checked, showZapped = $('show-zapped').checked;
   let folded = null;   // the prefix of a folded folder
   for (const item of $('picks').children) {   // a folder's line, or a thumbnail
     item.hidden = folded !== null && item.key.startsWith(folded);
@@ -1759,7 +1761,7 @@ function drawSelection() {
     if (isChosen) chosenNow.push(el.key);
   }
   selection = chosenNow;
-  const count = mark => thumbnails.filter(el => el.matches(mark)).length, used = count('.used'), zapped = count('.zapped'), n = count('.selected');
+  const count = className => thumbnails.filter(el => el.classList.contains(className)).length, used = count('used'), zapped = count('zapped'), n = count('selected');
   $('picker-count').textContent = plural(thumbnails.length, 'photo') + (used ? ` · ${used} used` : '') + (zapped ? ` · ${zapped} hidden` : '')
     + (n ? ` · ${n} selected` : '') + (n > dragLimit ? ` – select ${dragLimit} or fewer` : '');
   $('picker-count').classList.toggle('over-limit', n > dragLimit);
@@ -1916,7 +1918,7 @@ function undoOrRedo(way) {
     return as(after, tile) !== as(before, was) || !!tile.sides && !isSamePlace(tile.sides, was.sides);
   };
   setSelection([]);
-  const show = () => { draw(); elements.get(allTiles(after).find(isChanged)?.id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+  const show = () => { draw(); scrollToSee(elements.get(allTiles(after).find(isChanged)?.id)); };
   step.moves ? slide(show) : show();
 }
 $('undo').onclick = () => undoOrRedo('undo');
@@ -1945,7 +1947,8 @@ function setSelection(keys, start = keys[0]) {
 const unselectAll = () => { setSelection([]); draw(); };
 const itemOf = key => elements.get(key) ?? pickerItem(key);
 const selectionOf = item => selection.includes(item.key) ? selection : [item.key];   // what × or a drag acts on: all that's selected, if the item is, or else just it
-const showSelected = () => document.querySelector('.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+const scrollToSee = el => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // if it's out of sight
+const showSelected = () => scrollToSee(document.querySelector('.selected'));
 // Tiles or photos selected, to find them (new on ↻, or found again as a collage opens).
 function selectAndShow(keys) {
   setSelection(keys);
@@ -2130,7 +2133,7 @@ const asIs = box => box;   // down left as down (see turned)
 function mark(target) {
   const { zone, at, side, cornerSide, tiles, strips } = target ?? {}, ring = zone === 'middle';
   document.querySelector('[data-drop]')?.removeAttribute('data-drop');
-  for (const el of elements.values()) el.classList.toggle('edge-lit', !!tiles?.includes(el.key));
+  markTiles('edge-lit', tiles ?? []);
   if (target && !at) $({ tray: 'tray', outside: 'main' }[zone]).dataset.drop = '';
   const barOn = strip => {   // on the edge itself, where the border's middle is, or a tile's own, just inside it
     const orient = isWide(strip.side) ? turned : asIs, { x, y, w, h } = orient(screenBox(strip));   // worked out for a row; turned for left or right
@@ -2214,7 +2217,7 @@ function drop(tiles, target) {
 // Photos dropped (their keys): each a new tile, the whole image, once they're read.
 async function dropPhotos(keys, target) {
   const id = collageId;
-  await whileBusy('adding', 'Adding…', async () => {
+  await whileBusy(Symbol('adding'), 'Adding…', async () => {   // (its own: photos of another drop may still be read)
     await inParallel(keys, decodeLimit, screenCopyOf);
     await dragDone;   // something else dragged meanwhile
   });
@@ -2258,8 +2261,8 @@ function pointerAt(e, under = document.elementFromPoint(e.clientX, e.clientY)) {
 }
 const ruleFor = p => pointerRules.find(rule => rule.applies(p));
 
-// The cursor everywhere, whatever's under it (none: each thing's own, from the stylesheet).
 const resizeCursor = ({ side, cornerSide }) => cornerSide ? outward(side) === outward(cornerSide) ? 'nwse-resize' : 'nesw-resize' : isWide(side) ? 'ew-resize' : 'ns-resize';
+// The cursor everywhere, whatever's under it (none: each thing's own, from the stylesheet).
 function setCursor(cursor) {
   document.body.classList.toggle('cursor-set', !!cursor);
   document.documentElement.style.setProperty('--cursor', cursor ?? '');
@@ -2379,9 +2382,8 @@ function edgeLabel(edge, e = edge, spots = spotsOf(collageNow())) {
 function dragEdge(edge, e) {
   beginStep();
   const pressed = collageNow(), from = onLayout(e);
-  const showSizes = ids => { for (const el of elements.values()) el.classList.toggle('resizing', ids.includes(el.key)); };
   let held = { edge, spots: spotsOf(pressed), gone: [] };
-  showSizes(edge.resizing);
+  markTiles('resizing', edge.resizing);
   track($('collage'), e, e => {
     autoScroll(e);
     if (!collageNow().tiles.length) return;   // (none left: nothing to drag)
@@ -2396,12 +2398,12 @@ function dragEdge(edge, e) {
       return slide(draw);
     }
     draw();
-    showSizes(answer.resizing);
+    markTiles('resizing', answer.resizing);
     mark({ ...edgeNow, strips: answer.strips });
     showPointerLabel({ label: edgeLabel(edgeNow, e, held.spots), atOnce: true }, e);
   }, e => {
     clearMarks();
-    showSizes([]);
+    markTiles('resizing', []);
     endStep(e, held.gone.length > 0);
   }, resizeCursor(edge));
 }
@@ -2587,8 +2589,8 @@ const isInTray = item => !!item.closest('#tray');
 // These tiles taken out (× in the tray, Clear collage or Clear tray). The thumbnails of their photos no longer in use are then the selection, to
 // hide at once if wanted, as tiles moved out of the collage by × are selected in the tray.
 function removeTiles(ids) {
-  const next = removed(collageNow(), ids), used = allTiles(next).map(({ photoTile }) => photoTile);
-  change(next, { moves: true, select: tilesWith(collageNow(), ids).flatMap(({ photoTile }) => photoTile && !used.includes(photoTile) ? photoTile : []), find: true });
+  const next = removed(collageNow(), ids), used = photosUsed(next);
+  change(next, { moves: true, select: tilesWith(collageNow(), ids).flatMap(({ photoTile }) => photoTile && !used.has(photoTile) ? photoTile : []), find: true });
 }
 // A tile's ×: from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a hole; from the tray, out.
 function addTileBtns(el) {
@@ -2681,10 +2683,11 @@ function showTexts(texts) {
   editorHistory.show({ ...draftNow(), texts });
   drawTexts();
 }
+const pageSizeShown = ({ width, height }) => ({ width, height: Math.round(height) });   // as its boxes have it
 function drawDraft() {
   const draft = draftNow(), { settings } = collageNow(), { page, crop } = draft, view = cropToShow();
   if (page) {   // an HTML tile's, in the pane's Size and Color
-    showSize($('page-size-menu'), { width: page.width, height: Math.round(page.height) });
+    showSize($('page-size-menu'), pageSizeShown(page));
     $('page-color').value = colorOf(page, settings);
     $('match-collage-on').checked = page.color === null;
     $('page-shadow-on').checked = page.shadow;
@@ -2702,8 +2705,8 @@ function drawDraft() {
 }
 // Apply, grayed while nothing differs from how the editor opened, a number half typed too; never for a new tile, which Apply places.
 function grayApply() {
-  const { id, page } = draftNow(), isPlaced = tilesWith(collageNow(), [id]).length;
-  const isSizeTyped = page && [page.width, Math.round(page.height)].some((n, i) => numberBoxesIn($('page-size-menu'))[i].value !== `${n}`);
+  const { id, page } = draftNow(), isPlaced = !!oneWith(allTiles(collageNow()), id);
+  const isSizeTyped = page && Object.values(pageSizeShown(page)).some((n, i) => numberBoxesIn($('page-size-menu'))[i].value !== `${n}`);
   $('apply').disabled = isPlaced && !isSizeTyped && !editorHistory.isChanged();
 }
 const cropToShow = () => shownCrop(draftNow(), collageNow().settings);   // what the tile will show once Apply's clicked
@@ -2750,7 +2753,7 @@ $('discard-tile-view').onclick = () => showDraft({ zoom: 1, sides: undefined });
 $('crop-zoom').onchange = drawDraft;
 $('apply').onclick = () => {
   finishText();
-  const draft = draftNow(), isNew = !tilesWith(collageNow(), [draft.id]).length;
+  const draft = draftNow(), isNew = !oneWith(allTiles(collageNow()), draft.id);
   const next = applied(collageNow(), { ...draft, texts: textsKept(draft) });
   if (!next) return alert(`There's no room for that shape: a tile would be too small to see.`);   // the editor left open, or what's typed would be lost
   change(next, { moves: isNew });
@@ -2913,15 +2916,12 @@ function drawTexts() {
 const setText = (id, changes) => showTexts(draftNow().texts.map(text => text.id === id ? { ...text, ...changes } : text));
 const deleteText = id => showTexts(draftNow().texts.filter(text => text.id !== id));
 // The average color of `part` of the image, {x, y, w, h}, as drawn in the editor (its HTML too, not its texts).
-function imageColor({ x, y, w, h }) {
+function imageColor(part) {
   const ctx = new OffscreenCanvas(1, 1).getContext('2d');
   ctx.imageSmoothingQuality = 'high';   // so the one pixel is the average
   ctx.fillStyle = collageNow().settings.collageColor;   // behind it, where it's see-through
   ctx.fillRect(0, 0, 1, 1);
-  for (const img of [$('crop-image'), $('crop-layer')]) if (img.naturalWidth) {   // (none: no HTML)
-    const { naturalWidth: W, naturalHeight: H } = img;
-    ctx.drawImage(img, x * W, y * H, w * W, h * H, 0, 0, 1, 1);
-  }
+  for (const img of [$('crop-image'), $('crop-layer')]) if (img.naturalWidth) drawPart(ctx, img, part, 0, 0, 1, 1);   // (none: no HTML)
   const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
   return '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('');
 }
@@ -3219,8 +3219,9 @@ async function readFolder(folder) {
 const countsByType = types => Object.entries(Object.groupBy(types, type => type)).sort().map(([type, { length }]) => `${length} ${type}`).join(', ');
 const toUseThem = 'To use them, convert them to JPEG, then click ↻';
 
-// What a plan (a collage's text, parsed) names: its entries, its tiles' and its tray's; its photos' keys. And every folder those are in
-// opened, outermost first.
+// A plan is a collage's text, parsed: here, of the collage now. What one names: its entries, its tiles' and its tray's; its photos' keys. And
+// every folder those are in opened, outermost first.
+const planNow = () => JSON.parse(savedTextOf(collageNow()));
 const entriesIn = plan => [...plan.tiles ?? [], ...plan.tray ?? []];
 const photoKeysIn = plan => entriesIn(plan).flatMap(({ photoTile }) => photoTile ?? []);
 async function unfoldFoldersOf(plan) {
@@ -3282,7 +3283,7 @@ async function notThere(plan) {
 // again, its crop kept; a removed one's a note, where it was; a note its photo, if that's back.
 $('refresh').onclick = () => whileBusy('refreshing', '', async () => {
   const known = new Set(keysListed());
-  await remakePicker(JSON.parse(savedTextOf(collageNow())));
+  await remakePicker(planNow());
   const { gone, redrawn } = await refreshScreenCopies();
   if (gone || redrawn) {
     const were = notesIn(collageNow());
@@ -3339,16 +3340,12 @@ function showMessage() {
   if (message) $('readout').dataset.said = message; else delete $('readout').dataset.said;
 }
 // What's under way: 'loading' a collage (File, the whole toolbar and ↻ grayed, so nothing's done that the load would undo, or saved before
-// it's done) 'refreshing' (↻) or 'exporting' (each grays its own button, so it isn't done twice at once). Each with its message, if it has one, shown at once.
+// it's done), 'refreshing' (↻) or 'exporting' (each grays its own button, so it isn't done twice at once), and each lot of photos being added.
+// Each with its message, if it has one, shown at once.
 const underWay = new Map();
 function busy(what, message = '') {
   underWay.set(what, message);
   if (message) say('');
-  grayButtons();
-}
-function doneWith(what) {
-  underWay.delete(what);
-  showMessage();
   grayButtons();
 }
 // Something done that takes a while, under way till it's over, even if it fails.
@@ -3357,7 +3354,9 @@ async function whileBusy(what, message, work) {
   try {
     return await work();
   } finally {
-    doneWith(what);
+    underWay.delete(what);
+    showMessage();
+    grayButtons();
   }
 }
 
@@ -3565,7 +3564,7 @@ function photoNow(key) {
 // when the collage is drawn again), and how many were made (`redrawn`).
 async function refreshScreenCopies() {
   let gone = false, redrawn = 0;
-  const keys = [...new Set([...screenCopies.keys(), ...photoKeysIn(JSON.parse(savedTextOf(collageNow())))])];
+  const keys = [...new Set([...screenCopies.keys(), ...photoKeysIn(planNow())])];
   await inParallel(keys, decodeLimit, async key => {
     const screenCopy = await screenCopies.get(key), file = await fileOf(key).catch(() => null);   // (a promise while it's being made)
     if (screenCopy && file?.lastModified === screenCopy.modified) return;
@@ -3648,13 +3647,13 @@ async function decodeHeic(file) {
   const bytes = new DataView(await file.arrayBuffer());
   let at = 0;   // where it's being read
   const read = size => { let n = 0; for (; size; size--) n = n * 256 + bytes.getUint8(at++); return n; };   // a number, `size` bytes long
-  const readText = (start, end) => new TextDecoder('latin1').decode(new Uint8Array(bytes.buffer, start, end - start));
+  const textIn = (start, end) => new TextDecoder('latin1').decode(new Uint8Array(bytes.buffer, start, end - start));
   // The boxes from `start` to `end`: each its type, and where what it holds starts and ends.
   const boxesIn = ({ start, end }) => {
     const boxes = [];
     for (let from = start; from < end; from = boxes.at(-1).end) {
       at = from;
-      const size = read(4), type = readText(at, at += 4);
+      const size = read(4), type = textIn(at, at += 4);
       const length = size === 1 ? read(8) : size || end - from;   // 1: a long size follows; 0: to the end
       boxes.push({ type, start: at, end: from + length });
     }
@@ -3704,7 +3703,7 @@ async function decodeHeic(file) {
   const [photoWidth, photoHeight] = sizeOf(photoItem), [pictureWidth, pictureHeight] = sizeOf(pictureItems[0]);
   const columns = Math.ceil(photoWidth / pictureWidth);
   const profileBox = propertyOf(photoItem, 'colr') ?? propertyOf(pictureItems[0], 'colr'), settingsBox = propertyOf(pictureItems[0], 'hvcC');
-  const wideColor = profileBox && readText(profileBox.start, profileBox.end).replaceAll('\0', '').includes('Display P3');   // the iPhone's
+  const wideColor = profileBox && textIn(profileBox.start, profileBox.end).replaceAll('\0', '').includes('Display P3');   // the iPhone's
   const canvas = new OffscreenCanvas(photoWidth, photoHeight), ctx = canvas.getContext('2d');
   const decoder = new VideoDecoder({
     output(picture) {
@@ -3742,11 +3741,11 @@ $('export').onclick = () => whileBusy('exporting', 'Exporting…', async () => {
   // Each tile drawn as soon as its images are decoded, decodeLimit at a time: tiles never overlap, so the order doesn't
   // matter.
   await inParallel(collage.tiles, decodeLimit, async tile => {
-    const box = shareBox(tile.sides, gapOf(settings)), shown = shownCrop(tile, settings), { x, y, w, h } = shown, { photoTile, photoRatio } = tile;
+    const box = shareBox(tile.sides, gapOf(settings)), shown = shownCrop(tile, settings), { photoTile, photoRatio } = tile;
     const to = [box.x, box.y, box.w, box.h].map(share => share * size.width);   // its place in the JPEG, in px
     // Its image, then what's written on it, the same part of each. A photo's decoded from its file, as wide as its crop needs to fill
     // the tile, across and down (by the photo's shape), and drawn straight from that.
-    const image = photoTile ? await files.get(photoTile).then(file => decodePhoto(file, Math.ceil(Math.max(to[2] / w, to[3] / h * photoRatio)))).catch(() => {})
+    const image = photoTile ? await files.get(photoTile).then(file => decodePhoto(file, Math.ceil(Math.max(to[2] / shown.w, to[3] / shown.h * photoRatio)))).catch(() => {})
       : await svgDecoded(imageOf(tile, settings));
     if (!image) return unreadable.add(photoTile);
     const layer = await svgDecoded(layerImage(tile, shown));
@@ -3756,10 +3755,7 @@ $('export').onclick = () => whileBusy('exporting', 'Exporting…', async () => {
     ctx.fill();   // only for its shadow: the image covers the rest
     ctx.shadowColor = 'transparent';
     ctx.clip();
-    for (const img of [image, layer]) if (img) {
-      const W = img.naturalWidth ?? img.displayWidth, H = img.naturalHeight ?? img.displayHeight;   // an <img>, or a photo decoded
-      ctx.drawImage(img, x * W, y * H, w * W, h * H, ...to);
-    }
+    for (const img of [image, layer]) if (img) drawPart(ctx, img, shown, ...to);
     ctx.restore();
     image.close?.();   // a photo decoded
   });
@@ -3770,6 +3766,11 @@ $('export').onclick = () => whileBusy('exporting', 'Exporting…', async () => {
   say(`Exported ${name} (${canvas.width} × ${canvas.height})`);
   if (Math.abs(off) > 1) notify(`${name}: the bottom ${Math.abs(off)} px ${off > 0 ? 'were cut off' : 'are blank'}, as the collage is ${off > 0 ? 'taller' : 'shorter'} than the target height. Click Fit, then export again.`);
 });
+// Part of an image, {x, y, w, h} as a crop's, drawn on a canvas, `to` its place there: x, y, width and height in px.
+function drawPart(ctx, img, { x, y, w, h }, ...to) {
+  const W = img.naturalWidth ?? img.displayWidth, H = img.naturalHeight ?? img.displayHeight;   // an <img>, or a photo decoded
+  ctx.drawImage(img, x * W, y * H, w * W, h * H, ...to);
+}
 // An SVG image (none: nothing) ready to draw: as an <img>, sharp at any size. Through createImageBitmap it would mark the canvas as unsafe
 // (tainted), and the JPEG couldn't be made.
 async function svgDecoded(src) {
@@ -3790,9 +3791,9 @@ const onMac = navigator.userAgentData?.platform === 'macOS';
 const commandKey = onMac ? e => e.metaKey : e => e.ctrlKey;
 if (!onMac) for (const shortcut of document.querySelectorAll('.menu kbd')) shortcut.textContent = shortcut.textContent.replace('⌘', 'Ctrl+');
 const undoWay = e => commandKey(e) ? { z: e.shiftKey ? 'redo' : 'undo', y: 'redo' }[e.key.toLowerCase()] : undefined;   // of ⌘Z, ⇧⌘Z and ⌘Y
-// The keys, not while a dialog is open (the crop editor has its own). Esc calls off what's being dragged, or else clears the selection. R alone shuffles, F alone is full
-// screen, Delete or Backspace does what × does to the selection (not held down: once a press), ⌘A selects everything where the pointer is; none
-// of them while typing in a number box.
+// The keys, not while a dialog is open (the crop editor has its own). Esc calls off what's being dragged, or else clears the selection. R alone
+// shuffles, F alone is full screen, Delete or Backspace does what × does to the selection (not held down: once a press), ⌘A selects everything
+// where the pointer is; none of them while typing in a number box.
 addEventListener('keydown', e => {
   if (isDialogOpen()) return;
   if (e.key === 'Escape') cancelDrag ? cancelDrag(e) : unselectAll();
@@ -3835,9 +3836,9 @@ be written \".
 Each tile is one thing to try, numbered across, and every step shows without scrolling as it opens (zoomed out in a short
 window; not refitted after). One photo is followed through the first steps. The first takes it, in its place, and the next
 three move its tile: along the top row, into the row below by a swap (a tile added to a row would shrink the words in it),
-and along that row. Step 5's page is wider than its place, which shows the right of it: its left edge dragged uncovers the planet (before the zoom: once
-zoomed in, the planet is too far off). Step 7 writes on the photo, which step 4 leaves beside it (on a tile of the intro,
-the words would land on its own). The last ones change tiles already read.
+and along that row. Step 5's page is wider than its place, which shows the right of it: its left edge dragged uncovers the
+planet (before the zoom: once zoomed in, the planet is too far off). Step 7 writes on the photo, which step 4 leaves beside
+it (on a tile of the intro, the words would land on its own). The last ones change tiles already read.
 
 Its words: a "photo" in the sidebar, "the photo tile" once dropped; other tiles by number, not color; every "Drag" says
 what. Drawings go right to left: the photo dragged, then where it goes, in blue, with the app's labels and markers.

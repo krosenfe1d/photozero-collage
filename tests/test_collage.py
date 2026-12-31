@@ -57,7 +57,7 @@ HELPERS = """() => {
       return { ...plan, tiles: settled(spotsFrom(toSpots(rows)), gapOf(settings)).map(spot => ({ place: placeOf(spot), ...items.get(spot.id) })) };
     },
   });
-  for (const ask of [shownCrop, isTrimmed, isReshaped, currentShape, defaultShape, canRestore, showsPart]) window[`${ask.name}Now`] = tile => ask(tile, settingsNow());   // as the collage is set now
+  for (const ask of [shownCrop, isTrimmed, currentShape, defaultShape, canRestore, showsPart]) window[`${ask.name}Now`] = tile => ask(tile, settingsNow());   // as the collage is set now
 }"""
 # Ten photos "photo 1.jpg" … "photo 10.jpg" (landscape, portrait, square and a panorama), and a subfolder "party/" with a
 # copy of photo 1. The folder picker is mocked and confirm() always says OK (its text kept in `asked`). Slide animations
@@ -509,7 +509,7 @@ async def run_group(p, group):
         noticed = await pg.evaluate("""async () => { const notices = [], [, ...unreadable] = allThumbnails();
           for (const list of [unreadable.slice(0, 1), unreadable]) { clearNotice(); await dropPhotos(list.map(({ key }) => key), { zone: 'tray' }); notices.push($('notice').firstChild.textContent); }
           await writeFile('Unreadable.pz.json', JSON.stringify(inPlaces({ schema: 'pz-collage', rows: [unreadable.map(thumbnail => ({ photoTile: thumbnail.key }))] })));
-          clearNotice(); closeCollage(); await openCollage('Unreadable.pz.json'); doneWith('loading'); return [...notices, $('notice').firstChild.textContent, tray.children.length]; }""")
+          clearNotice(); closeCollage(); await whileBusy('loading', '', () => openCollage('Unreadable.pz.json')); return [...notices, $('notice').firstChild.textContent, tray.children.length]; }""")
         check('photos that can’t be read, dropped (one, then two) or in a collage opened: one line for them all, nothing placed',
               ['6.HEIC' in noticed[0], *['2 photos' in notice and len(notice.splitlines()) == 1 for notice in noticed[1:3]], noticed[3]], [True, True, True, 0])
         faulty = await pg.evaluate("""async () => { const opened = [], photo = { photoTile: './5.HEIC' };
