@@ -88,13 +88,13 @@ SETUP = """async () => {
 # is code everything uses (Layout, Drawing, History…): a change there runs every group. The longest first, for the shortest run.
 COVERS = {
     'pointer': ['Zones', 'Drops', 'Pointer rules', 'Resizing', 'Edges', 'Moving sides', 'A tile\'s image: pan and zoom'],
-    'layout': ['The collage', 'Zones', 'Drops', 'Pointer rules', 'Resizing', 'Edges', 'Moving sides'],
+    'layout': ['The collage', 'Zones', 'Drops', 'Pointer rules', 'Resizing', 'Edges', 'Groups\' layouts', 'Moving sides'],
     'tray': ['Tray', 'Selection', 'Zones', 'Drops', 'Dragging tiles and photos', 'Tiles in and out', 'Sidebar and tray edges'],
     'files': ['<body>', 'Toolbar', 'First screen', 'Collages dialog', 'Folder', 'Messages', 'Notice', 'Collage files', 'Screen copies', 'Decoding photos', 'HEIC',
               'HTML images', 'Collage intro', 'Settings', 'Export'],
     'sizes': ['<body>', 'Toolbar', 'The collage', 'Tile', 'Pointer rules', 'Resizing', 'Edges', 'Moving sides', 'Tiles in and out', 'Zooming the collage', 'Full screen', 'Settings', 'Menus and keys',
               'A tile\'s image: pan and zoom', 'Crop editor', 'Draft', 'Shuffle'],
-    'actions': ['Selection', 'Zones', 'Drops', 'Dragging tiles and photos', 'Shuffle', 'Resizing', 'Moving sides', 'Tiles in and out', 'A tile\'s image: pan and zoom', 'Menus and keys', 'Settings'],
+    'actions': ['Selection', 'Groups', 'Groups\' layouts', 'Zones', 'Drops', 'Dragging tiles and photos', 'Shuffle', 'Resizing', 'Moving sides', 'Tiles in and out', 'A tile\'s image: pan and zoom', 'Menus and keys', 'Settings'],
     'picker': ['Picker', 'Folder', 'Screen copies', 'Decoding photos', 'Selection', 'Sidebar and tray edges'],
     'crop': ['<body>', 'The collage', 'Draft', 'Crop editor', 'The HTML pane', 'Writing texts', 'Texts', 'Tile', 'HTML images', 'Settings', 'Pointer rules', 'A tile\'s image: pan and zoom', 'Menus and keys', 'Export'],
 }
@@ -2506,6 +2506,96 @@ async def run_group(p, group):
         await gesture('Collage ▸ Clear collage: the collage empty, the tray kept, the thumbnails of photos no longer in use selected in the picker', lambda: collage_menu('clear-collage'),
                       lambda _: awaited(rows(), pg.is_disabled('#clear-collage'), in_tray()), [[], True, kept], moves=True, selected=freed)
         await press('ControlOrMeta+z'); await press('Escape')
+
+        # ── Groups ── (what a selection does is checked elsewhere: here, that a group is one, and a rectangle. Not covered: how the dashes look)
+        now = json.loads(await layout()); start = [[1, 2, 3], [4, 5], [6, 7]]
+        await begin(start, tray=[8, 9]); await pg.evaluate("setViewZoom(0)")
+        groups = lambda: pg.evaluate(f"groupsIn(collageNow().tiles).map(tiles => tiles.map(tile => ({NUMBER})(tile) || 0))")   # (0: a spacer)
+        boxes = lambda: pg.evaluate("$('group-boxes').children.length")
+        async def take_back(): await press('ControlOrMeta+z'); await press('Escape'); await pg.evaluate("setViewZoom(0)")
+        async def select(*numbers):
+            await press('Escape')
+            for i, n in enumerate(numbers): await tile(n).click(modifiers=['ControlOrMeta'] if i else [])
+        offered = []
+        for numbers in ([1, 2], [4, 5, 6, 7], [1], [1, 3], [1, 4]): await select(*numbers); offered.append(not await pg.is_disabled('#group-tiles'))
+        check('Group tiles is for a rectangle: neighbors in a row, whole rows; not one tile, nor two apart, nor two of different widths in two rows', [*offered, await pg.is_disabled('#show-groups')], [True, True, False, False, False, True])
+        await select(4, 5)
+        await gesture('G: the tiles selected are a group, left selected, and nothing moves', lambda: press('g'), lambda _: awaited(groups(), rows()),
+                      [[[4, 5]], start], moves=False, selected=[4, 5])
+        text = await layout(); await press('g'); apart = await groups(); await press('g')
+        check('G again ungroups them, and again: the same collage as before', [apart, await layout() == text], [[], True])
+        await press('Escape'); await tile(4).click(); clicked = await selection(); await tile(1).click(modifiers=['ControlOrMeta']); added = await selection()
+        await tile(5).click(modifiers=['ControlOrMeta'])
+        check('a click on one selects them all; one ⌘-clicked takes them all out', [clicked, sorted(added), await selection()], [[4, 5], [1, 4, 5], [1]])
+        shown = [await boxes()]; await collage_menu('show-groups'); shown.append(await boxes())
+        await tile(4).click(); selected = [await boxes()]; await press('Escape'); selected.append(await boxes())
+        check('with Show groups off, a group has its box while it’s selected', selected, [1, 0])
+        await select(6, 7); await press('g'); await press('Escape'); shown.append(await boxes())
+        for _ in range(2): await collage_menu('show-groups'); shown.append(await boxes())
+        check('the first group turns Show groups on; turned off, another leaves it off; on, a box round each; again, off', shown, [1, 0, 0, 2, 0])
+        both = [[4, 5], [6, 7]]
+        await pg.evaluate("change(dropped(collageNow(), [newSpacer(collageNow().settings)], edgeAt(spotsOf(collageNow()), { zone: 'line edge', at: tileCalled('./photo 5.jpg').id, side: 'right' }, [])))")
+        await select(4, 1, 2, 3); await press('g'); taken_in = await groups(); await press('g'); await press('Escape'); apart = await groups()
+        check('a spacer among them, not selected, is grouped too, and G ungroups them all', [taken_in, apart], [[[1, 2, 3, 4, 5, 0], [6, 7]], [[6, 7]]])
+        for _ in range(3): await take_back()
+        await gesture('one dragged takes them all', lambda: drag_onto(5, 3), lambda _: awaited(rows(), groups()), [[[1, 2, 3, 4, 5], [6, 7]], both], moves=True); await take_back()
+        await gesture('⌘-dragged, a copy: a group of its own', lambda: copy_drag(drag_onto(5, 3)), lambda _: groups(), [[4, 5], *both], moves=True); await take_back()
+        await gesture('one dropped inside a group is in it', lambda: drag_onto(8, 4), lambda _: awaited(rows(), groups()), [[[1, 2, 3], [4, 8, 5], [6, 7]], [[4, 8, 5], [6, 7]]], moves=True); await take_back()
+        async def on_border_right_of(n): box = await tile(n).bounding_box(); return box['x'] + box['width'] + await border_middle(), box['y'] + box['height'] / 2
+        async def drop_on_border(): return await drag(tile(8), *await on_border_right_of(5))
+        await gesture('one dropped on the border round it is not', drop_on_border, lambda _: awaited(rows(), groups()), [[[1, 2, 3], [4, 5, 8], [6, 7]], both], moves=True); await take_back()
+        await gesture('one dropped just inside its last tile’s edge is, at its end', lambda: drag_onto(8, 5), lambda _: awaited(rows(), groups()), [[[1, 2, 3], [4, 5, 8], [6, 7]], [[4, 5, 8], [6, 7]]], moves=True); await take_back()
+        await gesture('one that trades places with a group’s takes its place in it', lambda: drag_onto(1, 4, None), lambda _: awaited(rows(), groups()), [[[4, 2, 3], [1, 5], [6, 7]], [[1, 5], [6, 7]]], moves=True); await take_back()
+        await gesture('a group dropped inside another: one group', lambda: drag_onto(6, 4), lambda _: groups(), [[4, 6, 7, 5]], moves=True); await take_back()
+        no_group_in_tray = lambda: pg.evaluate("!collageNow().tray.some(tile => tile.group)")
+        await gesture('× on one, not selected, takes just that one to the tray; one left alone is no group', lambda: remove(4), lambda _: awaited(in_tray(), groups(), no_group_in_tray()),
+                      [[4, 8, 9], [[6, 7]], True], moves=True, selected=[4]); await take_back()
+        await select(4, 1, 2, 3); await press('g'); await press('Escape')
+        await gesture('the rest close up, a group still', lambda: remove(2), lambda _: awaited(rows(), groups()), [[[1, 3], [4, 5], [6, 7]], [[1, 3, 4, 5], [6, 7]]], moves=True, selected=[2]); await take_back()
+        await gesture('with ⌥, a spacer is left in the group', lambda: press_x(tile(2), 'Alt'), lambda _: groups(), [[1, 0, 3, 4, 5], [6, 7]], moves=True, selected=[2]); await take_back(); await take_back()
+        await select(4)
+        await gesture('× on one that’s selected takes them all', lambda: remove(4), lambda _: awaited(in_tray(), groups(), no_group_in_tray()),
+                      [[4, 5, 8, 9], [[6, 7]], True], moves=True, selected=[4, 5]); await take_back()
+        arranged = lambda: pg.evaluate("groupsIn(collageNow().tiles).map(tiles => tiles.map(tile => [tileName(tile), Math.round(currentShape(tile, collageNow().settings) * 100)]).join()).sort()")
+        was = await arranged(); await press('r'); await settle()
+        check('Shuffle keeps each group, its tiles in order, their shapes the same', await arranged(), was); await take_back()
+        text = await layout(); await pg.evaluate("restore(JSON.parse(layout()))"); check('saved and opened again, the groups are as they were', [await layout() == text, await groups()], [True, both])
+        await begin([[1, 2, 3], [4, 5, 6]], tray=[8], tileShape={'width': 1, 'height': 1}); await pg.evaluate("setViewZoom(0)")   # a grid
+        await select(1, 4); await press('g'); await press('Escape')
+        await gesture('two in line in different rows are a group too, and stay one above the other as a row changes', lambda: drag_onto(8, 3), lambda _: awaited(groups(), rows()),
+                      [[[1, 4]], [[[[1], [4]], [[2, 3, 8], [5, 6]]]]], moves=True); await take_back()
+        async def on_line_under(n): box = await tile(n).bounding_box(); return box['x'] + box['width'] / 2, box['y'] + box['height'] + await border_middle()
+        async def drop_on_line(): return await drag(tile(8), *await on_line_under(2))
+        await gesture('a line stops at a group: one dropped on it goes in beside the group, not through it', drop_on_line, lambda _: awaited(groups(), rows()),
+                      [[[1, 4]], [[[[1], [4]], [[2, 3], [8], [5, 6]]]]], moves=True); await take_back()
+        await select(1, 2)
+        async def drop_below(): box = await pg.locator('#collage').bounding_box(); return await drag(tile(1), box['x'] + box['width'] / 2, box['y'] + box['height'] + 30)
+        await gesture('a group dragged with another tile stays as it is', drop_below, lambda _: groups(), [[1, 4]], moves=True); await take_back()
+        await pg.evaluate("change(dropped(collageNow(), [(tile => ({ ...tile, page: { ...tile.page, width: tile.page.height / 2 } }))(newHtmlTile(collageNow()))], { zone: 'middle', at: tileCalled('./photo 4.jpg').id }))")
+        check('one of another shape, put in the place of one in a group, is in it', await groups(), [[1, 0]]); await take_back()
+        await select(1); await press('g'); await press_x(tile(2), 'Alt'); await select(5); await pg.locator('#collage .spacer').click(modifiers=['ControlOrMeta']); await press('g')
+        both = [await groups()]; await press_x(tile(3), 'Alt'); both.append(await groups())
+        check('a spacer in a group stays apart from one left beside it', both, [[[0, 5]], [[0, 5]]]); await take_back()
+        await select(1, 3); check('nor is it taken into another group', await pg.is_disabled('#group-tiles'), True)
+        heights = lambda: pg.evaluate(f"Object.fromEntries(collageNow().tiles.map(tile => [({NUMBER})(tile), Math.round((tile.sides.bottom - tile.sides.top) * 1000)]))")
+        async def resized(together, n, *keys):   # in a grid with these groups, the line under n dragged down with those keys: the tiles made taller or shorter, and the groups then
+            await begin([[1, 2, 3], [4, 5, 6], [7, 8, 9]], tileShape={'width': 1, 'height': 1}); await pg.evaluate("setViewZoom(0)")
+            for own in together: await select(*own); await press('g')
+            await press('Escape'); was = await heights()
+            for key in keys: await pg.keyboard.down(key)
+            await drag_by(*await on_line_under(n), 0, 20)
+            for key in keys: await pg.keyboard.up(key)
+            now = await heights(); return [sorted(int(number) for number in now if now[number] != was[number]), await groups()]
+        check('a line dragged leaves a group it goes on into alone, with ⌘⇧ too', [await resized([[1, 4]], 2), await resized([[1, 4]], 2, 'ControlOrMeta', 'Shift')], [[[2, 3, 5, 6], [[1, 4]]], [[2, 3, 5, 6, 8, 9], [[1, 4]]]])
+        check('with ⌥, all of a group’s side moves', await resized([[1, 2]], 1, 'Alt'), [[1, 2, 4, 5], [[1, 2]]])
+        check('a line along a group stretches all of it, not only the tiles on the line', await resized([[4, 7]], 1), [[1, 2, 3, 4, 5, 6, 7], [[4, 7]]])
+        check('the collage’s bottom resizes all of a group on it, and so the rows it’s across', await resized([[4, 7]], 9), [[4, 5, 6, 7, 8, 9], [[4, 7]]])
+        async def pull_edge(n, side, dx):   # tile n's own edge dragged that far; how much wider it is, in px, and the groups then
+            await begin([[1, 2, 3], [4, 5, 6]], tileShape={'width': 1, 'height': 1}); await pg.evaluate("setViewZoom(0)"); await select(1, 4); await press('g'); await press('Escape')
+            was = await tile(n).bounding_box(); await drag_by(*await on_own_edge(n, side), dx, 0); return [round((await tile(n).bounding_box())['width'] - was['width']), await groups()]
+        check('a grouped tile’s own edge goes no further than its group; made narrower, a spacer’s left in the group', [await pull_edge(1, 'right', 60), (await pull_edge(1, 'right', -60))[1]], [[0, [[1, 4]]], [[1, 0, 4]]])
+        check('with ⌘, a group only partly ahead isn’t squeezed', await resized([[1, 4], [7, 8]], 2, 'ControlOrMeta'), [[2, 3, 5, 6], [[1, 4], [7, 8]]])
+        await pg.evaluate("plan => restore(plan)", now); await press('Escape')
 
         # ── Select all: ⌘A, where the pointer is ──
         by_place = []
