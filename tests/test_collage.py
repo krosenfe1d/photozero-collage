@@ -47,7 +47,7 @@ HELPERS = """() => {
     // The tiles and holes put at these spots, with new ones (`added`); `centered`: as an edge dragged with Shift held, or not (see keepingView)
     putSpots: (spots, { added, centered } = {}) => change(withSpots(collageNow(), finished(spots, gapNow()), { added, centerOf: centered === undefined ? undefined : keepingView(collageNow(), centered) })),
     putRows: rows => putSpots(settled(spotsFrom(rows.map(row => row.map(tile => spotOf(tile, settingsNow())))), gapNow()), { added: rows.flat() }),   // only these tiles, in these rows
-    moveEdge: (edge, d, centered = false, reach = 'neighbors') => change(edgeDragged(collageNow(), edgeHeld(collageNow(), edge), d, { reach, centered })),
+    moveEdge: (edge, d, centered = false) => change(edgeAnswer(collageNow(), { edge }, { x: 0, y: 0, [isWide(edge.side) ? 'x' : 'y']: d * outward(edge.side) }, { reach: 'neighbors', centered }).next),   // outward by d
     trimAll: () => { const spots = spotsNow(); putSpots(movedBy(spots, false, tallerRate(spots), -.1 * heightOf(spots, gapNow())), { centered: true }) },   // the collage made a tenth lower, so every tile is trimmed
     // A plan with its tiles given as rows of entries (or { stack: rows }): the same with them in their places, as the app lays out new rows
     inPlaces: ({ rows, ...plan }) => {
@@ -797,7 +797,7 @@ async def run_group(p, group):
             tries, wrong = await pg.evaluate("""() => { const spots = spotsNow(), wrong = []; let tries = 0;
                 for (const { id: at } of spots) for (const side of allSides) {
                   const edge = { zone: 'line edge', at, side, whole: true }; if (!canResize(spots, edge) || isOuterEdge(spots, edge)) continue;
-                  const resized = new Set(resizedAt(spots, edge, 'neighbors')), of = collageNow().tiles.find(({ id }) => id === at), copy = newCopy(of), after = spotsOf(dropped(collageNow(), [copy], edge)), its = spotWith(after, copy.id), [start, end] = endsOf(side);
+                  const resized = new Set(idsResized(spots, edge, 'neighbors')), of = collageNow().tiles.find(({ id }) => id === at), copy = newCopy(of), after = spotsOf(dropped(collageNow(), [copy], edge)), its = oneWith(after, copy.id), [start, end] = endsOf(side);
                   const beside = after.filter(spot => spot[start] < its[end] - toTheEye && spot[end] > its[start] + toTheEye && nearFar(isWide(side)).some(side => Math.abs(spot[side] - its[opposite[side]]) < toTheEye));
                   tries++; if (new Set(beside.map(({ id }) => id)).symmetricDifference(resized).size) wrong.push([tileName(of), side]) }
                 return [tries, wrong] }""")
@@ -830,7 +830,7 @@ async def run_group(p, group):
         changed = lambda was, now: {int(n) for n in now if now[n] != was.get(n)}
         thin_holes = await pg.evaluate('''() => { const text = layout(), got = [];   // the bottom edge of 2, then the right edge of 3, which is the collage's
             for (const [i, side] of [[1, 'bottom'], [2, 'right']]) for (const times of [.8, 1.2]) {
-              moveEdge({ zone: 'tile edge', at: collageNow().tiles[i].id, side }, -times * minHole, false, 'alone');
+              moveEdge({ zone: 'tile edge', at: collageNow().tiles[i].id, side }, -times * minHole);
               const now = layout(), holes = collageNow().holes.length, whole = fills(spotsNow()) && boundsOf(spotsNow()).right === 1; restore(JSON.parse(now)); got.push([holes, whole, layout() === now]); restore(JSON.parse(text)) }
             return got }''')
         check('a hole a little thinner than the least closes up, a little thicker stays; the collage as wide as it was; saved and opened, the same', thin_holes, [[0, True, True], [1, True, True]] * 2)
@@ -1129,12 +1129,12 @@ async def run_group(p, group):
         check('a divider over a tile, with a hole as wide in the other row, or a tile hardly narrower: each goes once it’s too small; squeezed together too', too_small, [['ABCDF', 'ACDF'], ['ABCDF', 'ACDF'], ['AC', 'A']])
         squeezed = await pg.evaluate("""() => {   // A | B | C | D, squeezed ahead from A; C hardly larger than the smallest there can be
             const gap = gapNow(), lines = [0, .4, .7, .7 + leastSize(gap) * 1.1, 1], spots = ['A', 'B', 'C', 'D'].map((id, i) => ({ id, shape: 1, left: lines[i], right: lines[i + 1], top: 0, bottom: .3 }));
-            return [.1, .2, .3, .4].map(d => { const after = edgeMoved(spots, { zone: 'line edge', at: 'A', side: 'right' }, d, 'after', gap); return [isLevel(spotWith(after, 'A').right, .4 + d), !!spotWith(after, 'B'), !!spotWith(after, 'D'), fills(after)] }) }""")
+            return [.1, .2, .3, .4].map(d => { const after = edgeMoved(spots, { zone: 'line edge', at: 'A', side: 'right' }, d, 'after', gap); return [isLevel(oneWith(after, 'A').right, .4 + d), !!oneWith(after, 'B'), !!oneWith(after, 'D'), fills(after)] }) }""")
         check('squeezed ahead with one that’s nearly too small: the edge stays with the pointer all the way, the others still there', squeezed, [[True] * 4] * 4)
         again_and_again = await pg.evaluate("""() => {   // A | B | C, the divider after A dragged over B as far as B stays, twice; with B twice as large as the smallest there can be, then hardly larger
             const gap = gapNow(), sizeOf = spot => spot.right - spot.left;
             return [2, 1.1].map(times => { const least = leastSize(gap), lines = [0, .4, .4 + least * times, 1]; let spots = ['A', 'B', 'C'].map((id, i) => ({ id, shape: 1, left: lines[i], right: lines[i + 1], top: 0, bottom: .3 }));
-                const sizes = [1, 2].map(() => { const from = spots, size = sizeOf(spotWith(from, 'B')); for (let d = 0; d < size; d += size / 500) { const after = edgeMoved(from, { zone: 'line edge', at: 'A', side: 'right' }, d, 'neighbors', gap); if (spotWith(after, 'B')) spots = after } return sizeOf(spotWith(spots, 'B')) / least });
+                const sizes = [1, 2].map(() => { const from = spots, size = sizeOf(oneWith(from, 'B')); for (let d = 0; d < size; d += size / 500) { const after = edgeMoved(from, { zone: 'line edge', at: 'A', side: 'right' }, d, 'neighbors', gap); if (oneWith(after, 'B')) spots = after } return sizeOf(oneWith(spots, 'B')) / least });
                 return [sizes.every(size => size > .999 && size < 1.01), spots.every(spot => smallerSide(spot, gap) > minShown)] }) }""")
         check('a tile made as small as it can be, then again: it’s no smaller, and there’s room for it to show', again_and_again, [[True, True]] * 2)
         thin_hole = await pg.evaluate("""() => {   // two side by side, a hole thinner than a tile can be under one; and the same with a tile there
@@ -1449,7 +1449,7 @@ async def run_group(p, group):
         await gesture('a spacer dropped on a hole with Option: exactly in its place, all of it shown, nothing to restore, nothing else moved', fill_hole, hole_filled, [0, [True, False, True], True], moves=True)
         spacer_pointed_at = await pointed_at(html)
         counts.append(await counted())
-        by_neighbor = await pg.evaluate("""() => { const [{ id }] = spotsNow(), rightNow = () => spotWith(spotsNow(), id).right, width = rightNow();   // the divider beside it pushed in, as a drag does
+        by_neighbor = await pg.evaluate("""() => { const [{ id }] = spotsNow(), rightNow = () => oneWith(spotsNow(), id).right, width = rightNow();   // the divider beside it pushed in, as a drag does
             moveEdge({ zone: 'line edge', at: id, side: 'right' }, -.1); const narrower = rightNow() < width - .05; restoreImages([{ id }]); return [narrower, rightNow() < width - .05] }""")
         check('the divider beside a spacer pushed in: it’s only narrower, all of it shown, and Restore images leaves it so', [by_neighbor, await fits()], [[True, True], [True, False, True]])
         kept_shape = await pg.evaluate("() => { const text = layout(), [tile] = collageNow().tiles, shape = spotShape(tile.sides); place([tile], { zone: 'tray' }); const inTray = defaultShapeNow(collageNow().tray[0]); restore(JSON.parse(text)); return Math.abs(inTray / shape - 1) < .001 }")
@@ -1460,7 +1460,7 @@ async def run_group(p, group):
         check('a spacer in the tray keeps the shape it had; also sent there by an edge, narrower on the way', [kept_shape, covered], [True, [True, True]])
         text_sizes = await pg.evaluate('''() => { const text = layout();   // of a tall hole and a low one, across the top, each filled with one: how large a px of their page is
             return [.5, .05].map(height => { putSpots([{ left: 0, right: 1, top: 0, bottom: height }, ...spotsNow().map(spot => withSides(spot, side => spot[side] + height, ['top', 'bottom']))]);
-              place([newHtmlTile()], { zone: 'middle', at: collageNow().holes[0].id, fitToPlace: true }); const { sides, page } = collageNow().tiles[0]; restore(JSON.parse(text)); return shareBox(sides, gapNow()).w / page.width }) }''')
+              place([newHtmlTile(collageNow())], { zone: 'middle', at: collageNow().holes[0].id, fitToPlace: true }); const { sides, page } = collageNow().tiles[0]; restore(JSON.parse(text)); return shareBox(sides, gapNow()).w / page.width }) }''')
         check('a spacer in a tall hole and in a low one: text is as large on both', abs(text_sizes[0] / text_sizes[1] - 1) < .01, True)
         shape_was = await html.evaluate("({ tile }) => JSON.stringify([tile.sides, tile.page.width])")
         await html.dblclick(); await pg.wait_for_selector('#crop-editor[open]'); await pg.fill('#html-text', 'Our trip'); await pg.click('#apply')
@@ -1783,8 +1783,8 @@ async def run_group(p, group):
               change(start); putSpots(narrowed, { centered: false }); seen.push(inMiddle > nowShown().x, drawnRight());   // as with Shift let go, the mouse still
               const { left, right, top, bottom } = to.sides, across = left + (right - left) / 4, down = top + (right - left) / 4, was = middleOf(nowShown());
               putSpots(spotsNow().flatMap(spot => spot.id !== to.id ? spot : wide ? [{ ...spot, bottom: down }, { left, right, top: down, bottom }] : [{ ...spot, right: across }, { left: across, right, top, bottom }]));
-              const there = spotWith(spotsNow(), to.id); place([el.tile], { zone: 'middle', at: to.id, fitToPlace: true }); const now = middleOf(nowShown()), own = middleOf(el.tile.crop), same = (a, b) => Math.abs(a - b) < 1e-3;
-              seen.push(samePlace(el.tile.sides, there), isTrimmedNow(el.tile), drawnRight(), ...(wide ? [same(now.x, own.x), same(now.y, own.y)] : [same(now.x, was.x), !same(now.x, own.x)])); }
+              const there = oneWith(spotsNow(), to.id); place([el.tile], { zone: 'middle', at: to.id, fitToPlace: true }); const now = middleOf(nowShown()), own = middleOf(el.tile.crop), same = (a, b) => Math.abs(a - b) < 1e-3;
+              seen.push(isSamePlace(el.tile.sides, there), isTrimmedNow(el.tile), drawnRight(), ...(wide ? [same(now.x, own.x), same(now.y, own.y)] : [same(now.x, was.x), !same(now.x, own.x)])); }
             restore(JSON.parse(before)); return seen }"""); await settle()
         check('a photo resized, its left side staying: drawn again as Shift changes that; Option-dropped on a narrower tile, it is centered on the same point; on a lower one, on its middle', centered_on, [True] * 14)
         page_changed = await pg.evaluate("""async () => { const before = layout(), seen = [];
@@ -2153,7 +2153,7 @@ async def run_group(p, group):
               const shown = () => JSON.stringify(rounded(shownCropNow(tileCalled(name)))), middle = shown(); setTile(tileCalled(name), { centeredOn: { x: .4, y: .5 } }); const was = shown(); restore(JSON.parse(layout())); return [was !== middle, shown() === was] })"""))
             got.append(await pg.evaluate("""() => { const plain = newTile({ htmlTile: 'Plain' });   // a new HTML tile beside a photo, then a photo in its place
               place([plain], { zone: 'line edge', at: tileCalled('./photo 5.jpg').id, side: 'right' }); const inShape = near(cropShape(plain), 4 / 5), were = spotsNow();
-              place([newTile({ photoTile: './photo 7.jpg' })], { zone: 'middle', at: plain.id }); return [inShape, spotsNow().every((spot, i) => samePlace(spot, were[i])), allIn(() => 4 / 5)] }"""))
+              place([newTile({ photoTile: './photo 7.jpg' })], { zone: 'middle', at: plain.id }); return [inShape, spotsNow().every((spot, i) => isSamePlace(spot, were[i])), allIn(() => 4 / 5)] }"""))
             box = await tile(5).bounding_box(); ghost = await drag(thumbnail(8), box['x'] + at_line, box['y'] + box['height'] / 2, during=lambda: pg.evaluate("(({ w, h }) => near(w, h * 4 / 5))(boxOf($('ghost')))")); got.append([ghost, await pg.evaluate("!!tileCalled('./photo 8.jpg') && allIn(() => 4 / 5)")])
             await pg.evaluate("setSettings({ tileShape: {} })"); await type_in('#tile-shape-w', 1); await pg.keyboard.press('Enter'); half = [await pg.is_visible('#tile-shape-menu'), await pg.evaluate("allIn(cropShape)")]
             await type_in('#tile-shape-h', 1); await pg.keyboard.press('Enter'); got.append([*half, await pg.evaluate("allIn(() => 1)"), await pg.evaluate("$('tile-shape-menu').querySelector('.current')?.textContent")]); await press('Escape')
