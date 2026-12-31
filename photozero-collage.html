@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-30 22:32 -->
+<!-- 2026-12-31 08:10 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -2183,7 +2183,7 @@ function onLayout({ clientX, clientY }) {
 }
 const pxOnLayout = () => 1 / boxOf($('collage')).w / (1 - collageNow().settings.collageBorder);
 // Highlights a zone, or none. An edge: a bar along its `strips`, mid-border for a line, just inside for a tile's own; at a corner, one along
-// each side, as far as the corner goes (see bandOf). Several `tiles`: their selection's ring goes. A tile: a ring. The tray or the space
+// each side, as long on every tile. Several `tiles`: their selection's ring goes. A tile: a ring. The tray or the space
 // around the collage: lit up.
 const barWidth = 10;   // px, with its outline
 const turned = ({ x, y, w, h }) => ({ x: y, y: x, w: h, h: w });   // across for down (a box on screen)
@@ -2195,7 +2195,7 @@ function mark(target) {
   if (target && !at) $({ tray: 'tray', outside: 'main' }[zone]).dataset.drop = '';
   const barOn = strip => {   // on the edge itself, where the border's middle is, or a tile's own, just inside it
     const orient = isWide(strip.side) ? turned : asIs, { x, y, w, h } = orient(screenBox(strip));   // worked out for a row; turned for left or right
-    const corner = tiles && cornerSide, length = corner ? bandOf(elements.get(at)) : w, atEnd = corner && outward(strip.side === side ? cornerSide : side) > 0;
+    const corner = tiles && cornerSide, length = corner ? lineBand + tileBand : w, atEnd = corner && outward(strip.side === side ? cornerSide : side) > 0;
     return orient({ x: atEnd ? x + w - length : x, w: length, y: !isTileEdge(target) ? y + (h - barWidth) / 2 : outward(strip.side) > 0 ? y + h - barWidth : y, h: barWidth });
   };
   const boxes = !at ? [] : ring ? [boxOf(elements.get(at))] : strips.map(barOn);
