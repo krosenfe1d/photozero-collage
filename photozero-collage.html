@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-30 22:03 -->
+<!-- 2026-12-30 22:15 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -13,6 +13,7 @@
   :root { color-scheme: dark; accent-color: var(--accent);   /* (sliders and checkboxes) */
           --bg: #1c1c1e; --panel: #2c2c2e; --hairline: #3a3a3c; --accent: #1e88e5; --red: #e5675a;
           --muted: #aaa;   /* secondary text */
+          --hover: #8883;   /* behind a flat button pointed at */
           --button-border: #48484a;   /* buttons, boxes to type in and color swatches */
           --ring: inset 0 0 0 6px var(--accent), inset 0 0 0 8px #fff, inset 0 0 8px 8px #0007;   /* round a tile or thumbnail: selected, or to swap with */
           --picker: 240px;   /* the picker's width (see Picker) */
@@ -77,7 +78,7 @@
   [popover] { margin: 6px 0; }   /* under its button */
   /* Flat buttons: in the menus, the collages dialog's list and the notice */
   :is(.menu, #collage-list, #notice) button { border: 0; background: none;
-    &:hover:not(:disabled) { background: #8883; filter: none; } }
+    &:hover:not(:disabled) { background: var(--hover); filter: none; } }
   /* The menus: their actions as a list under the button (the collages dialog's list too); the size menus are grids, below */
   .menu { position-area: bottom span-right; padding: 4px; }
   :where(.menu, #collage-list) button { display: block; width: 100%; text-align: left;
@@ -126,16 +127,18 @@
   #first-screen { max-width: 600px; margin: 5vh auto 0; padding: 0 16px;
     h1 { font-size: 20px; font-weight: 600; color: CanvasText; margin-bottom: 4px; }
     p { margin: 0 0 14px; }
+    .lead, div { font-size: 16px; }   /* what matters most, and the three zeros */
     /* Chrome's permission prompts, quoted */
-    .chrome-prompt { width: 90%; background: #e2e5dc; color: black; border-radius: 6px; padding: 10px 14px; margin: 12px auto; }
+    .chrome-prompt { width: 90%; background: #e2e5dc; color: black; border-radius: 6px; padding: 10px 14px; margin: 12px auto; ~ .chrome-prompt { margin-top: 28px; } }
     div { display: inline-grid; grid-template-columns: auto auto; gap: 4px 28px; > :nth-child(even) { text-align: left; } }
     #first-open { height: 40px; padding: 0 22px; font-size: 16px; } }
   body:is(:has(#picks:empty), .full-screen) { header, #picker, #tray, #tray-edge, .tray-arrow { display: none; } main { grid-column: 1 / -1; } }   /* (and full screen) */
   body:has(#picks:not(:empty)) #first-screen { display: none; }
   /* Safari, Firefox, phones: only a message, in its place */
-  #unsupported { margin: 30vh auto 0; max-width: 480px; text-align: center; font-size: 16px; }
+  #unsupported { margin: 30vh auto 0; max-width: 480px; text-align: center; font-size: 16px;
+    p { margin: 0; font-size: 64px; } }   /* the ☹ */
 
-  /* ── The collage ── Each tile where drawTile() puts it: --left, --top, --width and --height, shares of the
+  /* ── The collage ── Each tile and hole where putInPlace() puts it: --left, --top, --width and --height, shares of the
      collage's width, as --collage-height is. The border is what's left between them, a share too, so the collage only
      scales: the same layout looks, and exports, the same at any size. */
   /* Width: the space beside the picker up to 1000 px; then 1000 px until the space is 1111; then 90% of the space.
@@ -173,7 +176,8 @@
   /* An empty collage says how to start, the concepts and what it's set to, in the middle of its space (photos can be
      dropped on it); not while one loads (busy), nor in full screen, with no sidebar */
   #how-to-start { display: none; pointer-events: none;
-    p { margin: 0 0 20px; } }
+    p { margin: 0 0 20px; }
+    p:first-child { font-size: 20px; color: CanvasText; } }
   body:not(.full-screen):has(#tools:enabled) #collage-space:has(#collage:empty) { height: 100%; display: grid; place-content: safe center;   /* safe: its top is never cut off */
     #how-to-start { display: block; } }
   /* With a single tile, why it's so wide: under it, or over it at the bottom of the window if it's taller; nor in full screen */
@@ -228,24 +232,24 @@
   /* Selected, or pressed (a thumbnail, a tray tile or a collage tile): a ring round the whole of it, over what it holds; not while
      the bar inside its own edge is shown, which would be lost in it */
   :is(.selected, .pressed):not(.edge-lit)::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: var(--ring); }
-  .x-btn { position: absolute; top: 6px; right: 6px; z-index: 1; display: none; width: 24px; height: 24px;
+  .x-btn { --x-size: 24px; position: absolute; top: 6px; right: 6px; z-index: 1; display: none; width: var(--x-size); height: var(--x-size);
            padding: 0; border: 0; border-radius: 50%; background: #000a; font-size: 16px;
            /* ×: two crossed bars, drawn (a font's × sits off center, by how much depending on the font) */
            --bar: transparent calc(50% - .75px), currentColor 0 calc(50% + .75px), transparent 0;
            background-image: linear-gradient(45deg, var(--bar)), linear-gradient(-45deg, var(--bar));
            background-size: 8px 8px; background-position: center; background-repeat: no-repeat; }
   :is(.tile, .thumbnail):not(.used, .dragging):hover .x-btn { display: block; }
-  /* In the collage: at the top center, clear of the tile's edges, which resize it (lineBand + tileBand: see Zones), and only
+  /* In the collage: at the top center, clear of the tile's edges, which resize it (--edge-band: see Zones), and only
      while the pointer's near the top (.x-near: see showRule), so the image is left clear */
-  #collage .x-btn { top: min(32px, 25%); right: calc(50% - 12px); }
+  #collage .x-btn { top: min(var(--edge-band), 25%); right: calc(50% - var(--x-size) / 2); }
   #collage .tile:not(.x-near) .x-btn { visibility: hidden; }
   /* On a tile that's zoomed in or reshaped (.can-restore: see drawTile), a second one, ⤢, to restore its image: under the ×;
      in the collage, if the tile's wide enough for both, left of it, the two centered together */
-  .restore-btn { translate: 0 28px; font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
+  .restore-btn { translate: 0 calc(var(--x-size) + 4px); font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
   #adopt-tile-view::before { content: '✓'; }   /* (the crop editor's) */
   :is(.restore-btn, #adopt-tile-view) { background-image: none; }   /* not the × */
   .tile:not(.can-restore) .x-btn.restore-btn { display: none; }
-  @container (width >= 90px) { #collage .can-restore .x-btn { translate: 14px; &.restore-btn { translate: -14px; } } }
+  @container (width >= 90px) { #collage .can-restore .x-btn { translate: calc(var(--x-size) / 2 + 2px); &.restore-btn { translate: calc(var(--x-size) / -2 - 2px); } } }
   /* The pointer rules' cursor (see setCursor), over every other; the stylesheet's own are for things with only one */
   body.cursor-set, body.cursor-set * { cursor: var(--cursor) !important; }
 
@@ -267,9 +271,9 @@
   #picker-count.over-limit { color: var(--red); }   /* more selected than can be dragged */
   #show { padding: 0 12px 6px; border-bottom: 1px solid var(--hairline);
     label { display: inline; } input { vertical-align: middle; } }
-  #picks { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(100px, (100% - 12px) / 3)), 1fr)); gap: 6px;
+  #picks { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(100px, (100% - 2 * 6px) / 3)), 1fr)); gap: 6px;
            align-content: start; padding: 0 8px 8px; overflow-y: auto; scrollbar-gutter: stable; user-select: none;   /* none on top: a folder line starts there */
-           scroll-padding-top: 36px; }   /* a thumbnail scrolled to (scrollIntoView) clear of the pinned folder line */
+           scroll-padding-top: calc(4lh + 18px); }   /* a thumbnail scrolled to (scrollIntoView) clear of the pinned folder line, wrapped to as many as four lines */
   /* While ↻ reads (or a collage loads: ↻ grayed by busy): faded and out of reach, if it takes over 0.3 s; back at once */
   #picker:has(#refresh:disabled) #picks { opacity: .4; pointer-events: none; transition: opacity .2s .3s; }
   /* A folder's line: its path wraps after a "/" (inside a folder's name only if it's too long for a line), its "not shown" note
@@ -377,7 +381,7 @@
     &[contenteditable] { anchor-name: --text-box; outline: none; cursor: text; user-select: text; } }
   /* The × of the text the pointer's on, on its corner (or the image's edge, if it's past it): not while it's written in or
      dragged */
-  #text-layer .x-btn { position-anchor: --pointed-text; z-index: 3; top: max(0px, anchor(top)); right: max(0px, anchor(right)); margin: -12px; pointer-events: auto; }
+  #text-layer .x-btn { position-anchor: --pointed-text; z-index: 3; top: max(0px, anchor(top)); right: max(0px, anchor(right)); margin: calc(var(--x-size) / -2); pointer-events: auto; }
   #text-layer:has(.pointed:not([contenteditable], :active)) .x-btn { display: block; }
   /* Round the text being written, behind it: drag it to move the text, its right edge to widen it. The crop box has no
      grips meanwhile. */
@@ -392,7 +396,7 @@
   #text-look { border: 0; user-select: none; position-anchor: --text-box; position-area: top span-right; position-try-fallbacks: flip-block; margin: 18px 0; padding: 3px 6px;
     &:popover-open { display: flex; gap: 6px; align-items: center; }
     select, [type=number] { height: auto; padding: 1px 2px; border: 0; background: none; color: inherit; font: inherit; }
-    :is(select, [type=number], label) { border-radius: 4px; &:hover { background: #8883; } }
+    :is(select, [type=number], label) { border-radius: 4px; &:hover { background: var(--hover); } }
     option { background: var(--panel); }
     [type=number] { width: 2ch; }
     #text-angle { width: 3ch; text-align: right; }   /* down to -90, next to its ° */
@@ -599,26 +603,26 @@
     <p>Any subfolders will also be included</p>
     <hr>
     <section id="convert-first" hidden>
-      <p style="font-size: 16px;">This computer can't show iPhone photos (HEIC). Convert them to JPEG first.</p>
+      <p class="lead">This computer can't show iPhone photos (HEIC). Convert them to JPEG first.</p>
       <hr>
     </section>
-    <p style="font-size: 16px;">⚠️&nbsp; Chrome will ask for scary permissions &nbsp;⚠️</p>
+    <p class="lead">⚠️&nbsp; Chrome will ask for scary permissions &nbsp;⚠️</p>
     <p class="chrome-prompt">Allow this site to view and copy files<br>
       [origin] will be able to view and make its own copies of files in [folder name]</p>
-    <p style="margin-bottom: 28px;">PhotoZero just reads the photo files, nothing is copied.</p>
+    <p>PhotoZero just reads the photo files, nothing is copied.</p>
     <p class="chrome-prompt">Save changes to [folder name]<br>
       [origin] will be able to edit files in [folder name]</p>
     <p>When you save your collage, PhotoZero writes a small layout file.<br>
       None of your photos are modified. Nothing else is created.</p>
     <hr>
-    <div style="font-size: 16px;">
+    <div>
       <span>Zero install</span><span>everything runs locally in your browser</span>
       <span>Zero cloud</span><span>nothing is uploaded</span>
       <span>Zero changes</span><span>none of your files are modified or copied</span>
     </div>
   </div>
   <div id="unsupported" hidden>
-    <p style="font-size: 64px; margin: 0;">☹</p>
+    <p>☹</p>
     File access methods are not available.
     <br>Please load me in a Chromium-based browser.
     <br>(Brave: turn on the File System Access flag)
@@ -627,7 +631,7 @@
   <div id="collage-space">
     <div id="collage"></div>
     <div id="how-to-start">
-      <p style="font-size: 20px; color: CanvasText;">Drag a few photos here from the sidebar<br>Press R to shuffle them</p>
+      <p>Drag a few photos here from the sidebar<br>Press R to shuffle them</p>
       <hr>
       <p>A collage is made of tiles. Each is a photo, HTML, or both.<br>
         You can move, crop, zoom and resize them.<br>
@@ -2090,6 +2094,7 @@ function newTilesOf(list) {
 // a small tile the edges reach at most a quarter of its shorter side, so it keeps a middle.
 const lineBand = 8, tileBand = 24;   // px in from a tile's edge: the whole row's or stack's edge; then this tile's own
 const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };   // as a crop is written
+$('collage').style.setProperty('--edge-band', `${lineBand + tileBand}px`);   // (a tile's × is clear of them)
 // How far in from its edges a tile's edges reach, in px.
 function bandOf(el) {
   const { w, h } = boxOf(el);
