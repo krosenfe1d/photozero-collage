@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-30 22:29 -->
+<!-- 2026-12-30 22:32 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -755,6 +755,7 @@
        Collage     the data
        Layout      where things are: rectangles only (Edges, Keeping shapes and Moving sides too)
        Tile        what a tile shows
+       Draft       a tile as it's edited in the crop editor, and its texts
        Features    a collage in, a new collage out (Shuffle too)
        Saved text  a collage's file
        History     undo -->
@@ -1292,6 +1293,52 @@ const canRestore = (tile, settings) => tile.zoom > 1 || isReshaped(tile, setting
 // how far across and down what's shown it is (0: its left or top, 1: its right or bottom).
 const centerKeeping = (before, now, stays) => ({ x: before.x + (before.w - now.w) * stays.x + now.w / 2, y: before.y + (before.h - now.h) * stays.y + now.h / 2 });
 
+// ── Draft ── a tile as it's edited in the crop editor: the draft in, a new one out. It's the tile, but with its place (`sides`) only if that isn't
+// its default shape, which is exact; and its `texts` always a list, each with an `id`. A new crop or page takes it out of its place, for its
+// default shape, no longer zoomed in. applied (see Features) puts it in the collage.
+const draftFrom = (tile, settings) => ({ ...tile, sides: canRestore(tile, settings) ? tile.sides : undefined, texts: (tile.texts ?? []).map(text => ({ ...text, id: newId() })) });
+const draftTextOf = draft => JSON.stringify({ ...draft, texts: textsKept(draft) });   // to tell if anything's changed
+const withCrop = (draft, crop) => ({ ...draft, ...showingAll(crop), sides: undefined });
+// An HTML tile's page: what `page` leaves out is as newPage's. All of it is the crop.
+function withPage(draft, page, settings) {
+  const usual = newPage(settings);
+  return withCrop({ ...draft, page: { ...usual, ...page, width: page.width ?? usual.width, height: page.height ?? usual.height } }, wholeCrop);
+}
+// The part the tile will show, if that's not all of its crop (the tile view): made the crop, its place kept, as it shows the same; or given up.
+const tileViewAdopted = (draft, settings) => ({ ...draft, ...showingAll(shownCrop(draft, settings)) });
+const tileViewDiscarded = draft => ({ ...draft, zoom: 1, sides: undefined });
+// A crop dragged by dx, dy (fractions of the image): by a grip ('n', 'se'…), or with none, by its inside.
+function cropDragged({ x, y, w, h }, grip, dx, dy) {
+  const crop = grip ? { x, y, w, h } : { x: clamp(x + dx, 0, 1 - w), y: clamp(y + dy, 0, 1 - h), w, h };
+  if (grip.includes('w')) crop.x = clamp(x + dx, 0, x + w - minCrop), crop.w = x + w - crop.x;
+  if (grip.includes('e')) crop.w = clamp(w + dx, minCrop, 1 - x);
+  if (grip.includes('n')) crop.y = clamp(y + dy, 0, y + h - minCrop), crop.h = y + h - crop.y;
+  if (grip.includes('s')) crop.h = clamp(h + dy, minCrop, 1 - y);
+  return crop;
+}
+// A tile's `texts`, words written straight on its image: a list of {x, y, w, angle}, the text box's place, width and tilt (degrees clockwise,
+// round its start: its top left, or if it's centered, the middle of its top); `content`, its words as HTML, only <b>, <i> and <u> in it, and
+// "\n" at a line's end; `font`; `size`; `color`; `center`, or at the left; and `shadow`, a soft one behind the letters, or none. x, y and w are
+// fractions of the image, as a crop's, and size of its width. What an entry's leaves out is as newText's.
+const newText = { x: 0.1, y: 0.1, w: 0.8, angle: 0, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false, shadow: false };
+const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
+const textFrom = text => ({ ...newText, ...text, content: cleanContent(text.content ?? '') });
+const isWritten = ({ content }) => !!content.replace(/<[^>]*>/g, '');   // a text with nothing written in it isn't one yet
+function textsKept({ texts }) {   // a draft's, as a tile has them
+  const kept = texts.filter(isWritten).map(({ id, ...text }) => text);
+  return kept.length ? kept : undefined;
+}
+// A text box is as wide as its longest line (`wordsW`), with half a letter to spare (a font isn't quite as wide on every computer), until it's
+// as wide as the crop and its lines wrap. Grown to that as it's written in: to the right, or both ways if it's centered, as far as the crop's
+// edges (or its own, if it's been put past them), then the other way. A tilted one only grows from its start, which stays.
+const growMargin = crop => crop.w * .03;   // between the box and the crop's edges
+const fittedWidth = ({ size }, wordsW, crop) => round(Math.min(wordsW + size / 2, crop.w - 2 * growMargin(crop)));
+function textGrown(text, wordsW, crop) {
+  const { x, w, angle, center } = text, fittedW = fittedWidth(text, wordsW, crop), grown = center ? x + (w - fittedW) / 2 : x;
+  const left = Math.min(x, crop.x + growMargin(crop)), right = Math.max(x + w, crop.x + crop.w - growMargin(crop));
+  return { ...text, x: round(angle ? grown : clamp(grown, left, right - fittedW)), w: fittedW };
+}
+
 // ── Features ── every change to a collage: the collage in, a new one out, or nothing if there's no room for it. So trying one, to say
 // what it would do, and doing it are the same. Each asks the layout for what it wants (spotsOf, then rearranged or edgeMoved), and puts
 // the tiles where that says (withSpots).
@@ -1560,52 +1607,6 @@ function reshown(collage, photoNow) {
   return { ...collage, tiles: collage.tiles.map(again), tray: collage.tray.map(again) };
 }
 
-// ── Draft ── a tile as it's edited in the crop editor: the draft in, a new one out. It's the tile, but with its place (`sides`) only if that isn't
-// its default shape, which is exact; and its `texts` always a list, each with an `id`. A new crop or page takes it out of its place, for its
-// default shape, no longer zoomed in. applied (see Features) puts it in the collage.
-const draftFrom = (tile, settings) => ({ ...tile, sides: canRestore(tile, settings) ? tile.sides : undefined, texts: (tile.texts ?? []).map(text => ({ ...text, id: newId() })) });
-const draftTextOf = draft => JSON.stringify({ ...draft, texts: textsKept(draft) });   // to tell if anything's changed
-const withCrop = (draft, crop) => ({ ...draft, ...showingAll(crop), sides: undefined });
-// An HTML tile's page: what `page` leaves out is as newPage's. All of it is the crop.
-function withPage(draft, page, settings) {
-  const usual = newPage(settings);
-  return withCrop({ ...draft, page: { ...usual, ...page, width: page.width ?? usual.width, height: page.height ?? usual.height } }, wholeCrop);
-}
-// The part the tile will show, if that's not all of its crop (the tile view): made the crop, its place kept, as it shows the same; or given up.
-const tileViewAdopted = (draft, settings) => ({ ...draft, ...showingAll(shownCrop(draft, settings)) });
-const tileViewDiscarded = draft => ({ ...draft, zoom: 1, sides: undefined });
-// A crop dragged by dx, dy (fractions of the image): by a grip ('n', 'se'…), or with none, by its inside.
-function cropDragged({ x, y, w, h }, grip, dx, dy) {
-  const crop = grip ? { x, y, w, h } : { x: clamp(x + dx, 0, 1 - w), y: clamp(y + dy, 0, 1 - h), w, h };
-  if (grip.includes('w')) crop.x = clamp(x + dx, 0, x + w - minCrop), crop.w = x + w - crop.x;
-  if (grip.includes('e')) crop.w = clamp(w + dx, minCrop, 1 - x);
-  if (grip.includes('n')) crop.y = clamp(y + dy, 0, y + h - minCrop), crop.h = y + h - crop.y;
-  if (grip.includes('s')) crop.h = clamp(h + dy, minCrop, 1 - y);
-  return crop;
-}
-// A tile's `texts`, words written straight on its image: a list of {x, y, w, angle}, the text box's place, width and tilt (degrees clockwise,
-// round its start: its top left, or if it's centered, the middle of its top); `content`, its words as HTML, only <b>, <i> and <u> in it, and
-// "\n" at a line's end; `font`; `size`; `color`; `center`, or at the left; and `shadow`, a soft one behind the letters, or none. x, y and w are
-// fractions of the image, as a crop's, and size of its width. What an entry's leaves out is as newText's.
-const newText = { x: 0.1, y: 0.1, w: 0.8, angle: 0, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false, shadow: false };
-const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
-const textFrom = text => ({ ...newText, ...text, content: cleanContent(text.content ?? '') });
-const isWritten = ({ content }) => !!content.replace(/<[^>]*>/g, '');   // a text with nothing written in it isn't one yet
-function textsKept({ texts }) {   // a draft's, as a tile has them
-  const kept = texts.filter(isWritten).map(({ id, ...text }) => text);
-  return kept.length ? kept : undefined;
-}
-// A text box is as wide as its longest line (`wordsW`), with half a letter to spare (a font isn't quite as wide on every computer), until it's
-// as wide as the crop and its lines wrap. Grown to that as it's written in: to the right, or both ways if it's centered, as far as the crop's
-// edges (or its own, if it's been put past them), then the other way. A tilted one only grows from its start, which stays.
-const growMargin = crop => crop.w * .03;   // between the box and the crop's edges
-const fittedWidth = ({ size }, wordsW, crop) => round(Math.min(wordsW + size / 2, crop.w - 2 * growMargin(crop)));
-function textGrown(text, wordsW, crop) {
-  const { x, w, angle, center } = text, fittedW = fittedWidth(text, wordsW, crop), grown = center ? x + (w - fittedW) / 2 : x;
-  const left = Math.min(x, crop.x + growMargin(crop)), right = Math.max(x + w, crop.x + crop.w - growMargin(crop));
-  return { ...text, x: round(angle ? grown : clamp(grown, left, right - fittedW)), w: fittedW };
-}
-
 // ── History ── undo and redo, for the collage and for the crop editor alike. What's kept is `now`, a whole collage (or draft) at each step, so
 // going back is only showing an earlier one. `textOf`: what's compared, as only a change that shows in it is one.
 //   show(next)         shown while something's under way (a drag, a slider), not a step yet
@@ -1653,7 +1654,19 @@ function newHistory(textOf) {
 }
 </script>
 
-<!-- The screen: the collage shown, and what the user does turned into changes, made by the core -->
+<!-- The screen: the collage shown, and what the user does turned into changes, made by the core. The main parts, by their headings:
+       What's shown       State, Drawing, HTML images, Texts
+       Making changes     Changing the collage, Selection
+       Pointer and keys   A press and drag, Zones, Drops, Pointer rules, Resizing, Menus and keys
+       The crop editor    Crop editor, The HTML pane, Writing texts
+       Files              Folder, Collage files, Screen copies, Decoding photos, HEIC, Export
+     To change something:
+     - What a collage becomes is worked out in the core, as a function: the collage in, a new one out. The screen only asks for it, and
+       shows it with change() (or beginStep, showNow, endStep in a drag).
+     - Never change a tile's element: change the collage, and draw() does the rest.
+     - What a press or a drop does is a line in a table: pointerRules, dropRules.
+     - A bug: find the rule that's broken and the one place it belongs, then everything else that reaches it. If the fix needs an "if" for
+       one case, look for the simpler rule first. -->
 <script id="screen">
 const $ = id => document.getElementById(id);
 const newElement = (tag, props) => Object.assign(document.createElement(tag), props);
