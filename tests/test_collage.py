@@ -93,10 +93,10 @@ COVERS = {
     'files': ['<body>', 'Toolbar', 'First screen', 'Collages dialog', 'Folder', 'Messages', 'Notice', 'Collage files', 'Screen copies', 'Decoding photos', 'HEIC',
               'HTML images', 'Collage intro', 'Settings', 'Export'],
     'sizes': ['<body>', 'Toolbar', 'The collage', 'Tile', 'Pointer rules', 'Resizing', 'Edges', 'Moving sides', 'Tiles in and out', 'Zooming the collage', 'Full screen', 'Settings', 'Menus and keys',
-              'A tile\'s image: pan and zoom', 'Crop editor', 'Shuffle'],
+              'A tile\'s image: pan and zoom', 'Crop editor', 'Draft', 'Shuffle'],
     'actions': ['Selection', 'Zones', 'Drops', 'Dragging tiles and photos', 'Shuffle', 'Resizing', 'Moving sides', 'Tiles in and out', 'A tile\'s image: pan and zoom', 'Menus and keys', 'Settings'],
     'picker': ['Picker', 'Folder', 'Screen copies', 'Decoding photos', 'Selection', 'Sidebar and tray edges'],
-    'crop': ['<body>', 'The collage', 'Crop editor', 'The HTML pane', 'Writing texts', 'Texts', 'Tile', 'HTML images', 'Settings', 'Pointer rules', 'A tile\'s image: pan and zoom', 'Menus and keys', 'Export'],
+    'crop': ['<body>', 'The collage', 'Draft', 'Crop editor', 'The HTML pane', 'Writing texts', 'Texts', 'Tile', 'HTML images', 'Settings', 'Pointer rules', 'A tile\'s image: pan and zoom', 'Menus and keys', 'Export'],
 }
 AT_ONCE = 4   # groups run at the same time
 
@@ -1829,7 +1829,7 @@ async def run_group(p, group):
             await close_editor()
             return [taken_back, after]
         check('⌘Z just after a text’s size was typed takes back the text; and after the crop box is dragged with the HTML text box typed in last, the crop, not the typing', await undone_after_typing(), [1, [True, True, True]])
-        check('a text’s HTML from a file: only bold, italic and underline kept', await pg.evaluate("textBoxFrom({ content: '<b>a</b><img src=x onerror=alert()><i onclick=alert()>b</i>' }).innerHTML"), '<b>a</b>b')
+        check('a text’s HTML from a file: only bold, italic and underline kept', await pg.evaluate("textBoxFrom(tileFrom({ photoTile: './a.jpg', photoRatio: 1, texts: [{ content: '<b>a</b><img src=x onerror=alert()><i onclick=alert()>b</i>' }] }, collageNow().settings).texts[0]).innerHTML"), '<b>a</b>b')
         # ── What HTML allows and SVG doesn't ── each still drawn, as is every sample: a comment with "--" in it, a stray quote, names with ":" or "@", a tag missing its ">", control characters
         drawn = await pg.evaluate("""async () => {
           const draws = (html, texts) => { const img = new Image(); img.src = htmlImage(html, newPage(collageNow().settings), wholeCrop, texts); return img.decode().then(() => true, () => false) };
@@ -1847,7 +1847,7 @@ async def run_group(p, group):
             before, steps, seen = await layout(), await pg.evaluate("undoSteps()"), []
             await pg.fill('#html-text', 'typed')
             for times in (10000, 2):
-                await pg.evaluate("times => { const page = newPage(collageNow().settings); setCropBox(wholeCrop, { page: { ...page, height: page.height * times } }) }", times); await pg.click('#apply'); await settle()
+                await pg.evaluate("times => { const { settings } = collageNow(); showDraft(withPage(draftNow(), { height: newPage(settings).height * times }, settings)) }", times); await pg.click('#apply'); await settle()
                 seen.append([await pg.is_visible('#crop-editor'), await pg.input_value('#html-text'), await layout() == before, await pg.evaluate("undoSteps()") - steps, await pg.evaluate("collageNow().tiles[0].html")])
             told = await pg.evaluate("!!window.refusal"); await restore_to(was); return [told, *seen]
         check('Apply with no room for the new shape: it says so, the collage as it was, the editor open with what was typed; once there’s room, it’s applied, one undo step',

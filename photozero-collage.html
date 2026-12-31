@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-30 22:15 -->
+<!-- 2026-12-30 22:29 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1367,10 +1367,10 @@ function withTiles(collage, ids, changes) {
 // Photos hidden in the picker (their keys), or shown again.
 const withZapped = (collage, keys) => ({ ...collage, zapped: [...collage.zapped, ...keys] });
 const withUnzapped = (collage, keys) => ({ ...collage, zapped: collage.zapped.filter(key => !keys.includes(key)) });
-// A tile edited in the crop editor, as it's to be: with `sides`, where it is; without, in its default shape. A new one goes to the front of
-// the tray. A note for a missing photo is an HTML tile as any other from then on.
+// A tile edited in the crop editor, from its draft (see Draft): with `sides`, where it is; without, in its default shape. A new one goes to the
+// front of the tray. A note for a missing photo is an HTML tile as any other from then on.
 function applied(collage, { sides, ...tile }) {
-  tile = { ...tile, standsFor: undefined };
+  tile = { ...tile, texts: textsKept(tile), standsFor: undefined };
   if (!oneWith(allTiles(collage), tile.id)) return dropped(collage, [tile], { zone: 'tray' });
   return unreshaped(withTiles(collage, [tile.id], () => tile), sides ? [] : [tile.id]);
 }
@@ -1520,7 +1520,7 @@ function entryOf(tile, settings) {
 }
 // A tile from its entry: what that leaves out is as in a new one. (Of a copy, a new tile: another id.)
 function tileFrom({ photoTile, htmlTile, photoRatio, photoBytes, html = '', page, texts, crop = wholeCrop, zoom = 1, centeredOn = middleOf(crop), standsFor }, settings) {
-  return { id: newId(), ...photoTile ? { photoTile, photoRatio, photoBytes } : { htmlTile, page: { ...newPage(settings), ...page } }, html, texts, crop, zoom, centeredOn, standsFor };
+  return { id: newId(), ...photoTile ? { photoTile, photoRatio, photoBytes } : { htmlTile, page: { ...newPage(settings), ...page } }, html, texts: texts?.map(textFrom), crop, zoom, centeredOn, standsFor };
 }
 // A new HTML tile with nothing written on it. `page`: what its page has of its own; the rest is as newPage's. And a spacer: one that looks like
 // the space round it.
@@ -1558,6 +1558,52 @@ function entryNow(entry, sides, settings, photoNow) {
 function reshown(collage, photoNow) {
   const { settings } = collage, again = tile => ({ ...tileFrom(entryNow(entryOf(tile, settings), tile.sides, settings, photoNow), settings), id: tile.id, sides: tile.sides });
   return { ...collage, tiles: collage.tiles.map(again), tray: collage.tray.map(again) };
+}
+
+// ── Draft ── a tile as it's edited in the crop editor: the draft in, a new one out. It's the tile, but with its place (`sides`) only if that isn't
+// its default shape, which is exact; and its `texts` always a list, each with an `id`. A new crop or page takes it out of its place, for its
+// default shape, no longer zoomed in. applied (see Features) puts it in the collage.
+const draftFrom = (tile, settings) => ({ ...tile, sides: canRestore(tile, settings) ? tile.sides : undefined, texts: (tile.texts ?? []).map(text => ({ ...text, id: newId() })) });
+const draftTextOf = draft => JSON.stringify({ ...draft, texts: textsKept(draft) });   // to tell if anything's changed
+const withCrop = (draft, crop) => ({ ...draft, ...showingAll(crop), sides: undefined });
+// An HTML tile's page: what `page` leaves out is as newPage's. All of it is the crop.
+function withPage(draft, page, settings) {
+  const usual = newPage(settings);
+  return withCrop({ ...draft, page: { ...usual, ...page, width: page.width ?? usual.width, height: page.height ?? usual.height } }, wholeCrop);
+}
+// The part the tile will show, if that's not all of its crop (the tile view): made the crop, its place kept, as it shows the same; or given up.
+const tileViewAdopted = (draft, settings) => ({ ...draft, ...showingAll(shownCrop(draft, settings)) });
+const tileViewDiscarded = draft => ({ ...draft, zoom: 1, sides: undefined });
+// A crop dragged by dx, dy (fractions of the image): by a grip ('n', 'se'…), or with none, by its inside.
+function cropDragged({ x, y, w, h }, grip, dx, dy) {
+  const crop = grip ? { x, y, w, h } : { x: clamp(x + dx, 0, 1 - w), y: clamp(y + dy, 0, 1 - h), w, h };
+  if (grip.includes('w')) crop.x = clamp(x + dx, 0, x + w - minCrop), crop.w = x + w - crop.x;
+  if (grip.includes('e')) crop.w = clamp(w + dx, minCrop, 1 - x);
+  if (grip.includes('n')) crop.y = clamp(y + dy, 0, y + h - minCrop), crop.h = y + h - crop.y;
+  if (grip.includes('s')) crop.h = clamp(h + dy, minCrop, 1 - y);
+  return crop;
+}
+// A tile's `texts`, words written straight on its image: a list of {x, y, w, angle}, the text box's place, width and tilt (degrees clockwise,
+// round its start: its top left, or if it's centered, the middle of its top); `content`, its words as HTML, only <b>, <i> and <u> in it, and
+// "\n" at a line's end; `font`; `size`; `color`; `center`, or at the left; and `shadow`, a soft one behind the letters, or none. x, y and w are
+// fractions of the image, as a crop's, and size of its width. What an entry's leaves out is as newText's.
+const newText = { x: 0.1, y: 0.1, w: 0.8, angle: 0, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false, shadow: false };
+const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
+const textFrom = text => ({ ...newText, ...text, content: cleanContent(text.content ?? '') });
+const isWritten = ({ content }) => !!content.replace(/<[^>]*>/g, '');   // a text with nothing written in it isn't one yet
+function textsKept({ texts }) {   // a draft's, as a tile has them
+  const kept = texts.filter(isWritten).map(({ id, ...text }) => text);
+  return kept.length ? kept : undefined;
+}
+// A text box is as wide as its longest line (`wordsW`), with half a letter to spare (a font isn't quite as wide on every computer), until it's
+// as wide as the crop and its lines wrap. Grown to that as it's written in: to the right, or both ways if it's centered, as far as the crop's
+// edges (or its own, if it's been put past them), then the other way. A tilted one only grows from its start, which stays.
+const growMargin = crop => crop.w * .03;   // between the box and the crop's edges
+const fittedWidth = ({ size }, wordsW, crop) => round(Math.min(wordsW + size / 2, crop.w - 2 * growMargin(crop)));
+function textGrown(text, wordsW, crop) {
+  const { x, w, angle, center } = text, fittedW = fittedWidth(text, wordsW, crop), grown = center ? x + (w - fittedW) / 2 : x;
+  const left = Math.min(x, crop.x + growMargin(crop)), right = Math.max(x + w, crop.x + crop.w - growMargin(crop));
+  return { ...text, x: round(angle ? grown : clamp(grown, left, right - fittedW)), w: fittedW };
 }
 
 // ── History ── undo and redo, for the collage and for the crop editor alike. What's kept is `now`, a whole collage (or draft) at each step, so
@@ -1852,14 +1898,9 @@ function htmlImage(html, page, { x, y, w, h }, texts) {
   return svgImage(`<style>* { margin: 0 }</style><foreignObject width="${page.width}" height="${page.height * h / w}" transform="${inCrop}">${xhtmlOf(div)}</foreignObject>${texts ? textsDrawn(texts, page) : ''}`, page);
 }
 
-// ── Texts ── words written straight on a tile's image, in the crop editor. A tile's `texts`: a list of {x, y, w, angle}, the text box's place,
-// width and tilt (degrees clockwise, round its start: its top left, or if it's centered, the middle of its top); `content`, its words as
-// HTML, only <b>, <i> and <u> in it, and "\n" at a line's end; `font`; `size`; `color`; `center`, or at the left; and `shadow`, a soft one
-// behind the letters, or none. x, y and w are fractions of the image, as a crop's, and size of its width. What one leaves out is as
-// newText's. They're part of the image: cropped, zoomed and resized with it.
-const newText = { x: 0.1, y: 0.1, w: 0.8, angle: 0, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false, shadow: false };
+// ── Texts ── words written straight on a tile's image, in the crop editor (see Draft, in the core, for what one is). They're part of the image:
+// cropped, zoomed and resized with it.
 const textPageWidth = cssPx('--text-page-width', $('text-layer'));   // the page texts are laid out on
-const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
 // (The shadow is two: a tight one sharpens the letters, a wide one quiets what's behind them. Its color goes by the text's,
 // not the image's: that may be one picked. "cc": 80% strong.)
 function styleText(textBox, text) {
@@ -1869,8 +1910,7 @@ function styleText(textBox, text) {
     textShadow: shadow ? ['.08em', '.3em'].map(blur => `0 0 ${blur} ${blackOrWhiteOn(color)}cc`).join() : '' });
 }
 function textBoxFrom(text) {
-  text = { ...newText, ...text };
-  const textBox = newElement('div', { className: 'text-box', innerHTML: cleanContent(text.content) });
+  const textBox = newElement('div', { className: 'text-box', innerHTML: text.content });   // (only what cleanContent leaves)
   // All its layout here: it's to look the same in the editor and in a tile's picture
   textBox.style.cssText = 'position: absolute; line-height: 1.2; white-space: pre-wrap; overflow-wrap: anywhere';
   styleText(textBox, text);
@@ -2628,26 +2668,20 @@ $('new-spacer').onclick = () => {   // straight to the front of the tray
 function keepHole({ item }) { change(dropped(collageNow(), [newSpacer(collageNow())], { zone: 'middle', at: item.key, fitToPlace: true })); }
 
 // ── Crop editor ── the whole image of a tile with a box: drag inside it to move, its grips to resize. What's edited is a `draft` of the tile,
-// plain data as the tile is (its HTML and texts too): it's replaced as it changes, and drawn from that alone. A new crop or page size takes it
-// out of its place, for its default shape, no longer zoomed in. If it shows only part of its crop, that part is dashed, the tile view; if ⤢
-// would restore it, with ✓, which makes that the crop, and ×, which restores it. An HTML tile's or a photo's HTML (and an HTML tile's page:
-// size and color) is in a pane beside it, open to start if it has any, or it's an HTML tile. ↻ draws the HTML, and so does any other change
-// but to a text (a photo's HTML is laid out on what's shown), but not typing (half-typed HTML would show).
+// plain data as the tile is (its HTML and texts too), changed by the core (see Draft): it's replaced as it changes, and drawn from that alone.
+// If it shows only part of its crop, that part is dashed, the tile view; if ⤢ would restore it, with ✓, which makes that the crop, and ×, which
+// restores it. An HTML tile's or a photo's HTML (and an HTML tile's page: size and color) is in a pane beside it, open to start if it has any,
+// or it's an HTML tile. ↻ draws the HTML, and so does any other change but to a text (a photo's HTML is laid out on what's shown), but not
+// typing (half-typed HTML would show).
 // A click outside doesn't close it: what's been typed would be lost. Apply is one undo step; a new tile (from the Special tile menu, not yet
 // placed) goes to the front of the tray. × or Esc: nothing kept, a new tile dropped. The same dialog previews a thumbnail's photo. Crop zoom
 // shows only the crop, to see it and write on it, not to change it; not ticked to start.
-// The draft: the tile, but with its place (`sides`) only if that isn't its default shape, which is exact; and its `texts` always a list, each
-// with an `id` and nothing left out (see Writing texts). Its undo and redo are its own, till it's closed: a step is all that's done from one
-// press to the next, or while a text is written in. ⌘Z typing is Chrome's, for the typing.
-const editorHistory = newHistory(draft => JSON.stringify({ ...draft, texts: textsKept(draft) })), draftNow = () => editorHistory.now;
-const isWritten = ({ content }) => !!content.replace(/<[^>]*>/g, '');   // a text with nothing written in it isn't one yet
-function textsKept({ texts }) {   // as a tile has them
-  const kept = texts.filter(isWritten).map(({ id, ...text }) => text);
-  return kept.length ? kept : undefined;
-}
+// The draft's undo and redo are its own, till it's closed: a step is all that's done from one press to the next, or while a text is written in.
+// ⌘Z typing is Chrome's, for the typing.
+const editorHistory = newHistory(draftTextOf), draftNow = () => editorHistory.now;
 function openCropEditor(tile) {
-  const { settings } = collageNow(), texts = (tile.texts ?? []).map(text => ({ ...newText, ...text, id: newId() }));
-  editorHistory.start({ ...tile, sides: canRestore(tile, settings) ? tile.sides : undefined, texts: texts.map(text => ({ ...text, content: cleanContent(text.content) })) });
+  const { settings } = collageNow();
+  editorHistory.start(draftFrom(tile, settings));
   $('crop-editor').classList.toggle('html-tile', !!tile.page);
   toggleHtmlPane(!!tile.html || !!tile.page);
   $('type-hint').hidden = !!tile.texts;
@@ -2717,17 +2751,7 @@ function grayApply() {
 const cropToShow = () => shownCrop(draftNow(), collageNow().settings);   // what the tile will show once Apply's clicked
 // A crop as the stylesheet has it, for what's placed by it in `el`.
 const placeCrop = (el, crop) => { for (const side in crop) el.style.setProperty(`--crop-${side}`, crop[side]); };
-// A new crop box, and what else is new with it.
-const setCropBox = (crop, changes) => showDraft({ ...showingAll(crop), sides: undefined, ...changes });
-// The crop box dragged by dx, dy (fractions of the image) from where it was at the press: by a grip, or else by its inside.
-function dragCropBox({ x, y, w, h }, grip, dx, dy) {
-  const box = grip ? { x, y, w, h } : { x: clamp(x + dx, 0, 1 - w), y: clamp(y + dy, 0, 1 - h), w, h };
-  if (grip.includes('w')) box.x = clamp(x + dx, 0, x + w - minCrop), box.w = x + w - box.x;
-  if (grip.includes('e')) box.w = clamp(w + dx, minCrop, 1 - x);
-  if (grip.includes('n')) box.y = clamp(y + dy, 0, y + h - minCrop), box.h = y + h - box.y;
-  if (grip.includes('s')) box.h = clamp(h + dy, minCrop, 1 - y);
-  setCropBox(box);
-}
+const setCropBox = crop => showDraft(withCrop(draftNow(), crop));
 // A press on the image: on a text (or the frame of the one being written) it drags that, or in the crop box, the box (not
 // with Crop zoom, where it isn't seen); anywhere else, nothing. A click writes in the text, or starts one there. With one
 // being written, a press off it only finishes it. What's pressed follows the drag, so the cursor stays.
@@ -2745,7 +2769,7 @@ $('stage').onpointerdown = e => {
     if (!(dragStarted ||= isDrag(dx, dy))) return;
     dx /= $('stage').clientWidth, dy /= $('stage').clientHeight;   // as fractions of the image
     if (moveText) moveText(dx, dy, e);
-    else if (!$('crop-zoom').checked) dragCropBox(crop, grip, dx, dy);
+    else if (!$('crop-zoom').checked) setCropBox(cropDragged(crop, grip, dx, dy));
   }, () => {
     if (dragStarted) return;
     if (!textBox) startText(e);
@@ -2753,13 +2777,13 @@ $('stage').onpointerdown = e => {
   });
 };
 $('reset-crop').onclick = () => setCropBox(wholeCrop);
-$('adopt-tile-view').onclick = () => showDraft(showingAll(cropToShow()));   // (its place kept: it shows the same)
-$('discard-tile-view').onclick = () => showDraft({ zoom: 1, sides: undefined });
+$('adopt-tile-view').onclick = () => showDraft(tileViewAdopted(draftNow(), collageNow().settings));
+$('discard-tile-view').onclick = () => showDraft(tileViewDiscarded(draftNow()));
 $('crop-zoom').onchange = drawDraft;
 $('apply').onclick = () => {
   finishText();
   const draft = draftNow(), isNew = !oneWith(allTiles(collageNow()), draft.id);
-  const next = applied(collageNow(), { ...draft, texts: textsKept(draft) });
+  const next = applied(collageNow(), draft);
   if (!next) return alert(`There's no room for that shape: a tile would be too small to see.`);   // the editor left open, or what's typed would be lost
   change(next, { moves: isNew });
   $('crop-editor').close();
@@ -2790,10 +2814,7 @@ $('page-color').oninput = () => setPage({ color: $('page-color').value });
 $('match-collage-on').onchange = e => setPage({ color: e.target.checked ? null : collageNow().settings.collageColor });
 $('page-shadow-on').onchange = e => setPage({ shadow: e.target.checked });
 // Its size (see sizeMenu): its color and shadow kept, the crop box the whole page.
-sizeMenu($('page-size-menu'), size => {
-  const { width, height } = newPage(collageNow().settings), { page } = draftNow();
-  setCropBox(wholeCrop, { page: { ...page, width: size.width ?? width, height: size.height ?? height } });
-});
+sizeMenu($('page-size-menu'), size => showDraft(withPage(draftNow(), { ...draftNow().page, ...size }, collageNow().settings)));
 // The page the HTML is laid out on: an HTML tile's, or a photo tile's, the shape of what it will show (see htmlCropOf).
 const htmlPage = () => draftNow().page ?? { width: pageWidth, height: pageWidth / cropShape(draftNow(), cropToShow()) };
 // The Samples menu, in the crop editor's HTML pane: one of these in its HTML text box. Edge: each <p> is placed from its
@@ -2845,8 +2866,8 @@ const samplePages = {   // what a sample's page has of its own; the rest is as n
 $('samples-menu').onclick = e => {
   const sample = e.target.closest('button')?.dataset.sample, html = samples[sample];
   if (!sample) return;
-  if (draftNow().page) setCropBox(wholeCrop, { html, page: { ...newPage(collageNow().settings), ...samplePages[sample] } });
-  else showDraft({ html });
+  const draft = { ...draftNow(), html };
+  showDraft(draft.page ? withPage(draft, samplePages[sample] ?? {}, collageNow().settings) : draft);
 };
 // The request for Copy AI prompt: what's written after "** REQUEST **" (AI Prompt's), to the end of its comment, or of the
 // text if the "-->" was deleted with the example; empty with nothing written there, undefined with no "** REQUEST **".
@@ -2942,27 +2963,22 @@ function startText({ clientX, clientY }) {
     look.color = blackOrWhiteOn(imageColor(part));
   }
   showTexts([...draftNow().texts, { ...newText, ...look, x: round(x), y: round(y - halfLine), angle: 0, id }]);
-  setText(id, { w: fittedWidth(textBoxOf(id)) });
-  writeText(textBoxOf(id));
+  const textBox = textBoxOf(id);
+  setText(id, { w: fittedWidth(textBox.text, wordsWidth(textBox), cropToShow()) });
+  writeText(textBox);
 }
-// A text box is as wide as its longest line, with half a letter to spare (a font isn't quite as wide on every computer),
-// until it's as wide as the crop and its lines wrap. It's kept so as it's written (it `grows`): to the right, or both ways
-// if it's centered, as far as the crop's edges (or its own, if it's been put past them), then the other way. Once its
-// right edge has been dragged, only that changes its width: it no longer fits. A tilted one only grows from its start, which
-// stays.
+// A text box is kept as wide as its words as it's written in (it `grows`: see textGrown), until its right edge has been dragged: from then on,
+// only that changes its width.
 let grows;   // whether the text being written does
-const growMargin = () => cropToShow().w * .03;   // between the box and the crop's edges
-function fittedWidth(textBox) {
+function wordsWidth(textBox) {   // its longest line's, a share of the image's width
   textBox.style.width = 'max-content';
-  const w = cssPx('width', textBox) / textPageWidth + textBox.text.size / 2;
+  const w = cssPx('width', textBox) / textPageWidth;
   styleText(textBox, textBox.text);   // its own width again
-  return round(Math.min(w, cropToShow().w - 2 * growMargin()));
+  return w;
 }
 function growText() {
-  if (!grows) return;
-  const textBox = textWritten(), { id, x, w, angle, center } = textBox.text, fittedW = fittedWidth(textBox), grown = center ? x + (w - fittedW) / 2 : x;
-  const crop = cropToShow(), left = Math.min(x, crop.x + growMargin()), right = Math.max(x + w, crop.x + crop.w - growMargin());
-  setText(id, { x: round(angle ? grown : clamp(grown, left, right - fittedW)), w: fittedW });
+  const textBox = textWritten(), { text } = textBox;
+  if (grows) setText(text.id, textGrown(text, wordsWidth(textBox), cropToShow()));
 }
 // What's in the text box being written in, put in the draft. (A <br> in it is one Chrome puts in for the caret: it goes.)
 const readText = () => setText(textWritten().text.id, { content: cleanContent(textWritten().innerHTML) });
@@ -2971,7 +2987,7 @@ function writeText(textBox) {
   finishText();
   textBox.contentEditable = true;
   const { text } = textBox;
-  grows = Math.abs(text.w - fittedWidth(textBox)) < text.size / 2;
+  grows = Math.abs(text.w - fittedWidth(text, wordsWidth(textBox), cropToShow())) < text.size / 2;
   showLook(text);
   $('text-look').showPopover();
   caretToText();
