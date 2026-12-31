@@ -289,10 +289,16 @@ async def run_group(p, group):
         await file_menu('new'); await loaded(); await press('Escape')
         await pg.wait_for_function("allThumbnails().every(thumbnail => thumbnail.firstChild.width > 0)")
     said = lambda: pg.evaluate("$('readout').dataset.said ?? ''")   # the message in the readout's place
+    async def open_menu(menu):   # by its button, the one it's in opened first; the pointer stays where it is
+        await pg.evaluate("""menu => { const open = menu => {
+          if (!menu || menu.matches(':popover-open')) return;
+          open(menu.parentElement.closest('.menu')); document.querySelector(`[popovertarget=${menu.id}]`).click(); }; open($(menu)); }""", menu)
+    async def shut_menus():   # by Esc, a level at a time
+        while await pg.evaluate("!!document.querySelector('.menu:popover-open')"): await pg.keyboard.press('Escape')
     async def type_in(box, value):   # in a number box, its menu opened first if it's shut (and left open)
-        if not await pg.is_visible(box): await pg.evaluate("box => document.querySelector(`[popovertarget=${document.querySelector(box).closest('.menu').id}]`).click()", box)
+        await open_menu(await pg.evaluate("box => document.querySelector(box).closest('.menu').id", box))
         await pg.fill(box, str(value))
-    async def set_height(height): await type_in('#size-h', height); await pg.keyboard.press('Enter'); await pg.keyboard.press('Escape')   # the JPEG's, typed ('': none)
+    async def set_height(height): await type_in('#collage-size-h', height); await pg.keyboard.press('Enter'); await shut_menus()   # the JPEG's, typed ('': none)
     async def begin(tile_rows, tray=(), crops={}, **settings):   # a starting collage: these photos in rows and in the tray, some with crops, `settings` by the file's names
         await pg.evaluate("""async ([rows, tray, crops, settings]) => {
             await Promise.all(allThumbnails().map(thumbnail => screenCopyOf(thumbnail.key)));
@@ -822,10 +828,10 @@ async def run_group(p, group):
         check('the last row’s bottom edge dragged up: it’s that much lower, the collage too, and no spacer is left', [round(was[1]['height'] - now[1]['height']), same_box(was[0], now[0]), await aligned(),
               await pg.evaluate("collageNow().tiles.filter(isSpacer).length")], [30, True, True, 0])
         await restore_to(here); await settle()
-        width_was = await pg.input_value('#size-w'); await tile(1).hover(); label = await size_labels()
-        await type_in('#size-w', 4000); await pg.keyboard.press('Enter'); await pg.keyboard.press('Escape'); await settle(); wider = await size_labels()   # the pointer still on 1
+        width_was = await pg.input_value('#collage-size-w'); await tile(1).hover(); label = await size_labels()
+        await type_in('#collage-size-w', 4000); await pg.keyboard.press('Enter'); await shut_menus(); await settle(); wider = await size_labels()   # the pointer still on 1
         true_size = await tile(1).evaluate("tile => { const r = tile.getBoundingClientRect(), scale = collageNow().settings.size.width / collage.getBoundingClientRect().width; return `${Math.round(r.width * scale)} × ${Math.round(r.height * scale)} px` }")
-        await type_in('#size-w', width_was); await pg.keyboard.press('Enter'); await pg.keyboard.press('Escape')
+        await type_in('#collage-size-w', width_was); await pg.keyboard.press('Enter'); await shut_menus()
         await arrange([[4, 5], [6, 7, 8, 9], [2, 3, 1]]); await pg.mouse.move(1, 1); await settle()
         check('the tile under the pointer gives its size, the new one when the JPEG’s width is changed; the collage laid out anew, the tile elsewhere: no size left on it',
               [list(label), wider == label, wider, await size_labels()], [keys(1), False, {'./photo 1.jpg': true_size}, {}])
@@ -2141,23 +2147,30 @@ async def run_group(p, group):
         await restore_to(before_keys); await settle()
 
         # ── Size ── typed, then a shortcut straight from the box: ⌘Z undoes what's typed, ⌘S (its dialog closed again) sets it first
-        width_was = await pg.input_value('#size-w'); steps = await pg.evaluate("undoSteps()")
-        await type_in('#size-w', 5000); await press('ControlOrMeta+z'); undone = [await pg.input_value('#size-w'), await pg.evaluate("undoSteps()") - steps]
-        await type_in('#size-w', 5000); await press('ControlOrMeta+s'); await pg.wait_for_selector('#collage-dialog[open]'); await press('Escape')
+        width_was = await pg.input_value('#collage-size-w'); steps = await pg.evaluate("undoSteps()")
+        await type_in('#collage-size-w', 5000); await press('ControlOrMeta+z'); undone = [await pg.input_value('#collage-size-w'), await pg.evaluate("undoSteps()") - steps]
+        await type_in('#collage-size-w', 5000); await press('ControlOrMeta+s'); await pg.wait_for_selector('#collage-dialog[open]'); await press('Escape')
         check('a width typed, then ⌘Z in the box: it’s undone; then ⌘S: it’s set before it’s saved', [undone, await pg.evaluate("collageNow().settings.size.width")], [[width_was, 0], 5000])
         await press('ControlOrMeta+z')
 
-        async def typed_then_esc(button, box, setting):   # whether a number typed in a menu's box, then Esc, is set (its button clicked: Esc gives it the focus back)
-            here = await layout(); await pg.click(button); await pg.fill(box, '777'); await pg.keyboard.press('Escape'); seen = await pg.evaluate(setting) == 777
-            await restore_to(here); return seen
-        check('a number typed in a size menu, then Esc: it’s set, as on leaving its box any other way', [await typed_then_esc('#size-btn', '#size-w', 'collageNow().settings.size.width'), await typed_then_esc('#tile-shape-btn', '#tile-shape-w', 'collageNow().settings.tileShape.width')], [True, True])
+        async def typed_then_esc(button, box, setting):   # whether a number typed in a menu's box, then Esc, is set (its line clicked: Esc gives it the focus back)
+            here = await layout(); await pg.click('#size-btn'); await pg.click(button); await pg.fill(box, '777'); await pg.keyboard.press('Escape'); seen = await pg.evaluate(setting) == 777
+            await shut_menus(); await restore_to(here); return seen
+        check('a number typed in a size menu, then Esc: it’s set, as on leaving its box any other way', [await typed_then_esc('#collage-size-btn', '#collage-size-w', 'collageNow().settings.size.width'), await typed_then_esc('#tile-shape-btn', '#tile-shape-w', 'collageNow().settings.tileShape.width')], [True, True])
 
-        await set_height(await pg.get_attribute('#size-h', 'min')); way_off = await layout(); await pg.click('#fit-height')
+        open_menus = lambda: pg.evaluate("[[...document.querySelectorAll('.menu:popover-open')].map(menu => menu.id), document.activeElement.id]")   # and what has the focus
+        await pg.click('#size-btn'); await pg.click('#collage-size-btn'); await pg.click('#tile-shape-btn'); other = (await open_menus())[0]
+        await pg.keyboard.press('Escape'); back = await open_menus(); await pg.keyboard.press('Escape'); shut = await open_menus()
+        await pg.click('#size-btn'); await pg.click('#tile-shape-btn'); await pg.click('#photo-own'); chosen = (await open_menus())[0]
+        check('the Size menu: one of its two menus open at a time; Esc closes that, the focus back on its line, then the Size menu; a choice closes both',
+              [other, back, shut, chosen], [['size-menu', 'tile-shape-menu'], [['size-menu'], 'tile-shape-btn'], [[], 'size-btn'], []])
+
+        await set_height(await pg.get_attribute('#collage-size-h', 'min')); way_off = await layout(); await pg.click('#fit-height')
         check('Fit with the height too far off: nothing changed, and it says so', [await layout() == way_off, 'Too far' in await said()], [True, True])
         await press('ControlOrMeta+z')
 
         # 2560 × 1440, then Fit
-        await type_in('#size-w', 2560); await set_height(1440)
+        await type_in('#collage-size-w', 2560); await set_height(1440)
         off = await readout(); n = await pg.locator('#collage .tile').count(); border = int(2560 * int(await pg.input_value('#collage-border')) / 1000 + 0.5)
         to_fit = lambda: pg.evaluate("$('fit-height').matches('.to-fit')"); lit = await to_fit()   # Fit blue
         target_line = lambda: pg.evaluate("""(() => { const line = getComputedStyle($('collage-space'), '::before');   // shown, and at the target height
@@ -2171,14 +2184,14 @@ async def run_group(p, group):
         check('…and a dashed line at the target height, gone once Fit makes it', [line, await target_line()], [True, False])
         await press('ControlOrMeta+z')
 
-        # ── Tile shape ── on photos of several shapes, an HTML tile and one in the tray
+        # ── Collage tile shape ── on photos of several shapes, an HTML tile and one in the tray
         async def tile_shapes():
             was = await layout(); own = {'width': 600, 'height': 100, 'color': '#eeeeee'}; got = []
             await pg.evaluate("""page => restore({ ...inPlaces({ rows: [[{ htmlTile: 'Title', page }], ...[[1, 2, 3], [4, 5]].map(row => row.map(n => ({ photoTile: `./photo ${n}.jpg`, crop: { x: .1, y: 0, w: .9, h: 1 } })))] }), tray: [{ photoTile: './photo 6.jpg' }] })""", own); await settle()
             await pg.evaluate("""() => { window.near = (a, b) => Math.abs(a / b - 1) < .01; window.photos = () => allTiles(collageNow()).filter(tile => tile.photoTile);
               window.allIn = shapeOf => photos().every(tile => near(tile.sides ? spotShape(tile.sides) : +elements.get(tile.id).style.getPropertyValue('--shape'), shapeOf(tile))); window.others = () => JSON.stringify([photos().map(tile => tile.crop), tileCalled('Title').page]) }""")
             start, others, steps = await layout(), await pg.evaluate("others()"), await pg.evaluate("undoSteps()")
-            async def pick(choice): await pg.click('#tile-shape-btn'); await pg.locator(f'#tile-shape-menu {choice}').click(); await settle()
+            async def pick(choice): await open_menu('tile-shape-menu'); await pg.locator(f'#tile-shape-menu {choice}').click(); await settle()
             upright = '[data-width="4"][data-height="5"]'; await pick(upright)
             got.append([await pg.evaluate("[allIn(() => 4 / 5), allIn(cropShape), near(spotShape(tileCalled('Title').sides), 6), allTiles(collageNow()).some(canRestoreNow)]"), await pg.evaluate("others()") == others,
                         await pg.evaluate("[...document.querySelectorAll('#tile-shape-menu .current')].map(choice => choice.textContent)"), await pg.evaluate("undoSteps()") - steps])
@@ -2192,7 +2205,7 @@ async def run_group(p, group):
               place([newTile({ photoTile: './photo 7.jpg' })], { zone: 'middle', at: plain.id }); return [inShape, spotsNow().every((spot, i) => isSamePlace(spot, were[i])), allIn(() => 4 / 5)] }"""))
             box = await tile(5).bounding_box(); ghost = await drag(thumbnail(8), box['x'] + at_line, box['y'] + box['height'] / 2, during=lambda: pg.evaluate("(({ w, h }) => near(w, h * 4 / 5))(boxOf($('ghost')))")); got.append([ghost, await pg.evaluate("!!tileCalled('./photo 8.jpg') && allIn(() => 4 / 5)")])
             await pg.evaluate("setSettings({ tileShape: {} })"); await type_in('#tile-shape-w', 1); await pg.keyboard.press('Enter'); half = [await pg.is_visible('#tile-shape-menu'), await pg.evaluate("allIn(cropShape)")]
-            await type_in('#tile-shape-h', 1); await pg.keyboard.press('Enter'); got.append([*half, await pg.evaluate("allIn(() => 1)"), await pg.evaluate("$('tile-shape-menu').querySelector('.current')?.textContent")]); await press('Escape')
+            await type_in('#tile-shape-h', 1); await pg.keyboard.press('Enter'); got.append([*half, await pg.evaluate("allIn(() => 1)"), await pg.evaluate("$('tile-shape-menu').querySelector('.current')?.textContent")]); await shut_menus()
             await pick('#photo-own'); got.append(await pg.evaluate("[allIn(cropShape), $('photo-own').matches('.current')]"))
             await drag_edge(); reshaped, steps = await layout(), await pg.evaluate("undoSteps()"); await pick('#photo-own')   # an edge dragged, then the shape set already, and another
             got.append([await pg.evaluate("photos().some(canRestoreNow)"), await layout() == reshaped, await pg.evaluate("undoSteps()") == steps]); await pick(upright); got[-1].append(await pg.evaluate("allIn(() => 4 / 5)"))
@@ -2225,15 +2238,15 @@ async def run_group(p, group):
         # ── The Collage size menu: a choice sets the size shown on it or in its tooltip; My screen its own size; Any use a new collage's; the one set is blue ──
         size_was = await layout(); steps = await pg.evaluate("undoSteps()"); as_shown = []
         async def choose(choice):   # the numbers on it, or in its tooltip if it's named by its shape; the size it sets; whether it's blue in the menu then
-            await pg.click('#size-btn'); shown = await choice.evaluate("choice => (choice.textContent ? choice.title : getComputedStyle(choice, '::after').content).match(/[0-9]+/g).slice(0, 2).map(Number)")
+            await open_menu('collage-size-menu'); shown = await choice.evaluate("choice => (choice.textContent ? choice.title : getComputedStyle(choice, '::after').content).match(/[0-9]+/g).slice(0, 2).map(Number)")
             await choice.click(); size = await pg.evaluate("[collageNow().settings.size.width, collageNow().settings.size.height ?? null]")
-            await pg.click('#size-btn'); blue = await choice.evaluate("choice => choice.matches('.current')"); await press('Escape')
+            await open_menu('collage-size-menu'); blue = await choice.evaluate("choice => choice.matches('.current')"); await shut_menus()
             return [shown, size, blue]
-        shapes = pg.locator('#size-menu button:not(:empty)')
+        shapes = pg.locator('#collage-size-menu button:not(:empty)')
         for i in range(await shapes.count()):
             across, down = map(int, (await shapes.nth(i).text_content()).split(':')); shown, *then = await choose(shapes.nth(i))
             as_shown.append(then == [shown, True] and shown[0] * down == shown[1] * across)
-        shown, *then = await choose(pg.locator('#size-menu button:not([data-height], #any-use)')); as_shown.append(then == [[*shown, None], True])   # Email
+        shown, *then = await choose(pg.locator('#collage-size-menu button:not([data-height], #any-use)')); as_shown.append(then == [[*shown, None], True])   # Email
         mine = await choose(pg.locator('#my-screen')); any_use = await choose(pg.locator('#any-use'))
         screen_size = await pg.evaluate("[screen.width, screen.height].map(length => length * devicePixelRatio)"); new_width = await pg.evaluate("collageDefaults.size.width")
         check('the Collage size menu: each shape sets the size in its tooltip, which is that shape, Email its width and no height, My screen its own size, Any use what a new collage starts with; the one set is blue; each one undo step',
@@ -2602,7 +2615,7 @@ async def run_group(p, group):
         for place in ('#collage > .tile', '#tray > .tile', '#picker-count'):
             await pg.hover(place); await press('ControlOrMeta+a'); by_place.append(sorted(map(str, await selection())))
         fresh = await pg.evaluate("allThumbnails().filter(thumbnail => thumbnail.checkVisibility() && !thumbnail.matches('.used, .zapped')).map(thumbnail => thumbnail.key)")
-        await type_in('#size-w', await pg.input_value('#size-w')); await press('ControlOrMeta+a'); in_box = sorted(await selection()); await press('Escape')
+        await type_in('#collage-size-w', await pg.input_value('#collage-size-w')); await press('ControlOrMeta+a'); in_box = sorted(await selection()); await shut_menus()
         check('⌘A selects every tile in the collage or the tray, or every photo not in use in the sidebar, by where the pointer is; in a box, its text',
               [by_place, in_box], [[sorted(map(str, await in_collage())), sorted(map(str, await in_tray())), sorted(fresh)], sorted(fresh)])
 
@@ -2615,15 +2628,15 @@ async def run_group(p, group):
                       lambda: collage_menu('shuffle'), lambda _: awaited(had, shuffled()), [[True, True], [collage_before, tray_before, False]], moves=True)
         await press('ControlOrMeta+z')
         steps = await pg.evaluate("undoSteps()")
-        await pg.dispatch_event('#size-w', 'keydown', {'key': 'r'}); in_box = await pg.evaluate("undoSteps()") - steps
+        await pg.dispatch_event('#collage-size-w', 'keydown', {'key': 'r'}); in_box = await pg.evaluate("undoSteps()") - steps
         await pg.keyboard.press('r'); await settle(); by_key = [await pg.evaluate("undoSteps()"), await in_tray()]
         await press('ControlOrMeta+z')
         check('R shuffles, as Collage ▸ Shuffle does; not while typing in a box', [in_box, by_key], [0, [steps + 1, tray_before]])
         steps = await pg.evaluate("undoSteps()"); before_delete = await layout(); first, second, *others = await in_collage(); was_in_tray = await in_tray()
-        await type_in('#size-w', await pg.input_value('#size-w'))   # the keys act on the tiles once one's pressed, not in the box
+        await type_in('#collage-size-w', await pg.input_value('#collage-size-w'))   # the keys act on the tiles once one's pressed, not in the box
         await pg.evaluate("setViewZoom(1)")
         await pg.locator('#collage > .tile').nth(0).click(); await pg.locator('#collage > .tile').nth(1).click(modifiers=['ControlOrMeta'])
-        await pg.dispatch_event('#size-w', 'keydown', {'key': 'Delete'}); in_box = await pg.evaluate("undoSteps()") - steps
+        await pg.dispatch_event('#collage-size-w', 'keydown', {'key': 'Delete'}); in_box = await pg.evaluate("undoSteps()") - steps
         await press('Delete'); await settle(); once = [sorted(await in_collage()), await in_tray(), await selection()]
         await press('Backspace'); await settle(); twice = [await in_tray(), await pg.evaluate("undoSteps()") - steps]
         await press('ControlOrMeta+z'); await press('ControlOrMeta+z')

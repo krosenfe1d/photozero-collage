@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-31 13:57 -->
+<!-- 2026-12-31 14:12 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -80,14 +80,16 @@
   :is(.menu, #collage-list, #notice) button { border: 0; background: none;
     &:hover:not(:disabled) { background: var(--hover); filter: none; } }
   /* The menus: their actions as a list under the button (the collages dialog's list too); the size menus are grids, below */
-  .menu { position-area: bottom span-right; padding: 4px; }
+  .menu { position-area: bottom span-right; padding: 4px;
+    .menu { position-area: right span-bottom; position-try-fallbacks: flip-inline; margin: 0 6px; } }   /* one in another, beside its line, on the side with room */
   :where(.menu, #collage-list) button { display: block; width: 100%; text-align: left;
     &.current { color: var(--accent); } }   /* the size set now, the collage open */
   #show-groups::after { content: '✓'; }
   #show-groups:not(.on)::after { visibility: hidden; }   /* its room kept */
-  .menu kbd, #show-groups::after { float: right; margin-left: 2em; font: inherit; opacity: .6; }   /* an item's shortcut, at its right, dimmed (more when it's grayed) */
+  .menu kbd, .set-now, #show-groups::after { float: right; margin-left: 2em; font: inherit; opacity: .6; }   /* an item's shortcut, or what's set now, at its right, dimmed (more when it's grayed) */
+  .set-now::after { content: ' ⏵'; }   /* it opens a menu */
   .restore-icon { font-size: 20px; line-height: 0; vertical-align: -1px; }   /* the ⤢ on a tile (see .restore-btn), in the Collage menu and the help */
-  /* The size menus (Collage size, Tile shape, an HTML tile's Size): two boxes to type in; then what each size is for, its shape's
+  /* The size menus (Collage size, Collage tile shape, an HTML tile's Size): two boxes to type in; then what each size is for, its shape's
      outline and its name (its numbers are in the tooltip), or its numbers if it has no name. An outline as large as fits 24 px;
      the prints' to one scale instead, to tell them apart */
   .sizes { grid-template-columns: repeat(3, auto); align-items: center;
@@ -439,15 +441,14 @@
     <button class="icon" id="undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 9l5 4M4 9h9a5 5 0 0 1 5 5v2"/></svg></button>
     <button class="icon" id="redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 4-5 4m5-4h-9a5 5 0 0 0-5 5v2"/></svg></button>
     <span class="sep"></span>
-    <button id="collage-btn" popovertarget="collage-menu" title="Shuffle the collage's tiles, group those selected, restore their images, move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
-    <button id="size-btn" popovertarget="size-menu" title="Choose the JPEG's size for a screen, for sharing or for a print, or type your own">Collage size ⏷</button>
+    <button id="size-btn" popovertarget="size-menu" title="Choose the JPEG's size, and one shape for every photo">Size ⏷</button>
     <button id="fit-height" title="Resize the rows so the collage matches the target height">Fit</button>
     <label class="name-above" title="Border width. The number is its width in pixels in the JPEG">Border<span id="border-px"></span><input id="collage-border" type="range" min="0" max="50"></label>
     <label class="name-above" title="Rounds the corners of the tiles. The number is their radius in pixels in the JPEG">Corners<span id="corner-px"></span><input id="corner-radius" type="range" min="0" max="20" step="0.1"></label>
     <label class="name-above" title="A soft shadow around each tile, so it stands out from the border. The number is its strength, from 0 (none) to 10">Shadow<span id="shadow-number"></span><input id="shadow-strength" type="range" min="0" max="1000" step="100"></label>
     <label class="name-above" title="Collage color">Color<input id="collage-color" type="color"></label>
     <span class="sep"></span>
-    <button id="tile-shape-btn" popovertarget="tile-shape-menu" title="Choose one shape for every photo. New HTML tiles start in it">Tile shape ⏷</button>
+    <button id="collage-btn" popovertarget="collage-menu" title="Shuffle the collage's tiles, group those selected, restore their images, move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
     <button id="special-tile-btn" popovertarget="special-tile-menu" title="Make a tile that isn't a photo: text or graphics, or an empty space">Special tile ⏷</button>
   </fieldset>
   <div id="zoom-and-help">
@@ -474,60 +475,65 @@
   <button id="clear-tray" title="Empty the tray">Clear tray</button>
   <button id="clear-collage" title="Remove every tile from the collage">Clear collage</button>
 </div>
-<!-- Each the JPEG's width and height, in pixels (a print's 300 to an inch); with no height, as tall as its rows -->
-<div id="size-menu" class="menu sizes" popover focusgroup="menu">
-  <label focusgroup="none" title="Width and height of the JPEG, in pixels. With no height, the collage is as tall as its rows">
-    <input id="size-w" type="number" min="100" max="30000"> × <input id="size-h" type="number" min="100" max="30000" placeholder="any"> pixels</label>
-  <span>Any use</span>
-  <button id="any-use" title="Large enough for any use, with no height: the collage is as tall as its rows"></button>
-  <h4>Screen</h4>
-  <span>My screen</span>
-  <button id="my-screen" title="Set the size of this screen, for wallpaper"></button>
-  <span>HD monitor, TV</span>
-  <button data-width="1920" data-height="1080">16:9</button>
-  <span>QHD (2K) monitor</span>
-  <button data-width="2560" data-height="1440">16:9</button>
-  <span>4K monitor, TV</span>
-  <button data-width="3840" data-height="2160">16:9</button>
-  <span>iPad</span>
-  <button data-width="2048" data-height="1536">4:3</button>
-  <button data-width="1536" data-height="2048">3:4</button>
-  <span>Phone</span>
-  <button data-width="1320" data-height="2868" title="Set the size of a large phone's screen, for wallpaper"></button>
-  <h4>Share</h4>
-  <span>Email</span>
-  <button data-width="1200" title="Set the width for an email, with no height: the collage is as tall as its rows"></button>
-  <span>Instagram</span>
-  <button data-width="1080" data-height="1920">9:16</button>
-  <span>Square post</span>
-  <button data-width="1080" data-height="1080">1:1</button>
-  <h4 id="prints">Print</h4>
-  <span>4 × 6 in</span>
-  <button data-width="1800" data-height="1200">3:2</button>
-  <button data-width="1200" data-height="1800">2:3</button>
-  <span>5 × 7 in</span>
-  <button data-width="2100" data-height="1500">7:5</button>
-  <button data-width="1500" data-height="2100">5:7</button>
-  <span>8 × 10 in</span>
-  <button data-width="3000" data-height="2400">5:4</button>
-  <button data-width="2400" data-height="3000">4:5</button>
-</div>
-<!-- Each a shape's width and height. The HTML tile's Size menu has the same ones, copied (see Settings) -->
-<div id="tile-shape-menu" class="menu sizes" popover focusgroup="menu">
-  <label focusgroup="none" title="Width and height of the shape. With either one empty, each photo has its own">
-    <input id="tile-shape-w" type="number" min="1" max="30000" placeholder="any"> : <input id="tile-shape-h" type="number" min="1" max="30000" placeholder="any"> width : height</label>
-  <button id="photo-own" title="Each photo in its own shape">Photo's own</button>
-  <span>Phone photo</span>
-  <button data-width="4" data-height="3">4:3</button>
-  <button data-width="3" data-height="4">3:4</button>
-  <span>Camera photo</span>
-  <button data-width="3" data-height="2">3:2</button>
-  <button data-width="2" data-height="3">2:3</button>
-  <span>Square</span>
-  <button data-width="1" data-height="1">1:1</button>
-  <span>8 × 10 in</span>
-  <button data-width="5" data-height="4">5:4</button>
-  <button data-width="4" data-height="5">4:5</button>
+<!-- Two lines, each with what's set now, that open a menu of their own beside it -->
+<div id="size-menu" class="menu" popover focusgroup="menu">
+  <button id="collage-size-btn" popovertarget="collage-size-menu" title="Choose the JPEG's size for a screen, for sharing or for a print, or type your own">Collage size<span id="collage-size-now" class="set-now"></span></button>
+  <button id="tile-shape-btn" popovertarget="tile-shape-menu" title="Choose one shape for every photo. New HTML tiles start in it">Collage tile shape<span id="tile-shape-now" class="set-now"></span></button>
+  <!-- Each the JPEG's width and height, in pixels (a print's 300 to an inch); with no height, as tall as its rows -->
+  <div id="collage-size-menu" class="menu sizes" popover focusgroup="menu">
+    <label focusgroup="none" title="Width and height of the JPEG, in pixels. With no height, the collage is as tall as its rows">
+      <input id="collage-size-w" type="number" min="100" max="30000"> × <input id="collage-size-h" type="number" min="100" max="30000" placeholder="any"> pixels</label>
+    <span>Any use</span>
+    <button id="any-use" title="Large enough for any use, with no height: the collage is as tall as its rows"></button>
+    <h4>Screen</h4>
+    <span>My screen</span>
+    <button id="my-screen" title="Set the size of this screen, for wallpaper"></button>
+    <span>HD monitor, TV</span>
+    <button data-width="1920" data-height="1080">16:9</button>
+    <span>QHD (2K) monitor</span>
+    <button data-width="2560" data-height="1440">16:9</button>
+    <span>4K monitor, TV</span>
+    <button data-width="3840" data-height="2160">16:9</button>
+    <span>iPad</span>
+    <button data-width="2048" data-height="1536">4:3</button>
+    <button data-width="1536" data-height="2048">3:4</button>
+    <span>Phone</span>
+    <button data-width="1320" data-height="2868" title="Set the size of a large phone's screen, for wallpaper"></button>
+    <h4>Share</h4>
+    <span>Email</span>
+    <button data-width="1200" title="Set the width for an email, with no height: the collage is as tall as its rows"></button>
+    <span>Instagram</span>
+    <button data-width="1080" data-height="1920">9:16</button>
+    <span>Square post</span>
+    <button data-width="1080" data-height="1080">1:1</button>
+    <h4 id="prints">Print</h4>
+    <span>4 × 6 in</span>
+    <button data-width="1800" data-height="1200">3:2</button>
+    <button data-width="1200" data-height="1800">2:3</button>
+    <span>5 × 7 in</span>
+    <button data-width="2100" data-height="1500">7:5</button>
+    <button data-width="1500" data-height="2100">5:7</button>
+    <span>8 × 10 in</span>
+    <button data-width="3000" data-height="2400">5:4</button>
+    <button data-width="2400" data-height="3000">4:5</button>
+  </div>
+  <!-- Each a shape's width and height. The HTML tile's Size menu has the same ones, copied (see Settings) -->
+  <div id="tile-shape-menu" class="menu sizes" popover focusgroup="menu">
+    <label focusgroup="none" title="Width and height of the shape. With either one empty, each photo has its own">
+      <input id="tile-shape-w" type="number" min="1" max="30000" placeholder="any"> : <input id="tile-shape-h" type="number" min="1" max="30000" placeholder="any"> width : height</label>
+    <button id="photo-own" title="Each photo in its own shape">Photo's own</button>
+    <span>Phone photo</span>
+    <button data-width="4" data-height="3">4:3</button>
+    <button data-width="3" data-height="4">3:4</button>
+    <span>Camera photo</span>
+    <button data-width="3" data-height="2">3:2</button>
+    <button data-width="2" data-height="3">2:3</button>
+    <span>Square</span>
+    <button data-width="1" data-height="1">1:1</button>
+    <span>8 × 10 in</span>
+    <button data-width="5" data-height="4">5:4</button>
+    <button data-width="4" data-height="5">4:5</button>
+  </div>
 </div>
 <div id="special-tile-menu" class="menu" popover focusgroup="menu">
   <button id="new-html-tile" title="Make a tile of text or graphics. Apply puts it in the tray">HTML…</button>
@@ -690,7 +696,7 @@
       <button data-sample="shapes" title="A drawing made in SVG">Shapes</button>
     </div>
     <!-- Each a page's width and height, a piece of a collage 1200 px wide with rows 300 px tall: text of the same px is as
-         large on every one. The shapes are the Tile shape menu's, put in above these -->
+         large on every one. The shapes are the Collage tile shape menu's, put in above these -->
     <div id="page-size-menu" class="menu sizes" popover focusgroup="menu">
       <label focusgroup="none" title="Tile size in pixels. A larger size makes the text smaller">
         <input id="page-w" type="number" min="50" max="2000"> × <input id="page-h" type="number" min="50" max="2000"> pixels</label>
@@ -1822,7 +1828,7 @@ function drawSettings(settings) {
   settingsDrawn = settings;
   for (const [name, slider] of Object.entries(sliders)) slider.value = settings[name] * 1000;
   $('collage-color').value = settings.collageColor;
-  showSize($('size-menu'), settings.size);
+  showSize($('collage-size-menu'), settings.size);
   showSize($('tile-shape-menu'), settings.tileShape);
   $('collage-space').style.setProperty('--target-height', settings.size.height / settings.size.width);   // a share of the width, as --collage-height
   document.documentElement.style.setProperty('--collage-color', settings.collageColor);   // (the tray and the crop editor use it too)
@@ -1929,8 +1935,10 @@ function drawReadout(collage) {
   $('border-px').textContent = $('start-border').textContent = Math.round(size.width * collageBorder);
   $('corner-px').textContent = $('start-corners').textContent = Math.round(size.width * cornerRadius);
   $('shadow-number').textContent = $('start-shadow').textContent = Math.round(shadowStrength * 10);
-  $('start-size').textContent = size.height ? `${size.width} × ${size.height} px` : `${size.width} px wide, any height`;
-  $('start-tile-shape').textContent = chosenShape(settings) ? ` / Tile shape ${tileShape.width}:${tileShape.height}` : '';
+  $('collage-size-now').textContent = $('start-size').textContent = size.height ? `${size.width} × ${size.height} px` : `${size.width} px wide, any height`;
+  const shape = chosenShape(settings) ? `${tileShape.width}:${tileShape.height}` : '';
+  $('tile-shape-now').textContent = shape || $('photo-own').textContent;
+  $('start-tile-shape').textContent = shape && ` / Tile shape ${shape}`;
   $('start-color').textContent = collageColor === '#ffffff' ? 'white' : collageColor;
   const height = tiles.length && jpegHeight(collage), off = tiles.length && size.height ? height - size.height : 0, fits = Math.abs(off) <= 1;
   $('fit-height').classList.toggle('to-fit', !fits);
@@ -2693,7 +2701,7 @@ for (const control of [...Object.values(sliders), $('collage-color')]) control.o
   adjusted = undefined;
   endStep();
 };
-// The size menus: Collage size, Tile shape, and an HTML tile's Size. Each a width and a height, in two number boxes at its top, over
+// The size menus: Collage size, Collage tile shape, and an HTML tile's Size. Each a width and a height, in two number boxes at its top, over
 // ready-made ones. One of those sets both and closes the menu; a number typed is set on Enter or leaving its box, and the menu stays
 // open. The one set now is blue, and a click on it does nothing.
 const numberBoxesIn = menu => menu.querySelectorAll('[type=number]');
@@ -2710,25 +2718,25 @@ function showSize(menu, { width, height }) {
     choice.classList.toggle('current', width === size.width && height === size.height);
   }
 }
-sizeMenu($('size-menu'), ({ width = collageDefaults.size.width, height }) => change(withSettings(collageNow(), { size: { width, height } })));
+sizeMenu($('collage-size-menu'), ({ width = collageDefaults.size.width, height }) => change(withSettings(collageNow(), { size: { width, height } })));
 sizeMenu($('tile-shape-menu'), tileShape => change(withSettings(collageNow(), { tileShape })));
 // Any use is what a new collage starts with; My screen, the screen the window is on as the menu opens.
 $('any-use').dataset.width = collageDefaults.size.width;
-$('size-menu').addEventListener('beforetoggle', e => {
+$('collage-size-menu').addEventListener('beforetoggle', e => {
   if (e.newState !== 'open') return;   // (closing: a number just typed is still to be set)
   const [width, height] = [screen.width, screen.height].map(length => Math.round(length * devicePixelRatio));
   Object.assign($('my-screen').dataset, { width, height });
-  showSize($('size-menu'), collageNow().settings.size);
+  showSize($('collage-size-menu'), collageNow().settings.size);
 });
-// The shapes in an HTML tile's Size menu are the Tile shape menu's, as pages.
+// The shapes in an HTML tile's Size menu are the Collage tile shape menu's, as pages.
 $('page-size-menu').querySelector('label').after(...[...$('tile-shape-menu').querySelectorAll('span, [data-width]')].map(item => {
   const copy = item.cloneNode(true), { width, height } = choiceSize(item);
   if (width) Object.assign(copy.dataset, pageSizeOf(width / height));
   return copy;
 }));
 // A size named by its shape has its numbers in its tooltip.
-for (const choice of document.querySelectorAll(':is(#size-menu, #page-size-menu) [data-width]:not(:empty)')) choice.title = `${choice.dataset.width} × ${choice.dataset.height} px`;
-for (const choice of $('size-menu').querySelectorAll('#prints ~ button')) choice.title += ', 300 DPI';
+for (const choice of document.querySelectorAll(':is(#collage-size-menu, #page-size-menu) [data-width]:not(:empty)')) choice.title = `${choice.dataset.width} × ${choice.dataset.height} px`;
+for (const choice of $('collage-size-menu').querySelectorAll('#prints ~ button')) choice.title += ', 300 DPI';
 for (const choice of $('tile-shape-menu').querySelectorAll('[data-width]')) choice.title = `Trim every photo to ${choice.textContent}`;
 // Fit: the collage made as tall as the target height, all in proportion.
 $('fit-height').onclick = () => {
@@ -3934,11 +3942,13 @@ async function svgDecoded(src) {
 }
 
 // ── Menus and keys ── a menu opens with its first action focused, for the arrow keys (its `focusgroup`; not a number box, which would take
-// them), and closes once one is chosen. The command key: ⌘ on a Mac (where Ctrl-click is a right-click), Ctrl elsewhere; the menus show it as
+// them), and closes once one is chosen, with the one it's in. One in another gives its line the focus back as it closes (Chrome does so
+// only for the outer one), which sets a number just typed. The command key: ⌘ on a Mac (where Ctrl-click is a right-click), Ctrl elsewhere; the menus show it as
 // it is there.
 for (const menu of document.querySelectorAll('.menu')) {
   menu.addEventListener('toggle', e => e.newState === 'open' && menu.querySelector('button:enabled')?.focus());
-  menu.addEventListener('click', e => e.target.closest('button') && menu.hidePopover());
+  menu.addEventListener('beforetoggle', e => e.newState === 'closed' && menu.parentElement.matches(':popover-open') && document.querySelector(`[popovertarget=${menu.id}]`).focus());
+  menu.addEventListener('click', e => e.target.closest('button:not([popovertarget])') && menu.hidePopover());
 }
 const onMac = navigator.userAgentData?.platform === 'macOS';
 const commandKey = onMac ? e => e.metaKey : e => e.ctrlKey;
