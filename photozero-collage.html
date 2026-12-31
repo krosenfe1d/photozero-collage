@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-31 09:44 -->
+<!-- 2026-12-31 10:00 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -1372,7 +1372,8 @@ const tilesDisplaced = ({ tiles }, spots) => tiles.filter(tile => !isSpacer(tile
 //   'middle'  one, on the tile `at`: in its place, and that in its, if it had one; the others adjust, or if `fitToPlace`, each is
 //             trimmed to its new place and nothing else moves
 //   'tray'    to its front; `leaveSpacers`: with a spacer in each one's place
-// A tile left without a place goes to the tray: where the one that took it was, if that was there. But a note for a missing photo just goes.
+// A tile left without a place goes to the tray: where the one that took it was, if that was there. But a note for a missing photo left
+// without one just goes.
 function dropped(collage, tiles, target) {
   const ids = idsOf(tiles), after = spotsAfterDrop(collage, tiles, target);
   if (!after) return;
@@ -1387,9 +1388,7 @@ function spotsAfterDrop(collage, tiles, { zone, at, fitToPlace, leaveSpacers, ..
   if (zone !== 'middle') return rearranged(spots, { remove: ids, insert: { items, edge: { zone, at, ...edge } } }, gap);
   const [item] = items, other = oneWith(spots, at);
   const traded = spots.map(spot => spot === other ? { ...item, ...sidesOf(other) } : spot.id === item.id ? { ...other, ...sidesOf(item) } : spot);
-  const after = fitToPlace ? finished(traded, gap) : rearranged(traded, undefined, gap);
-  const isNote = at !== item.id && oneWith(collage.tiles, at)?.standsFor;
-  return after && isNote ? rearranged(after, { remove: [at] }, gap) : after;
+  return fitToPlace ? finished(traded, gap) : rearranged(traded, undefined, gap);
 }
 // Whether a change moves any tile, by enough to see, or brings one in.
 const isMoved = (before, after) => after.tiles.some(({ id, sides }) => { const was = oneWith(before.tiles, id); return !was || !isSamePlace(sides, was.sides); })

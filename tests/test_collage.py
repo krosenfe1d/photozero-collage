@@ -665,6 +665,18 @@ async def run_group(p, group):
         await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x - 2000, y, steps=4); await pg.mouse.up(); await settle()
         in_its_tray = await pg.evaluate("[...tray.children].filter(({ tile }) => tile.standsFor).length"); await press('ControlOrMeta+z'); await settle()
         check('the note shrunk to nothing goes to the tray, as with its ×; undo brings it back', [in_its_tray, await layout() == before_note], [1, True])
+        # A photo of the collage dropped on the note, with Option and without: whether they've traded places, and the others are where they were, and all keep their shapes
+        await note.scroll_into_view_if_needed(); box = await note.bounding_box(); traded, beside = [], 4
+        spots_were = await pg.evaluate("spotsNow()"); ids = [await el.evaluate("el => el.tile.id") for el in (tile(beside), note)]
+        for step in (with_alt, lambda step: step):
+            await step(drag(tile(beside), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)); await settle()
+            traded.append(await pg.evaluate("""([were, [photo, note]]) => { const now = spotsNow(), traded = { [photo]: note, [note]: photo };
+              return [now.length === were.length && were.every(({ id }) => isSamePlace(oneWith(now, id), oneWith(were, traded[id] ?? id))),
+                      were.every(({ id, shape }) => Math.abs(oneWith(now, id).shape - shape) < 1e-3)] }""", [spots_were, ids]) + [await rows()])
+            await press('ControlOrMeta+z'); await settle()
+        swapped = [[{beside: gone, gone: beside}.get(n, n) for n in row] for row in await rows()]
+        check('a photo of the collage dropped on the note: they trade places, as any two tiles; with Option, each fits the other’s and nothing else moves; without, all keep their shapes',
+              [traded, await layout() == before_note], [[[True, False, swapped], [False, True, swapped]], True])
         k = (await in_tray())[-1]; was = await rows(); await note.scroll_into_view_if_needed(); box = await note.bounding_box()
         await gesture('a tile dropped on the note takes its place; the note goes, not to the tray',
                       lambda: drag(tile(k), box['x'] + box['width'] / 2, box['y'] + box['height'] / 2),
