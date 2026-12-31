@@ -3,3 +3,4 @@ __pycache__/
 .DS_Store
 tests/runs.log
 index.html
+photozero-collage-old.html
