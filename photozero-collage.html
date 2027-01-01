@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.7 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2027-01-01 08:54 -->
+<!-- 2027-01-01 10:30 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -190,7 +190,7 @@
   .full-screen { main { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
     #collage-space { --collage-width: calc(100cqw * var(--view-zoom, 1)); }
     #readout { position: fixed; inset: 4px 0 auto; margin: 0; &:not([data-said]) { display: none; } } }
-  /* A tile: its ×, and its images clipped to its crop (.cropped), which fills the tile in the collage and is centered in it
+  /* A tile: its buttons, and its images clipped to its crop (.cropped), which fills the tile in the collage and is centered in it
      in the tray (see Tray). The tile clips too: its corners. */
   .tile, .thumbnail { position: relative; touch-action: none; }   /* a tile or a thumbnail: dragged (see grab) */
   .tile { aspect-ratio: var(--shape); overflow: hidden; view-transition-name: match-element; }
@@ -211,13 +211,18 @@
   .tile img { position: absolute; pointer-events: none; }
   img:not([src]) { visibility: hidden; }   /* an empty layer (nothing written): not a broken image */
   .dragging { opacity: .35; }   /* what's being dragged, where it was */
-  /* Text over the images, small and white with a shadow: the readout; at a tile's top, its size in the JPEG, or "Spacer" (`data-label`), and under
-     that a photo's tile shape (`data-shape`: see drawTile), under the pointer or as a dragged edge changes it (.resizing), if the tile has room for it. ::before on a tile: ::after is the selection's ring. */
+  /* Text over the images, small and white with a shadow: the readout; at a tile's top, its size in the JPEG, or "Spacer" (`data-label`), and
+     under that a photo's tile shape (`data-shape`: see drawTile), under the pointer or as a dragged edge changes it (.resizing), if the tile
+     has room for it. ::before on a tile: ::after is the selection's ring. */
   #readout, .tile::before { font-size: 12px; text-shadow: 0 0 2px #000, 0 0 3px #000c; opacity: .8; pointer-events: none; }
   .tile::before { position: absolute; z-index: 1; top: 12px; left: 0; right: 0; text-align: center; }
-  #collage .tile:is(:hover, .resizing):not(.dragging)::before { white-space: pre-line;
-    @container (width >= 90px) and (height >= 20px) { content: attr(data-label); }
-    @container (width >= 90px) and (height >= 60px) { content: attr(data-label) '\A' attr(data-shape); } }
+  #collage .tile:is(:hover, .resizing):not(.dragging) {
+    &::before { white-space: pre-line;
+      @container (width >= 90px) and (height >= 96px) { content: attr(data-label); }
+      @container (width >= 90px) and (height >= 160px) { content: attr(data-label) '\A' attr(data-shape); } }
+    &:not(.btns-near, .panning)::before {   /* on a low one, its buttons would cover it, or its second line */
+      @container (width >= 90px) and (height >= 20px) { content: attr(data-label); }
+      @container (width >= 90px) and (height >= 60px) { content: attr(data-label) '\A' attr(data-shape); } } }
   .tile:hover::before { animation: fade-in .3s; }
   @keyframes fade-in { from { opacity: 0; } }
   /* While dragging, the pointer is followed by a ghost of what's dragged, or a badge with their count; and above it, by
@@ -237,37 +242,33 @@
   /* Selected, or pressed (a thumbnail, a tray tile or a collage tile): a ring round the whole of it, over what it holds; not while
      the bar inside its own edge is shown, which would be lost in it */
   :is(.selected, .pressed):not(.edge-lit)::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: var(--ring); }
-  .x-btn { --x-size: 24px; position: absolute; top: 6px; right: 6px; z-index: 1; display: none; width: var(--x-size); height: var(--x-size);
+  /* The round buttons: × on a tile, a thumbnail or a text, and those with another icon (below). Each place puts its own */
+  .round-btn { --btn-size: 24px; display: none; width: var(--btn-size); height: var(--btn-size);
            padding: 0; border: 0; border-radius: 50%; background: #000a; font-size: 16px;
            /* ×: two crossed bars, drawn (a font's × sits off center, by how much depending on the font) */
            --bar: transparent calc(50% - .75px), currentColor 0 calc(50% + .75px), transparent 0;
            background-image: linear-gradient(45deg, var(--bar)), linear-gradient(-45deg, var(--bar));
            background-size: 8px 8px; background-position: center; background-repeat: no-repeat; }
-  :is(.tile, .thumbnail):not(.used, .dragging):hover .x-btn { display: block; }
-  /* In the collage: at the top center, clear of the tile's edges, which resize it (--edge-band: see Zones), and only
-     while the pointer's near the top (.x-near: see showRule), so the image is left clear */
-  #collage .x-btn { top: min(var(--edge-band), 25%); right: calc(50% - var(--x-size) / 2); }
-  #collage .tile:not(.x-near) .x-btn:not(.panning > *) { visibility: hidden; }
-  /* On a tile that's zoomed in or reshaped (.can-restore: see drawTile), a second one, ⤢, to restore its image; and on a photo, or an HTML
-     tile that shows only part of its crop (.can-pan), ✥, to move or zoom it. Under the ×, each below the last; in the collage, if the tile's wide enough, left of it, centered
-     together; on a narrow one, the ✥ under those two; on a small one, none, so its middle's clear */
+  :where(.tile, .thumbnail):not(.used, .dragging):hover .round-btn { display: block; }
+  .thumbnail .round-btn { position: absolute; z-index: 1; top: 6px; right: 6px; }
+  /* A tile's, in a box: ×; ✥, to move or zoom its image, on any but a spacer; and ⤢, to restore it, if it's zoomed in or reshaped (.can-restore:
+     see drawTile). In the tray, one under the other. In the collage, in a row from the right, or on a narrow tile one under the other too;
+     centered at the top, clear of the tile's edges, which resize it (--edge-band: see Zones); and only while the pointer's near the top
+     (.btns-near: see showRule) or the ✥ is on, so the image is left clear. ⤢ comes and goes, as a zoom with the ✥ on makes it, so nothing
+     makes room for it where there's a ✥: a second click there would be on another button */
+  .tile-btns { position: absolute; z-index: 1; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+    .round-btn { pointer-events: auto; } }
+  #collage .tile-btns { inset: min(var(--edge-band), 25%) 0 auto; align-items: center; justify-content: center; }
+  @container (width >= 116px) or ((width >= 60px) and (height < 250px)) { #collage .tile-btns { flex-direction: row-reverse; } }
+  @container (width >= 116px) { #collage .restore-btn { margin-left: calc(-4px - var(--btn-size)); } }   /* (with the gap, as wide as nothing) */
+  @container (height < 96px) or ((width < 116px) and (height < 250px)) { #collage .pan-btn { display: none; } }   /* no room for it with the tile's middle clear (Space does it) */
+  #collage .tile:not(.btns-near, .panning) .round-btn { visibility: hidden; }
+  .tile:not(.can-restore) .restore-btn, .tile.spacer .pan-btn { display: none; }
   .restore-btn { font-size: 26px; line-height: 0; padding-bottom: 3px; &::before { content: '⤢'; } }
-  .panning .pan-btn { background: var(--accent); }   /* on: a drag on the tile moves its image (see spaceOn) */
+  .panning .pan-btn { background: var(--accent); }   /* on: a drag on the tile moves its image (see isPanning) */
   :is(.pan-btn, #adopt-tile-view) svg { display: block; margin: auto; }
   :is(.pan-btn, #adopt-tile-view, #help) svg { width: 16px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   :is(.restore-btn, .pan-btn, #adopt-tile-view) { background-image: none; }   /* not the × */
-  .tile:not(.can-restore) .x-btn.restore-btn, .tile:not(.can-pan) .x-btn.pan-btn { display: none; }
-  .tile { --btns: 1; &:is(.can-restore, .can-pan) { --btns: 2; } &.can-restore.can-pan { --btns: 3; } }   /* how many it has */
-  .tile .x-btn { --nth: 0; --step: calc(var(--x-size) + 4px); translate: 0 calc(var(--nth) * var(--step));
-    &:is(.restore-btn, .pan-btn) { --nth: 1; } }
-  .can-restore .x-btn.pan-btn { --nth: 2; }
-  @container (width >= 60px) { #collage .x-btn { translate: calc(((min(var(--btns), 2) - 1) / 2 - var(--nth)) * var(--step)); }
-                               #collage .can-restore .pan-btn { translate: 0 var(--step); } }
-  @container (width >= 90px) { #collage .tile .x-btn { translate: calc(((var(--btns) - 1) / 2 - var(--nth)) * var(--step)); } }
-  @container (width < 60px) or (height < 96px) or ((width < 90px) and (height < 190px)) {   /* no room for the ✥ (Space does it) */
-    #collage .pan-btn { display: none; }
-    #collage .x-btn { --btns: 1; }
-    #collage .can-restore .x-btn { --btns: 2; } }
   /* The pointer rules' cursor (see setCursor), over every other; the stylesheet's own are for things with only one */
   body.cursor-set, body.cursor-set * { cursor: var(--cursor) !important; }
 
@@ -304,7 +305,7 @@
   .thumbnail { aspect-ratio: 1; content-visibility: auto; }   /* out of sight, not drawn: folders of 1000s */
   .thumbnail canvas { display: block; width: 100%; height: 100%; object-fit: cover; }   /* square crops, as in Photos */
   .thumbnail:is(.used, .zapped) canvas { opacity: .35; }
-  .thumbnail.zapped .x-btn { background-image: none; &::before { content: '↺'; } }   /* show it again */
+  .thumbnail.zapped .round-btn { background-image: none; &::before { content: '↺'; } }   /* show it again */
 
   /* ── Tray ── a shortlist along the bottom: one row of tiles, as tall as --tray (0: hidden) or as the window allows
      (--tray-height), scrolling sideways when full.
@@ -364,17 +365,13 @@
     &::before { --band: 12px; content: ''; position: absolute; inset: calc(var(--band) / -2); pointer-events: auto;
                 clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--band) var(--band), calc(100% - var(--band)) var(--band), calc(100% - var(--band)) calc(100% - var(--band)), var(--band) calc(100% - var(--band)), var(--band) var(--band)); }
     &:hover:not(:has(:hover)) { border: 2px dashed var(--accent); } }
-  #tile-view .x-btn { display: block; z-index: 3; top: 10px; right: 10px; pointer-events: auto; }
+  #tile-view .round-btn { display: block; position: absolute; z-index: 3; top: 10px; right: 10px; pointer-events: auto; }
   #tile-view #adopt-tile-view { right: auto; left: 10px; }
   #crop-cutout { box-shadow: 0 0 0 100vmax #000a; }
   #crop-box { box-sizing: border-box; border: 1px solid #fff; cursor: move;
     &.whole { cursor: text; }   /* nothing to move: a click types */
-    i { position: absolute; z-index: 3; top: 50%; left: 50%; width: 14px; height: 14px; margin: -8px; border: 1px solid #000; background: #fff; }   /* its grips */
-    [data-grip*=n] { top: 0; } [data-grip*=s] { top: 100%; } [data-grip*=w] { left: 0; } [data-grip*=e] { left: 100%; }
-    :is([data-grip=n], [data-grip=s]) { cursor: ns-resize; }
-    :is([data-grip=e], [data-grip=w]) { cursor: ew-resize; }
-    :is([data-grip=nw], [data-grip=se]) { cursor: nwse-resize; }
-    :is([data-grip=ne], [data-grip=sw]) { cursor: nesw-resize; } }
+    i { position: absolute; z-index: 3; top: 50%; left: 50%; width: 14px; height: 14px; margin: -8px; border: 1px solid #000; background: #fff; cursor: var(--crop-cursor); }   /* its grips */
+    [data-grip*=n] { top: 0; } [data-grip*=s] { top: 100%; } [data-grip*=w] { left: 0; } [data-grip*=e] { left: 100%; } }
   #crop-editor { --image-height: 75vh;   /* the image's area, and the HTML text box beside it */
     &[open] { display: flex; align-items: flex-start; }   /* the HTML pane, the image beside it */
     &:not(.html-tile) #html-pane :is(#page-size-btn, label) { display: none; }   /* a photo tile: no size, color or shadow */
@@ -404,8 +401,8 @@
     &[contenteditable] { anchor-name: --text-box; outline: none; cursor: text; user-select: text; } }
   /* The × of the text the pointer's on, on its corner (or the image's edge, if it's past it): not while it's written in or
      dragged */
-  #text-layer .x-btn { position-anchor: --pointed-text; z-index: 3; top: max(0px, anchor(top)); right: max(0px, anchor(right)); margin: calc(var(--x-size) / -2); pointer-events: auto; }
-  #text-layer:has(.pointed:not([contenteditable], :active)) .x-btn { display: block; }
+  #text-layer .round-btn { position: absolute; position-anchor: --pointed-text; z-index: 3; top: max(0px, anchor(top)); right: max(0px, anchor(right)); margin: calc(var(--btn-size) / -2); pointer-events: auto; }
+  #text-layer:has(.pointed:not([contenteditable], :active)) .round-btn { display: block; }
   /* Round the text being written, behind it: drag it to move the text, its right edge to widen it. The crop box has no
      grips meanwhile. */
   #text-frame { display: none; position: absolute; position-anchor: --text-box; border: 2px dashed var(--accent); border-right: 0; cursor: move; pointer-events: auto;
@@ -535,7 +532,7 @@
 <div id="tile-shape-menu" class="menu sizes" popover focusgroup="menu">
   <label focusgroup="none" title="Width and height of the shape. It's set once both are in">
     <input id="tile-shape-w" type="number" min="1" max="30000" placeholder="any"> : <input id="tile-shape-h" type="number" min="1" max="30000" placeholder="any"> width : height</label>
-  <button id="photo-own" title="Not trimmed: each photo in its own shape">Photo's own</button>
+  <button id="photo-own" title="Not trimmed: the photo's own shape">Photo's own</button>
   <span>Phone photo</span>
   <button data-width="4" data-height="3">4:3</button>
   <button data-width="3" data-height="4">3:4</button>
@@ -751,7 +748,7 @@
           <i data-grip="nw"></i><i data-grip="n"></i><i data-grip="ne"></i><i data-grip="e"></i>
           <i data-grip="se"></i><i data-grip="s"></i><i data-grip="sw"></i><i data-grip="w"></i>
         </div>
-        <div id="tile-view" title="Drag the dashes to choose what the tile shows" hidden><button class="x-btn" id="adopt-tile-view" title="Crop to tile view"><svg viewBox="0 0 24 24"><use href="#crop-icon"/></svg></button><button class="x-btn" id="discard-tile-view" title="Discard tile view"></button></div>
+        <div id="tile-view" title="Drag the dashes to choose what the tile shows" hidden><button class="round-btn" id="adopt-tile-view" title="Crop to this view"><svg viewBox="0 0 24 24"><use href="#crop-icon"/></svg></button><button class="round-btn" id="discard-tile-view" title="Show the whole crop"></button></div>
         <div id="text-layer"><div id="text-boxes"></div><div id="text-frame"><i data-grip="e"></i></div></div>
         <div id="type-hint">Click anywhere to type</div>
       </div>
@@ -802,6 +799,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const nearest = (list, distanceOf) => list.reduce((a, b) => distanceOf(b) < distanceOf(a) ? b : a);   // the one at the least distance
 const sum = numbers => numbers.reduce((a, b) => a + b, 0);
 const round = n => Math.round(n * 1e5) / 1e5;   // fractions to 5 places: enough for any size, short to save
+const rounded = numbers => Object.fromEntries(Object.entries(numbers).map(([name, n]) => [name, round(n)]));   // a crop's, or a point's
 
 // ── Collage ── plain data, never changed: a change is a new collage, that shares what's the same.
 //   settings  see collageDefaults
@@ -1374,17 +1372,33 @@ const isReshaped = (tile, settings) => isOffShape(tile, defaultShape(tile), sett
 const currentShape = (tile, settings) => isReshaped(tile, settings) ? shapeOfBox(tileBox(tile, settings)) : defaultShape(tile);   // the one it keeps: its default exactly, if it has that
 const showsPart = (tile, settings) => tile.zoom > 1 || isTrimmed(tile, settings);   // only part of its crop
 const canRestore = (tile, settings) => tile.zoom > 1 || isReshaped(tile, settings);   // there's something for ⤢ to undo
+// The point it's seen to be centered on, to save or compare: none if it shows all of its crop.
+const centerShown = (tile, settings) => showsPart(tile, settings) ? rounded(middleOf(shownCrop(tile, settings))) : undefined;
 // The point to center on to show `now` ({ w, h }) of the image instead of `before`, with one point of the image kept where it is: `stays`,
 // how far across and down what's shown it is (0: its left or top, 1: its right or bottom).
 const centerKeeping = (before, now, stays) => ({ x: before.x + (before.w - now.w) * stays.x + now.w / 2, y: before.y + (before.h - now.h) * stays.y + now.h / 2 });
+// Its image moved `by` that much, { x, y } as shares of the image; or zoomed in `times` as much (under 1, out), about a point `at` that far across
+// and down what it shows. As far as its crop goes, and the point it's centered on no further, or it would show once the tile has another shape.
+const centeredNear = (tile, on, settings) => ({ ...tile, centeredOn: middleOf(shownCrop({ ...tile, centeredOn: on }, settings)) });
+function panned(tile, by, settings) {
+  const from = middleOf(shownCrop(tile, settings));
+  return centeredNear(tile, { x: from.x + by.x, y: from.y + by.y }, settings);
+}
+function zoomedAbout(tile, times, at, settings) {
+  const before = shownCrop(tile, settings), zoom = Math.max(1, round(tile.zoom * times));   // out only to as much of its crop as fits (rounded, as it's saved)
+  const now = { w: before.w * tile.zoom / zoom, h: before.h * tile.zoom / zoom };
+  if (times > 1 && Math.min(now.w, now.h) < minCrop) return tile;   // in only so far
+  return centeredNear({ ...tile, zoom }, centerKeeping(before, now, at), settings);
+}
 
-// ── Draft ── a tile as it's edited in the crop editor: the draft in, a new one out. It's the tile, but with its place (`sides`) only if that isn't
-// its default shape, which is exact; and its `texts` always a list, each with an `id`. A new crop or page takes it out of its place, for its
-// default shape, no longer zoomed in; but with a tile shape chosen, a new crop leaves what it shows as it is, as far as it can. applied (see Features) puts it in the collage.
-const draftFrom = (tile, settings) => ({ ...tile, sides: canRestore(tile, settings) ? tile.sides : undefined, texts: (tile.texts ?? []).map(text => ({ ...text, id: newId() })) });
-const draftTextOf = draft => JSON.stringify({ ...draft, texts: textsKept(draft) });   // to tell if anything's changed
+// ── Draft ── a tile as it's edited in the crop editor: the draft in, a new one out. It's the tile, but with its place (`sides`) only if that
+// isn't its default shape, which is exact; and its `texts` always a list, each with an `id`. A new crop or page takes it out of its place, for
+// its default shape, no longer zoomed in; but with a tile shape chosen, a new crop leaves what it shows as it is, as far as it can. applied
+// (see Features) puts it in the collage.
+const draftFrom = (tile, settings) => ({ ...tile, sides: isReshaped(tile, settings) ? tile.sides : undefined, texts: (tile.texts ?? []).map(text => ({ ...text, id: newId() })) });
+const draftTextOf = (draft, settings) => JSON.stringify({ ...draft, centeredOn: centerShown(draft, settings), texts: textsKept(draft) });   // to tell if anything's changed
 const withCrop = (draft, crop) => chosenShape(draft) ? { ...draft, crop } : { ...draft, ...showingAll(crop), sides: undefined };
-const withShape = (draft, tileShape) => ({ ...draft, tileShape, sides: undefined });   // a photo's tile shape; its crop and any zoom stay
+const withTileShape = (draft, tileShape) => ({ ...draft, tileShape, sides: undefined });   // a photo's tile shape; its crop and any zoom stay
 // An HTML tile's page: what `page` leaves out is as newPage's. All of it is the crop.
 function withPage(draft, page, settings) {
   const usual = newPage(settings);
@@ -1393,7 +1407,7 @@ function withPage(draft, page, settings) {
 // The part the tile will show, if that's not all of its crop (the tile view): made the crop, its place kept, as it shows the same; or given up,
 // for all of the crop, so a tile shape too.
 const tileViewAdopted = (draft, settings) => ({ ...draft, ...showingAll(shownCrop(draft, settings)) });
-const tileViewDiscarded = draft => ({ ...draft, tileShape: {}, zoom: 1, sides: undefined });
+const tileViewDiscarded = draft => ({ ...draft, ...showingAll(draft.crop), tileShape: {}, sides: undefined });
 // A crop dragged by dx, dy (fractions of the image): by a grip ('n', 'se'…), or with none, by its inside.
 function cropDragged({ x, y, w, h }, grip, dx, dy) {
   const crop = grip ? { x, y, w, h } : { x: clamp(x + dx, 0, 1 - w), y: clamp(y + dy, 0, 1 - h), w, h };
@@ -1605,7 +1619,7 @@ function withSettings(collage, changes) {
   return changed;
 }
 // The photos among these given a tile shape, those reshaped by hand too, but any zoom stays; and new ones start in it from then on.
-function withTileShape(collage, ids, tileShape) {
+function shaped(collage, ids, tileShape) {
   const photos = idsOf(tilesWith(collage, ids).filter(isPhoto));
   return unreshaped(withTiles(withSettings(collage, { tileShape }), photos, () => ({ tileShape })), photos);
 }
@@ -1700,17 +1714,16 @@ function savedTextOf({ settings, tiles, tray, zapped }) {
 // A tile's place as saved, and its sides from that. Its far sides are rounded before its width and height are taken, so tiles that meet still do.
 const placeOf = ({ left, right, top, bottom }) => ({ x: round(left), y: round(top), w: round(round(right) - round(left)), h: round(round(bottom) - round(top)) });
 const sidesFrom = ({ x, y, w, h }) => ({ left: x, right: round(x + w), top: y, bottom: round(y + h) });
-const rounded = numbers => Object.fromEntries(Object.entries(numbers).map(([name, n]) => [name, round(n)]));   // a crop's, or a point's
-// A tile's entry: what it's made from, but for its place and its group. A note's is its missing photo's, so the photo is shown again once it can be. A
-// spacer's is only its type, and in the tray, where it has no place, its size.
+// A tile's entry: what it's made from, but for its place and its group. A note's is its missing photo's, so the photo is shown again once it can
+// be. A spacer's is only its type, and in the tray, where it has no place, its size.
 function entryOf(tile, settings) {
   if (tile.standsFor) return tile.standsFor;
   const { type, photo, name, html, page, texts, crop, tileShape, zoom } = tile;
   if (isSpacer(tile)) return { type, page: tile.sides ? undefined : { width: page.width, height: page.height } };
   return { type, photo: photo && { ...photo, ratio: round(photo.ratio) }, name, html: html || undefined, page, texts, crop: rounded(crop),
-           tileShape: chosenShape(tile) ? tileShape : undefined, zoom: zoom > 1 ? zoom : undefined, centeredOn: showsPart(tile, settings) ? rounded(middleOf(shownCrop(tile, settings))) : undefined };
+           tileShape: chosenShape(tile) ? tileShape : undefined, zoom: zoom > 1 ? zoom : undefined, centeredOn: centerShown(tile, settings) };
 }
-// A tile from its entry: what that leaves out is as in a new one.
+// A tile from its entry. What that leaves out: nothing written, all of the image, a photo's own shape; and of a page, as in a new one.
 function tileFrom({ type, photo, name, html = '', page, texts, crop = wholeCrop, tileShape = {}, zoom = 1, centeredOn = middleOf(crop), standsFor }, settings) {
   return { id: newId(), type, ...type === 'photo' ? { photo } : { name, page: { ...newPage(settings), ...type === 'spacer' && spacerPage, ...page } }, html, texts: texts?.map(textFrom), crop, tileShape, zoom, centeredOn, standsFor };
 }
@@ -1927,7 +1940,6 @@ function drawTile(el, tile, settings) {
   el.dataset.shape = !isPhoto(tile) ? '' : isReshaped(tile, settings) ? 'Reshaped' : shapeName(tile);
   el.style.setProperty('--shape', currentShape(tile, settings));
   el.classList.toggle('can-restore', canRestore(tile, settings));
-  el.classList.toggle('can-pan', isPhoto(tile) || showsPart(tile, settings));   // a photo always: its ✥ zooms it too
   el.classList.toggle('no-shadow', !hasShadow(tile));
   el.classList.toggle('spacer', isSpacer(tile));
   const shown = shownCrop(tile, settings), { x, y, w, h } = shown;
@@ -2300,7 +2312,7 @@ function newTilesOf(list) {
 // a small tile the edges reach at most a quarter of its shorter side, so it keeps a middle.
 const lineBand = 8, tileBand = 32;   // px in from a tile's edge: the whole row's or stack's edge; then this tile's own
 const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };   // as a crop is written
-$('collage').style.setProperty('--edge-band', `${lineBand + tileBand}px`);   // (a tile's × is clear of them)
+$('collage').style.setProperty('--edge-band', `${lineBand + tileBand}px`);   // (a tile's buttons are clear of them)
 // How far in from its edges a tile's edges reach, in px.
 function bandOf(el) {
   const { w, h } = boxOf(el);
@@ -2447,15 +2459,15 @@ async function dropPhotos(keys, target) {
 //   ⌘/Ctrl       a tile dragged is copied, and in the crop editor, a text; a click adds to the selection, or takes out of it
 //   Shift        a click selects a range
 //   Option/Alt   a drop on a tile is trimmed to fit it, and nothing else moves; × leaves a spacer
-//   Space        (held, or tapped to keep it on) a tile's image: dragged, it pans; a scroll or pinch zooms it
+//   Space        (held; or tapped, or the tile's ✥ clicked, to keep it on) a tile's image: dragged, it pans; a scroll or pinch zooms it
 // A press on empty space clears the selection, as in Finder; so does one on an edge.
 // `edge`: it lights up, its cursor ↕ or ↔ (at a corner, diagonal), and its `label` says what dragging it does with the keys held. The order
 // matters: "a divider" (or the collage's bottom) is before "a tile, ⌘/Ctrl", as ⌘/Ctrl on an edge squeezes (see dragReach), and only further in
 // on a tile copies: there it has nothing to do with the tile's own edge.
 const edgeRule = { edge: true, label: edgeLabel, press: dragEdge };
 const pointerRules = [
-  /* on a ×: its own click */ { applies: p => p.onX, cursor: 'pointer' },
-  /* a tile, Space         */ { applies: p => spaceOn(p.item), cursor: 'move', press: pan, doubleClick: openItem },
+  /* a button: its click   */ { applies: p => p.onBtn, cursor: 'pointer' },
+  /* a tile, Space or ✥    */ { applies: p => isPanning(p.item), cursor: 'move', press: pan, doubleClick: openItem },
   /* a hidden photo        */ { applies: p => p.item?.matches('.zapped'), cursor: 'default', doubleClick: openItem },
   /* a divider             */ { applies: p => p.side && p.at && canResize(layoutAt(spotsOf(collageNow()), p), p), ...edgeRule },
   /* a tile, ⌘/Ctrl        */ { applies: p => p.item && dropsCopy(p.item, p), cursor: 'copy', press: grab, doubleClick: openItem },
@@ -2464,12 +2476,12 @@ const pointerRules = [
   /* outside the collage   */ { applies: p => p.zone === 'outside', cursor: 'default', press: unselectAll, doubleClick: fullOrWholeView },
   /* between tiles, or beside the thumbnails or tray tiles */ { applies: p => p.besideItems, press: unselectAll },
 ];
-// Where the pointer is: its zone, the tile or thumbnail right `under` it (`item`), whether it's on a × (or a ⤢ or ✥), or on what's between them
+// Where the pointer is: its zone, the tile or thumbnail right `under` it (`item`), whether it's on a round button, or on what's between them
 // (`besideItems`: not on a scrollbar), and the keys held. For a press or a double-click, `under` is what was pressed: what that did may have
 // moved things since. Nowhere, till a change that slides is drawn: the page isn't the collage yet.
 function pointerAt(e, under = document.elementFromPoint(e.clientX, e.clientY)) {
   if (slideStarting) return {};
-  return { ...edgeToResize(zoneAt(under, e.clientX, e.clientY), e), item: under?.closest('.tile, .thumbnail'), onX: !!under?.closest('.x-btn'),
+  return { ...edgeToResize(zoneAt(under, e.clientX, e.clientY), e), item: under?.closest('.tile, .thumbnail'), onBtn: !!under?.closest('.round-btn'),
            besideItems: !!under?.matches('#collage, #picks, #tray') && !onScrollbar(under, e.clientX, e.clientY), ...keysOf(e) };
 }
 const ruleFor = p => pointerRules.find(rule => rule.applies(p));
@@ -2485,18 +2497,18 @@ function setCursor(cursor) {
 let pointerNow = { clientX: -1, clientY: -1 };   // where the pointer is, and the keys held
 function showRule() {
   const p = pointerAt(pointerNow);
-  if (p.item?.key !== tappedId) tappedId = null;
-  markTiles('panning', [tappedId]);   // (its ✥ lit)
+  if (p.item?.key !== panningId) panningId = null;
+  markTiles('panning', isPanning(p.item) ? [p.item.key] : []);   // (its ✥ lit)
   const rule = ruleFor(p);
   setCursor(rule?.edge ? resizeCursor(p) : rule?.cursor);
   mark(rule?.edge ? p : null);
-  for (const el of $('collage').children) el.classList.toggle('x-near', el === p.item && !rule?.edge && nearX(el, pointerNow.clientY));
+  markTiles('btns-near', p.item?.tile && !rule?.edge && nearBtns(p.item, pointerNow.clientY) ? [p.item.key] : []);
   showPointerLabel({ label: rule?.label?.(p), atOnce: !!$('pointer-label') }, pointerNow);   // one in place of another (a key pressed): at once
 }
-// Whether that's in the top third of a tile in the collage, or on a low one, down to the end of its × (or its ⤢).
-function nearX(el, y) {
+// Whether that's in the top third of a tile, or on a low one, down to the end of its buttons.
+function nearBtns(el, y) {
   const { top, height } = el.getBoundingClientRect();
-  return y < Math.max(top + height / 3, ...[...el.querySelectorAll('.x-btn')].map(btn => btn.getBoundingClientRect().bottom));
+  return y < Math.max(top + height / 3, el.querySelector('.tile-btns').getBoundingClientRect().bottom);
 }
 // In the next frame, or once a slide is over. During one, nothing's shown; else what's shown stays till then, so the cursor doesn't flash.
 function lookAgain() {
@@ -2506,12 +2518,13 @@ function lookAgain() {
 }
 const keysOf = ({ altKey, ctrlKey, metaKey, shiftKey }) => ({ altKey, ctrlKey, metaKey, shiftKey });
 // Space, for the image (pan, zoom): held, or tapped on a tile, which then stays so with no key held (easier on a trackpad) until it's tapped
-// again, Esc is pressed or the pointer leaves the tile. A click on a tile's ✥ does as a tap. Kept here, as events tell only of the keys above. With the pointer on a tile it's
-// always the app's; elsewhere, Chrome's own use of it (scrolling, pressing the button last clicked) is left to it only where the focus takes
-// keys: a box to type in, or something reached with Tab. In a dialog it's Chrome's.
+// again, Esc is pressed or the pointer leaves the tile. A click on a tile's ✥ does as a tap. Kept here, as events tell only of the keys above.
+// With the pointer on a tile it's always the app's; elsewhere, Chrome's own use of it (scrolling, pressing the button last clicked) is left to
+// it only where the focus takes keys: a box to type in, or something reached with Tab. In a dialog it's Chrome's.
 let spaceHeld = false, spaceUsed = false;   // used: something was pressed, scrolled or dragged while it's held, so it's no tap
-let tappedId = null, focusTakesKeys = false;   // (the tile's id: Space tapped on it, or its ✥ clicked)
-const spaceOn = item => !!item?.tile && !isSpacer(item.tile) && (spaceHeld || item.key === tappedId);
+let panningId = null, focusTakesKeys = false;   // (the id of the tile it stays on for)
+const isPanning = item => !!item?.tile && !isSpacer(item.tile) && (spaceHeld || item.key === panningId);   // a drag moves its image, a scroll zooms it
+const togglePanning = id => panningId = id === panningId ? null : id;
 addEventListener('focusin', e => focusTakesKeys = e.target.matches(':focus-visible'));   // (asked then: Chrome says yes of a clicked button too, once a key is pressed)
 addEventListener('pointermove', e => {
   pointerNow = { clientX: e.clientX, clientY: e.clientY, ...keysOf(e) };
@@ -2523,15 +2536,15 @@ for (const type of ['keydown', 'keyup']) addEventListener(type, e => {
     const ours = spaceHeld || !isDialogOpen() && (onTile || document.activeElement === document.body || !focusTakesKeys);
     if (ours) e.preventDefault();
     if (type === 'keydown' && !e.repeat) spaceUsed = !!trackedMove;
-    if (type === 'keyup' && spaceHeld && !spaceUsed) tappedId = onTile && item.key !== tappedId ? item.key : null;
+    if (type === 'keyup' && spaceHeld && !spaceUsed) togglePanning(onTile ? item.key : null);
     spaceHeld = ours && type === 'keydown';
   }
-  if (e.key === 'Escape') tappedId = null;
+  if (e.key === 'Escape') panningId = null;
   if (e.repeat) return;
   Object.assign(pointerNow, keysOf(e));
   trackedMove ? trackedMove() : lookAgain();
 });
-addEventListener('blur', () => { spaceHeld = false; tappedId = null; Object.assign(pointerNow, keysOf({})); lookAgain(); });   // another window: letting go of a key there isn't heard here
+addEventListener('blur', () => { spaceHeld = false; panningId = null; Object.assign(pointerNow, keysOf({})); lookAgain(); });   // another window: letting go of a key there isn't heard here
 for (const type of ['scroll', 'wheel']) $('main').addEventListener(type, lookAgain);
 document.documentElement.onpointerleave = () => { pointerNow = { ...pointerNow, clientX: -1, clientY: -1 }; trackedMove || showRule(); };
 addEventListener('pointerdown', e => {
@@ -2624,12 +2637,12 @@ function dragEdge(edge, e) {
   }, resizeCursor(edge));
 }
 
-// ── A tile's image: pan and zoom ── with Space (held, or tapped: see spaceOn), or its ✥ clicked. Dragged, it moves inside its tile, as far as its crop goes: one
-// undo step.
+// ── A tile's image: pan and zoom ── with Space, or its ✥ clicked (see isPanning). Dragged, it moves inside its tile, as far as its crop goes:
+// one undo step.
 function pan({ item }, e) {
   beginStep();
-  const pressed = collageNow(), shown = shownCrop(item.tile, pressed.settings), from = middleOf(shown), { clientWidth, clientHeight } = item.firstChild;   // (.cropped)
-  track(item, e, (e, dx, dy) => showNow(withTiles(pressed, [item.key], () => ({ centeredOn: { x: from.x - dx / clientWidth * shown.w, y: from.y - dy / clientHeight * shown.h } }))), endStep, 'move');
+  const pressed = collageNow(), { settings } = pressed, { w, h } = shownCrop(item.tile, settings), { clientWidth, clientHeight } = item.firstChild;   // (.cropped)
+  track(item, e, (e, dx, dy) => showNow(withTiles(pressed, [item.key], tile => panned(tile, { x: -dx / clientWidth * w, y: -dy / clientHeight * h }, settings))), endStep, 'move');
 }
 // A scroll or a pinch (Chrome sends it as Ctrl + wheel) zooms it, about the pointer. One undo step per gesture: wheel events on one tile less
 // than 0.5 s apart, with nothing else done between.
@@ -2637,18 +2650,14 @@ let zoomed, zoomedId, zoomTime = 0;   // the collage as last zoomed, the tile's 
 function zoomInTile(item, times, e) {
   if (collageNow() !== zoomed || item.key !== zoomedId || e.timeStamp - zoomTime > 500) beginStep();
   zoomed = collageNow(), zoomedId = item.key, zoomTime = e.timeStamp;
-  const { tile } = item, before = shownCrop(tile, zoomed.settings), r = item.firstChild.getBoundingClientRect();
-  const zoom = Math.max(1, round(tile.zoom * times));   // out only to as much of its crop as fits (rounded, as it's saved)
-  const now = { w: before.w * tile.zoom / zoom, h: before.h * tile.zoom / zoom };
-  if (times > 1 && Math.min(now.w, now.h) < minCrop) return;   // in only so far
-  const underPointer = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };   // the image's point there stays there
-  showNow(zoomed = withTiles(zoomed, [item.key], () => ({ zoom, centeredOn: centerKeeping(before, now, underPointer) })));
+  const r = item.firstChild.getBoundingClientRect(), at = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };   // the image's point there stays there
+  showNow(zoomed = withTiles(zoomed, [item.key], tile => zoomedAbout(tile, times, at, zoomed.settings)));
 }
-// Both kinds of zoom: with Space on a tile (in the collage or the tray), its image; or else the view. Not in a dialog.
+// Both kinds of zoom: with Space or ✥ on a tile (in the collage or the tray), its image; or else the view. Not in a dialog.
 addEventListener('wheel', e => {
-  const { item, zone } = pointerAt(e), withSpace = spaceOn(item);
+  const { item, zone } = pointerAt(e), zoomsTile = isPanning(item);
   if (isDialogOpen()) return;
-  if (!e.ctrlKey && !withSpace) {   // a plain scroll; over the tray, a mouse's wheel goes sideways
+  if (!e.ctrlKey && !zoomsTile) {   // a plain scroll; over the tray, a mouse's wheel goes sideways
     if (zone === 'tray' && !e.deltaX) $('tray').scrollLeft += e.deltaY;
     return;
   }
@@ -2657,7 +2666,7 @@ addEventListener('wheel', e => {
   // with Space.
   const times = Math.exp(e.ctrlKey ? clamp(-e.deltaY * 0.01, -0.2, 0.2) : -e.deltaY * 0.002);
   e.preventDefault();   // or a pinch would zoom the whole page
-  withSpace ? zoomInTile(item, times, e) : zoomViewAt(viewZoom * times, e.clientY);
+  zoomsTile ? zoomInTile(item, times, e) : zoomViewAt(viewZoom * times, e.clientY);
 }, { passive: false });   // (or Chrome wouldn't let it be prevented)
 
 // ── Zooming the collage ── a pinch (or Ctrl + wheel), wherever the pointer is, or Zoom in the toolbar: smaller, down to
@@ -2751,24 +2760,24 @@ for (const control of [...Object.values(sliders), $('collage-color')]) control.o
   adjusted = undefined;
   endStep();
 };
-// The size lists: Collage size, Tile shape (and the crop editor's), and an HTML tile's Size. Each a width and a height, in two number boxes at its top, over
-// ready-made ones. One of those sets both and closes the menu; a number typed is set on Enter or leaving its box, and the menu stays
-// open. The one set now is blue; a click on it, or Enter, sets it again: a tile shape, for the photos selected since.
+// The size lists: Collage size, Tile shape (and the crop editor's), and an HTML tile's Size. Each a width and a height, in two number boxes at
+// its top, over ready-made ones. One of those sets both and closes the menu; a number typed is set on Enter or leaving its box, and the menu
+// stays open. The one set now (`shown()`) is blue, put back as the menu opens; a click on it, or Enter, sets it again: a tile shape, for the
+// photos selected since.
 const numberBoxesIn = menu => menu.querySelectorAll('[type=number]');
 const numbersIn = menu => { const [width, height] = [...numberBoxesIn(menu)].map(numberIn); return { width, height }; };
 const choiceSize = ({ dataset: { width, height } }) => ({ width: width && +width, height: height && +height });   // (Photo's own has neither)
-function sizeList(menu, choose) {
+function sizeList(menu, shown, choose) {
+  menu.addEventListener('beforetoggle', e => e.newState === 'open' && showSize(menu, shown()));   // (not as it closes: a number just typed is still to be set)
   menu.addEventListener('click', e => { const choice = e.target.closest('button'); if (choice) choose(choiceSize(choice)); });
   for (const box of numberBoxesIn(menu)) {
     box.onchange = () => choose(numbersIn(menu));
     box.onkeydown = e => { if (e.key === 'Enter') choose(numbersIn(menu)); };   // (if it's changed, `change` comes too: the same again)
   }
 }
-// A list of tile shapes, `shown()` the one set now: a number typed waits for the other, and if that never comes it's gone as the menu next opens.
-function shapeList(menu, shown, choose) {
-  sizeList(menu, shape => { if (!shape.width === !shape.height) choose(shape); });
-  menu.addEventListener('beforetoggle', e => e.newState === 'open' && showSize(menu, shown()));
-}
+// A list of tile shapes: a number typed waits for the other, and if that never comes it's gone as the menu next opens.
+const isShape = ({ width, height }) => !width === !height;   // both, or neither: the photo's own
+const shapeList = (menu, shown, choose) => sizeList(menu, shown, shape => { if (isShape(shape)) choose(shape); });
 function showSize(menu, { width, height }) {
   [width, height].forEach((n, i) => numberBoxesIn(menu)[i].value = n ?? '');
   for (const choice of menu.querySelectorAll('button')) {
@@ -2776,20 +2785,20 @@ function showSize(menu, { width, height }) {
     choice.classList.toggle('current', width === size.width && height === size.height);
   }
 }
-sizeList($('collage-size-menu'), ({ width = collageDefaults.size.width, height }) => change(withSettings(collageNow(), { size: { width, height } })));
+// Any use is what a new collage starts with; My screen, the screen the window is on as the menu opens (set before
+// sizeList's own listener shows which one is set, so above it here).
+$('any-use').dataset.width = collageDefaults.size.width;
+$('collage-size-menu').addEventListener('beforetoggle', () => {
+  const [width, height] = [screen.width, screen.height].map(length => Math.round(length * devicePixelRatio));
+  Object.assign($('my-screen').dataset, { width, height });
+});
+sizeList($('collage-size-menu'), () => collageNow().settings.size, ({ width = collageDefaults.size.width, height }) => change(withSettings(collageNow(), { size: { width, height } })));
 // A tile shape is for the photos selected, which stay so, to try another; and for new ones.
 shapeList($('tile-shape-menu'), () => collageNow().settings.tileShape, tileShape => {
   const forNew = !tilesWith(collageNow(), selection).some(isPhoto);
-  change(withTileShape(collageNow(), selection, tileShape), { select: selection });
-  if (forNew) say(`New photos will be ${chosenShape({ tileShape }) ? shapeName({ tileShape }) : 'in their own shape'}`);   // or nothing seems to happen
-});
-// Any use is what a new collage starts with; My screen, the screen the window is on as the menu opens.
-$('any-use').dataset.width = collageDefaults.size.width;
-$('collage-size-menu').addEventListener('beforetoggle', e => {
-  if (e.newState !== 'open') return;   // (closing: a number just typed is still to be set)
-  const [width, height] = [screen.width, screen.height].map(length => Math.round(length * devicePixelRatio));
-  Object.assign($('my-screen').dataset, { width, height });
-  showSize($('collage-size-menu'), collageNow().settings.size);
+  change(shaped(collageNow(), selection, tileShape), { select: selection });
+  const { settings } = collageNow();
+  if (forNew) say(`New photos will be ${chosenShape(settings) ? shapeName(settings) : 'in their own shape'}`);   // or nothing seems to happen
 });
 // The shapes in an HTML tile's Size menu are the Tile shape menu's, as pages.
 $('page-size-menu').querySelector('label').after(...[...$('tile-shape-menu').querySelectorAll('span, [data-width]')].map(item => {
@@ -2800,7 +2809,7 @@ $('page-size-menu').querySelector('label').after(...[...$('tile-shape-menu').que
 // A size named by its shape has its numbers in its tooltip.
 for (const choice of document.querySelectorAll(':is(#collage-size-menu, #page-size-menu) [data-width]:not(:empty)')) choice.title = `${choice.dataset.width} × ${choice.dataset.height} px`;
 for (const choice of $('collage-size-menu').querySelectorAll('#prints ~ button')) choice.title += ', 300 DPI';
-for (const choice of $('tile-shape-menu').querySelectorAll('[data-width]')) choice.title = `Trim photos to ${choice.textContent}`;
+for (const choice of $('tile-shape-menu').querySelectorAll('[data-width]')) choice.title = `Trim to ${choice.textContent}`;
 // The crop editor's Tile shape menu is a copy of the toolbar's.
 $('draft-shape-menu').append(...[...$('tile-shape-menu').children].map(item => item.cloneNode(true)));
 for (const item of $('draft-shape-menu').querySelectorAll('[id]')) item.removeAttribute('id');
@@ -2810,12 +2819,11 @@ $('fit-height').onclick = () => {
   next ? change(next) : say('Too far to fit: change the rows first');
 };
 
-// ── Tiles in and out ── a tile's × and ⤢, a thumbnail's ×, and the Collage and Special tile menus.
-// The × on a tile or a thumbnail, or a text the pointer's on: its tooltip, as it is when the pointer comes onto it, and
-// what a click does. (And a tile's ⤢, the same but for its icon.)
-function addXBtn(item, tooltip, onclick) {
-  const xBtn = newElement('button', { className: 'x-btn', onpointerenter: () => xBtn.title = tooltip(), onclick });
-  return item.appendChild(xBtn);
+// ── Tiles in and out ── the buttons on a tile, a thumbnail's ×, and the Collage and Special tile menus.
+// A round button, × if it's given no other icon: its tooltip, as it is when the pointer comes onto it, and what a click does.
+function addRoundBtn(parent, tooltip, onclick) {
+  const btn = newElement('button', { className: 'round-btn', onpointerenter: () => btn.title = tooltip(), onclick });
+  return parent.appendChild(btn);
 }
 const isInTray = item => !!item.closest('#tray');
 // These tiles taken out (× in the tray, Clear collage or Clear tray). The thumbnails of their photos no longer in use are then the selection, to
@@ -2824,20 +2832,22 @@ function removeTiles(ids) {
   const next = removed(collageNow(), ids), used = photosUsed(next);
   change(next, { moves: true, select: photoKeysOf(tilesWith(collageNow(), ids)).filter(key => !used.has(key)), find: true });
 }
-// A tile's ×: from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a spacer; from the tray, out.
+// A tile's buttons. ×: from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a spacer; from the
+// tray, out. ✥ and ⤢: see the stylesheet.
 function addTileBtns(el) {
-  addXBtn(el, () => isInTray(el) ? 'Remove from the tray' : 'Move to the tray', e => {
+  const btns = el.appendChild(newElement('div', { className: 'tile-btns' }));
+  addRoundBtn(btns, () => isInTray(el) ? 'Remove from the tray' : 'Move to the tray', e => {
     const ids = selectionOf(el);
     isInTray(el) ? removeTiles(ids) : change(sentToTray(collageNow(), ids, e.altKey), { moves: true, select: ids });
   });
-  addXBtn(el, () => 'Restore image', () => change(restored(collageNow(), selectionOf(el)))).classList.add('restore-btn');
-  const panBtn = addXBtn(el, () => 'Move or zoom the image: click, then drag or scroll. Again to stop', () => { tappedId = el.key === tappedId ? null : el.key; lookAgain(); });
+  const panBtn = addRoundBtn(btns, () => 'Move or zoom the image: click, then drag or scroll. Again to stop', () => { togglePanning(el.key); lookAgain(); });
   panBtn.classList.add('pan-btn');
   panBtn.innerHTML = '<svg viewBox="0 0 24 24"><use href="#pan-icon"/></svg>';   // (drawn in the help)
+  addRoundBtn(btns, () => 'Restore image', () => change(restored(collageNow(), selectionOf(el)))).classList.add('restore-btn');
 }
 // A thumbnail's × (on one not in use) hides its photo, or if it's selected, the selection's not in use: kept in the collage (`zapped`), so the
 // folder itself is never changed; ↺ on a hidden one (Show: hidden) shows it again.
-const addThumbnailBtn = thumbnail => addXBtn(thumbnail, () => thumbnail.matches('.zapped') ? 'Unhide this photo' : 'Hide this photo', () => {
+const addThumbnailBtn = thumbnail => addRoundBtn(thumbnail, () => thumbnail.matches('.zapped') ? 'Unhide this photo' : 'Hide this photo', () => {
   if (thumbnail.matches('.zapped')) return change(withUnzapped(collageNow(), [thumbnail.key]));
   const unused = selectionOf(thumbnail).filter(key => !itemOf(key).matches('.used'));
   change(withZapped(collageNow(), unused));
@@ -2878,16 +2888,16 @@ function drawGroups({ tiles, settings }) {
 
 // ── Crop editor ── the whole image of a tile with a box: drag inside it to move, its grips to resize. What's edited is a `draft` of the tile,
 // plain data as the tile is (its HTML and texts too), changed by the core (see Draft): it's replaced as it changes, and drawn from that alone.
-// If it shows only part of its crop, that part is dashed, the tile view, with a crop icon, which makes that the crop, and ×, which gives it up for all of
-// the crop. The dashes are dragged to move it; inside them, the photo is as anywhere in the box. An HTML tile's or a photo's HTML (and an HTML tile's page: size and color) is in a pane beside it, open to start if it has any,
-// or it's an HTML tile. ↻ draws the HTML, and so does any other change but to a text (a photo's HTML is laid out on what's shown), but not
-// typing (half-typed HTML would show).
+// If it shows only part of its crop, that part is dashed, the tile view, with a crop icon, which makes that the crop, and ×, which gives it up
+// for all of the crop. The dashes are dragged to move it; inside them, the photo is as anywhere in the box. An HTML tile's or a photo's HTML (and
+// an HTML tile's page: size and color) is in a pane beside it, open to start if it has any, or it's an HTML tile. ↻ draws the HTML, and so does
+// any other change but to a text (a photo's HTML is laid out on what's shown), but not typing (half-typed HTML would show).
 // A click outside doesn't close it: what's been typed would be lost. Apply is one undo step; a new tile (from the Special tile menu, not yet
 // placed) goes to the front of the tray. × or Esc: nothing kept, a new tile dropped. The same dialog previews a thumbnail's photo. Crop zoom
 // shows only the crop, to see it and write on it, not to change it; not ticked to start.
 // The draft's undo and redo are its own, till it's closed: a step is all that's done from one press to the next, or while a text is written in.
 // ⌘Z typing is Chrome's, for the typing.
-const editorHistory = newHistory(draftTextOf), draftNow = () => editorHistory.now;
+const editorHistory = newHistory(draft => draftTextOf(draft, collageNow().settings)), draftNow = () => editorHistory.now;
 function openCropEditor(tile) {
   const { settings } = collageNow();
   editorHistory.start(draftFrom(tile, settings));
@@ -2951,11 +2961,12 @@ function drawDraft() {
   readyToCopy();
   drawTexts();
 }
-// Apply, grayed while nothing differs from how the editor opened, a number half typed too; never for a new tile, which Apply places.
+// Apply, grayed while nothing differs from how the editor opened, a size being typed too (a shape, once both its numbers are in); never for a
+// new tile, which Apply places.
 function grayApply() {
   const { id, page, tileShape } = draftNow(), isPlaced = !!oneWith(allTiles(collageNow()), id);
   const [menu, { width, height }] = page ? [$('page-size-menu'), pageSizeShown(page)] : [$('draft-shape-menu'), tileShape];
-  const isSizeTyped = [width, height].some((n, i) => numberBoxesIn(menu)[i].value !== `${n ?? ''}`);
+  const isSizeTyped = (page || isShape(numbersIn(menu))) && [width, height].some((n, i) => numberBoxesIn(menu)[i].value !== `${n ?? ''}`);
   $('apply').disabled = isPlaced && !isSizeTyped && !editorHistory.isChanged();
 }
 const cropToShow = () => shownCrop(draftNow(), collageNow().settings);   // what the tile will show once Apply's clicked
@@ -2968,12 +2979,12 @@ const setCropBox = crop => showDraft(withCrop(draftNow(), crop));
 $('stage').onpointerdown = e => {
   $('type-hint').hidden = true;
   if (e.target.closest('[contenteditable]')) return;   // Chrome's own caret and selection
-  if (e.target.closest('.x-btn')) return finishText();   // its click deletes its text (or is the tile view's)
+  if (e.target.closest('.round-btn')) return finishText();   // its click deletes its text (or is the tile view's)
   const textBox = $('text-frame').contains(e.target) ? textWritten() : e.target.closest('.text-box');
   if (!textBox && textWritten()) return finishText();
   if (!textWritten()) document.activeElement.blur();   // out of the HTML text box, say: ⌘Z is for the image now
   if (!textBox && !e.target.closest('#crop-box, #tile-view')) return;
-  const grip = e.target.dataset.grip ?? '', { crop } = draftNow(), view = middleOf(cropToShow()), movesView = e.target === $('tile-view');
+  const grip = e.target.dataset.grip ?? '', pressed = draftNow(), movesView = e.target === $('tile-view');
   const moveText = textBox && dragText(textBox.text, grip);
   let dragStarted = !!grip;   // by a grip, at once: a click on one does nothing
   track(e.target, e, (e, dx, dy) => {
@@ -2981,16 +2992,20 @@ $('stage').onpointerdown = e => {
     dx /= $('stage').clientWidth, dy /= $('stage').clientHeight;   // as fractions of the image
     if (moveText) moveText(dx, dy, e);
     else if ($('crop-zoom').checked) return;
-    else if (movesView) showDraft({ centeredOn: { x: view.x + dx, y: view.y + dy } });
-    else if (grip || !$('crop-box').matches('.whole')) setCropBox(cropDragged(crop, grip, dx, dy));   // (the whole image: nowhere to move it)
+    else if (movesView) showDraft(panned(pressed, { x: dx, y: dy }, collageNow().settings));
+    else if (grip || !$('crop-box').matches('.whole')) setCropBox(cropDragged(pressed.crop, grip, dx, dy));   // (the whole image: nowhere to move it)
   }, () => {
     if (dragStarted) return;
     if (!textBox) startText(e);
     else if (textBox !== textWritten()) writeText(textBox);
   });
 };
+// Its grips' cursor: the crop icon (drawn in the help), black edged with white, to be seen on any photo.
+const cropCursor = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="-1 -1 26 26" fill="none" stroke-linecap="round" stroke-linejoin="round">${
+  ['stroke="white" stroke-width="5"', 'stroke="black" stroke-width="2"'].map(stroke => `<path ${stroke} d="${$('crop-icon').getAttribute('d')}"/>`).join('')}</svg>`;
+$('crop-box').style.setProperty('--crop-cursor', `url("data:image/svg+xml,${encodeURIComponent(cropCursor)}") 13 13, move`);
 // Its tile shape, if it's a photo: for this one only, not for new ones. What it will show is dashed, as for any change.
-shapeList($('draft-shape-menu'), () => draftNow().tileShape, tileShape => showDraft(withShape(draftNow(), tileShape)));
+shapeList($('draft-shape-menu'), () => draftNow().tileShape, tileShape => showDraft(withTileShape(draftNow(), tileShape)));
 $('draft-shape-menu').oninput = grayApply;
 $('reset-crop').onclick = () => setCropBox(wholeCrop);
 $('adopt-tile-view').onclick = () => showDraft(tileViewAdopted(draftNow(), collageNow().settings));
@@ -3030,7 +3045,7 @@ $('page-color').oninput = () => setPage({ color: $('page-color').value });
 $('match-collage-on').onchange = e => setPage({ color: e.target.checked ? 'collage' : collageNow().settings.collageColor });
 $('page-shadow-on').onchange = e => setPage({ shadow: e.target.checked });
 // Its size (see sizeList): its color and shadow kept, the crop box the whole page; the size it has already leaves the crop as it is.
-sizeList($('page-size-menu'), size => {
+sizeList($('page-size-menu'), () => pageSizeShown(draftNow().page), size => {
   const { page } = draftNow(), { width, height } = pageSizeShown(page);
   if (size.width !== width || size.height !== height) showDraft(withPage(draftNow(), { ...page, ...size }, collageNow().settings));
 });
@@ -3228,11 +3243,11 @@ function finishText() {
 // The text the pointer's on, or was as it went onto its ×: `pointed`.
 const textPointed = () => $('text-boxes').querySelector('.pointed');
 $('crop-editor').onpointerover = $('crop-editor').onpointerleave = ({ target }) => {
-  if (target.matches('#text-layer .x-btn')) return;
+  if (target.matches('#text-layer .round-btn')) return;
   textPointed()?.classList.remove('pointed');
   target.closest('.text-box')?.classList.add('pointed');
 };
-addXBtn($('text-layer'), () => 'Delete the text', () => deleteText(textPointed().text.id));
+addRoundBtn($('text-layer'), () => 'Delete the text', () => deleteText(textPointed().text.id));
 function caretToText() {   // where it was in the text, or else at its end
   const textBox = textWritten(), inText = textBox.contains(getSelection().anchorNode);
   textBox.focus();
@@ -4016,8 +4031,8 @@ async function svgDecoded(src) {
 }
 
 // ── Menus and keys ── a menu opens with its first action focused, for the arrow keys (its `focusgroup`; not a number box, which would take
-// them), and closes once one is chosen. As it closes, Chrome gives its button the focus back, which sets a number just typed. The command key: ⌘ on a Mac (where Ctrl-click is a
-// right-click), Ctrl elsewhere; the menus show it as it is there.
+// them), and closes once one is chosen. As it closes, Chrome gives its button the focus back, which sets a number just typed. The command key: ⌘
+// on a Mac (where Ctrl-click is a right-click), Ctrl elsewhere; the menus show it as it is there.
 for (const menu of document.querySelectorAll('.menu')) {
   menu.addEventListener('toggle', e => e.newState === 'open' && menu.querySelector('button:enabled')?.focus());
   menu.addEventListener('click', e => e.target.closest('button') && menu.hidePopover());
@@ -4040,7 +4055,7 @@ addEventListener('keydown', e => {
     if (letter === 'r') $('shuffle').click();   // (grayed, it does nothing)
     else if (letter === 'g') $('group-tiles').click();
     else if (letter === 'f') { if (isFullScreen() || collageNow().tiles.length) toggleFullScreen(); }   // (an empty collage: nothing to show)
-    else selection.map(itemOf).find(item => item.offsetWidth && !item.matches('.used'))?.querySelector('.x-btn').click();   // (none on a used thumbnail; nor what's out of sight: in a hidden tray or sidebar, or in full screen)
+    else selection.map(itemOf).find(item => item.offsetWidth && !item.matches('.used'))?.querySelector('.round-btn').click();   // (none on a used thumbnail; nor what's out of sight: in a hidden tray or sidebar, or in full screen)
     return;
   }
   const way = undoWay(e), shortcut = way ? () => $(way).click() : { s: () => saveCollage(), a: selectAll }[letter];

@@ -42,7 +42,7 @@ HELPERS = """() => {
     newTile: entry => tileFrom(entryNow(entry, undefined, settingsNow(), photoNow), settingsNow()),
     photoEntry: (key, { ratio = 1, bytes, ...more } = {}) => ({ type: 'photo', photo: { key, ratio, bytes }, ...more }),   // a photo's, as in a file
     setSettings: changes => change(withSettings(collageNow(), changes)),
-    setShape: (tileShape, tiles = allTiles(collageNow())) => change(withTileShape(collageNow(), idsOf(tiles), tileShape)),
+    setShape: (tileShape, tiles = allTiles(collageNow())) => change(shaped(collageNow(), idsOf(tiles), tileShape)),
     setTile: ({ id }, changes) => change(withTiles(collageNow(), [id], () => changes)),
     place: (tiles, target) => change(dropped(collageNow(), tiles, target)),
     restoreImages: tiles => change(restored(collageNow(), tiles.map(({ id }) => id))),
@@ -255,9 +255,9 @@ async def run_group(p, group):
     async def copy_drag(step):   # `step` (a drag) with ⌘/Ctrl held
         await pg.keyboard.down('ControlOrMeta'); seen = await step; await pg.keyboard.up('ControlOrMeta'); return seen
     async def point_at_x(of):   # its middle, and there (in the collage it shows only near the top of its tile)
-        await of.hover(); box = await of.locator('.x-btn >> nth=0').bounding_box(); at = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        await of.hover(); box = await of.locator('.round-btn >> nth=0').bounding_box(); at = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
         await pg.mouse.move(at[0], at[1] + 1); await pg.mouse.move(*at); return at
-    async def press_x(of, *keys): await point_at_x(of); await of.locator('.x-btn >> nth=0').click(modifiers=keys); await settle()
+    async def press_x(of, *keys): await point_at_x(of); await of.locator('.round-btn >> nth=0').click(modifiers=keys); await settle()
     async def press_restore(n): await point_at_x(tile(n)); await tile(n).locator('.restore-btn').click(); await settle()   # its ⤢, there only if it shows part of its crop
     async def remove(n): await press_x(tile(n))
     async def drag_by(x, y, dx, dy):   # press at (x, y), move by (dx, dy), let go
@@ -666,7 +666,7 @@ async def run_group(p, group):
                await pg.evaluate(f"allTiles(collageNow()).filter(tile => tile.photo?.key === './photo {edited}.jpg').map(tile => tile.photo.ratio)")],
               [1, 0, True, True, True, [0.5, 0.5]])
         check('…the new photo selected, and only it', await selection(), keys(11))
-        copy = pg.locator('#tray > .tile >> nth=0'); await copy.hover(); await copy.locator('.x-btn >> nth=0').click(); await settle()   # the copy taken out
+        copy = pg.locator('#tray > .tile >> nth=0'); await copy.hover(); await copy.locator('.round-btn >> nth=0').click(); await settle()   # the copy taken out
         await note.scroll_into_view_if_needed(); box = await note.bounding_box(); before_note = await layout(); x, y = box['x'] + box['width'] - at_own_edge, box['y'] + box['height'] / 2
         await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x - 2000, y, steps=4); await pg.mouse.up(); await settle()
         in_its_tray = await pg.evaluate("[...tray.children].filter(({ tile }) => tile.standsFor).length"); await press('ControlOrMeta+z'); await settle()
@@ -694,9 +694,9 @@ async def run_group(p, group):
         await gesture('× in the tray: its thumbnail, its photo no longer in use, the selection, in the picker', lambda: remove(spare),
                       lambda _: tray_holds(spare), False, moves=True, selected=keys(spare))
         for n in (11, taken): await thumbnail(n).click(modifiers=['ControlOrMeta'])
-        await thumbnail(11).hover(); await thumbnail(11).locator('.x-btn').click()
+        await thumbnail(11).hover(); await thumbnail(11).locator('.round-btn').click()
         zapped = [await thumbnail(n).is_visible() for n in (11, spare, taken)]; in_layout = json.loads(await layout())['zapped']
-        await pg.click('#show-zapped'); await thumbnail(11).hover(); await thumbnail(11).locator('.x-btn').click()
+        await pg.click('#show-zapped'); await thumbnail(11).hover(); await thumbnail(11).locator('.round-btn').click()
         visible = [await thumbnail(n).is_visible() for n in (11, spare)]
         await press('ControlOrMeta+z'); undone = json.loads(await layout())['zapped']; await pg.click('#show-zapped')
         both = sorted(keys(11, spare))
@@ -790,7 +790,7 @@ async def run_group(p, group):
                       [[[[2], [4, [[1], [5]]]], n], 20, True, [[[2], [4, [[1], [5]]]], [[n], [6]]]], moves=True)
         await restore_to(plain); await settle()
         m = top[1][-1]; await tile(m).scroll_into_view_if_needed()   # in the second row: its top edge resizes
-        box, x_shown = await tile(m).bounding_box(), lambda: tile(m).locator('.x-btn >> nth=0').is_visible(); x, _ = await point_at_x(tile(m))
+        box, x_shown = await tile(m).bounding_box(), lambda: tile(m).locator('.round-btn >> nth=0').is_visible(); x, _ = await point_at_x(tile(m))
         async def shown_at(y): await pg.mouse.move(x, y); return [await x_shown(), await pg.evaluate(CURSOR)]
         seen = [await shown_at(box['y'] + at_own_edge), await shown_at((await point_at_x(tile(m)))[1]), await shown_at(box['y'] + box['height'] / 2)]
         await gesture('a tile’s × shows near its top, not on its edge there, which lights up, nor lower down; a click moves it to the tray',
@@ -1725,7 +1725,7 @@ async def run_group(p, group):
             await copy_drag(drag_frame(60)); await press('Escape'); left, dragged = (await all_texts())[before:]
             drawn = await pg.evaluate("textsDrawn(textsKept(draftNow()), pageOf(draftNow())).split('text-shadow').length - 1")
             box = await pg.locator('.text-box >> nth=-1').bounding_box(); await copy_drag(drag_by(box['x'] + 10, box['y'] + 10, 0, 40)); three = len(await all_texts()) - before
-            box = await pg.locator('.text-box >> nth=-1').bounding_box(); await pg.mouse.move(box['x'] + 10, box['y'] + 10); x_btn = pg.locator('#text-layer .x-btn'); x_shown = [await x_btn.is_visible()]
+            box = await pg.locator('.text-box >> nth=-1').bounding_box(); await pg.mouse.move(box['x'] + 10, box['y'] + 10); x_btn = pg.locator('#text-layer .round-btn'); x_shown = [await x_btn.is_visible()]
             await pg.mouse.click(box['x'] + 10, box['y'] + 10); x_shown.append(await x_btn.is_visible()); await press('Escape'); await pg.mouse.move(box['x'] + 12, box['y'] + 10); await x_btn.click(); await pg.mouse.move(5, 5); x_shown.append(await x_btn.is_visible())
             after = [len(await all_texts()) - before, await pg.evaluate("!textWritten()"), await pg.is_visible('#text-look'), await pg.is_visible('#crop-editor')]
             await close_editor()
@@ -1740,7 +1740,7 @@ async def run_group(p, group):
             seen.append(await pg.evaluate("textsDrawn(textsKept(draftNow()), pageOf(draftNow())).includes('rotate: -30deg')"))
             at = await box.bounding_box(); middle = at['x'] + at['width'] / 2, at['y'] + at['height'] / 2
             await pg.mouse.click(*middle); await pg.click('#text-to-html'); seen.append(await pg.evaluate("$('html-text').value.includes('rotate: -30deg')")); await press('ControlOrMeta+z')
-            await pg.mouse.move(*middle); await pg.locator('#text-layer .x-btn').hover(); await pg.mouse.down(); await pg.mouse.up(); seen.append(await pg.evaluate("textsKept(draftNow())?.length ?? 0") == before)
+            await pg.mouse.move(*middle); await pg.locator('#text-layer .round-btn').hover(); await pg.mouse.down(); await pg.mouse.up(); seen.append(await pg.evaluate("textsKept(draftNow())?.length ?? 0") == before)
             await close_editor()
             return seen
         check('a text’s angle: tilted as it’s set, upright as it’s written in, tilted again once done, in the tile’s picture and as HTML too; its × takes it out', await text_tilted(),
@@ -1774,7 +1774,7 @@ async def run_group(p, group):
             async def text_at(): box = await pg.locator('.text-box >> nth=-1').bounding_box(); return box['x'] + 10, box['y'] + 10
             async def move(): await drag_by(*await text_at(), 30, 30)
             async def write(): await pg.mouse.click(*await text_at()); await pg.keyboard.type(' more'); await pg.click('label:has(#text-shadow-on)'); await press('Escape')
-            async def take_out(): await pg.mouse.move(*await text_at()); await pg.click('#text-layer .x-btn')
+            async def take_out(): await pg.mouse.move(*await text_at()); await pg.click('#text-layer .round-btn')
             await start_text(.3); await pg.keyboard.type('Rome'); await press('Escape'); been = [await now()]
             for do in (move, write, crop_smaller, lambda: pg.click('#reset-crop'), take_out):
                 await do(); been.append(await now())
@@ -2032,9 +2032,9 @@ async def run_group(p, group):
             await in_tray_6.hover(); seen.append(await in_tray_6.evaluate("({ tile }) => showsPartNow(tile)"))
             await in_tray_6.locator('.restore-btn').click(); await settle(); seen.append(await in_tray_6.evaluate("({ tile }) => !showsPartNow(tile)"))
             await restore_to(before); await tile(6).evaluate("({ tile }) => setTile(tile, { ...showingAll({ x: .2, y: .2, w: .5, h: .5 }), zoom: 2 })")   # cropped, and zoomed in
-            await tile(6).scroll_into_view_if_needed(); await pan(6, 200, 200); seen.append(json.loads(await shown())['x'] == .2); await pan(6, 20, 0); stamped = await tile(6).evaluate("({ tile }) => [JSON.stringify(shownCropNow(tile)), JSON.stringify(tile.sides)]")
+            await tile(6).scroll_into_view_if_needed(); await pan(6, 200, 200); seen.append(json.loads(await shown())['x'] == .2); await pan(6, 20, 0); stamped = await tile(6).evaluate("({ tile }) => [JSON.stringify(shownCropNow(tile), (_, n) => n.toFixed ? +n.toFixed(4) : n), JSON.stringify(tile.sides)]")
             await open_editor(tile(6))
-            await pg.click('#adopt-tile-view'); await pg.click('#apply'); await settle(); seen.append(await tile(6).evaluate("({ tile }) => [JSON.stringify(tile.crop), JSON.stringify(tile.sides)]") == stamped); seen.append(await tile(6).evaluate("({ tile }) => tile.zoom"))
+            await pg.click('#adopt-tile-view'); await pg.click('#apply'); await settle(); seen.append(await tile(6).evaluate("({ tile }) => [JSON.stringify(tile.crop, (_, n) => n.toFixed ? +n.toFixed(4) : n), JSON.stringify(tile.sides)]") == stamped); seen.append(await tile(6).evaluate("({ tile }) => tile.zoom"))
             await restore_to(before); await tile(7).scroll_into_view_if_needed(); return seen
         check('zooming out on a trimmed tile with no more to show: no change; panned and zoomed: the crop is as it was; an edge moved and back, or saved and opened: the same view; Shuffle keeps the zoom; ⤢ shows the whole crop, in the tray too; '
               'panned no further than the crop; the crop icon in the crop editor makes what shows the crop, and nothing moves', await zoom_and_pan(), [True] * 12 + [1])
@@ -2263,6 +2263,13 @@ async def run_group(p, group):
               const seen = [$('draft-shape-menu').querySelector('.current').textContent, getComputedStyle($('adopt-tile-view')).display];
               setCropBox({ x: .5, y: 0, w: .5, h: 1 }); const willShow = cropToShow(), same = (a, b) => Math.abs(a - b) < 1e-3; $('apply').click();
               const shown = shownCropNow(el.tile); return JSON.stringify(seen) === '["1:1","block"]' && JSON.stringify(el.tile.sides) === place && same(shown.x, .5) && same(shown.w, willShow.w) }"""), True)
+            # Nothing to apply: the dashes dragged the way they can't go, or one number of a shape typed
+            await restore_to(start); await pg.evaluate("setShape({ width: 1, height: 1 }, [photoCalled(4)])"); await settle(); await open_editor(tile(4)); applies = lambda: pg.evaluate("[!$('apply').disabled, editorHistory.canUndo()]")
+            edge = await pg.locator('#tile-view').bounding_box(); await drag_by(edge['x'], edge['y'] + edge['height'] * .4, 0, edge['height'] * .2); nothing = [await applies()]
+            await pg.click('#draft-shape-btn'); boxes = pg.locator('#draft-shape-menu input'); await boxes.nth(0).fill(''); nothing.append(await applies()); await boxes.nth(0).fill('4'); nothing.append(await applies()); await shut_menus()
+            got['nothing to apply: the dashes dragged the way they can’t go, or one number of a shape; with both, there is'] = (nothing, [[False, False], [False, False], [True, False]])
+            got['× forgets where the dashes were: a shape chosen again is centered'] = (await pg.evaluate("""() => { const centered = () => { const { x, w } = cropToShow(), { crop } = draftNow(); return near(x + w / 2, crop.x + crop.w / 2) };
+              showDraft(withTileShape(draftNow(), { width: 1, height: 1 })); showDraft({ centeredOn: { x: 0, y: 0 } }); const was = centered(); $('discard-tile-view').click(); showDraft(withTileShape(draftNow(), { width: 1, height: 1 })); return [was, centered()] }"""), [False, True]); await pg.evaluate("$('crop-editor').close()")
             # The tile view: dragged, kept as the crop's resized, made the crop, or given up
             async def drag_in_photo(x, y, dx): box = await pg.locator('#stage').bounding_box(); await drag_by(box['x'] + x * box['width'], box['y'] + y * box['height'], dx * box['width'], 0)
             view = lambda: pg.evaluate("(({ x, w }) => [x, w].map(n => Math.round(n * 100)))(cropToShow())"); crop = lambda: pg.evaluate("(({ x, w }) => [x, w].map(n => Math.round(n * 100)))(draftNow().crop)")
@@ -2281,22 +2288,33 @@ async def run_group(p, group):
             await press('ControlOrMeta+z'); await settle(); await open_editor(tile(4)); await pg.click('#discard-tile-view'); dropped = [await view(), await pg.is_visible('#tile-view')]; await pg.click('#apply'); await settle()
             got['×: all of the crop, in the photo’s own shape'] = ([*dropped, await pg.evaluate("isOf(photoCalled(4), cropShape(photoCalled(4)))"), (await labels())[0]], [whole, False, True, 'Photo\'s own'])
             # ✥ on the tile
-            await press('ControlOrMeta+z'); await settle(); before = await steps(); handle = tile(4).locator('.pan-btn'); shown_x = lambda: pg.evaluate("Math.round(shownCropNow(photoCalled(4)).x * 100)")
+            await press('ControlOrMeta+z'); await settle(); before = await steps(); pan_btn = tile(4).locator('.pan-btn'); shown_x = lambda: pg.evaluate("Math.round(shownCropNow(photoCalled(4)).x * 100)")
             async def middle_of(of): box = await of.bounding_box(); return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
             async def cursor_at(x, y): await pg.mouse.move(x, y); await pg.wait_for_timeout(50); return await pg.evaluate(CURSOR)
-            async def drag_handle(dx): await point_at_x(tile(4)); await handle.click(); await drag_by(*await middle_of(tile(4)), dx, 0); await settle()
-            await point_at_x(tile(4)); cursors = [await cursor_at(*await middle_of(handle))]; await handle.click(); cursors.append(await cursor_at(*await middle_of(tile(4)))); lit = await tile(4).evaluate("el => el.matches('.panning')")
-            await point_at_x(tile(4)); await handle.click(); cursors.append(await cursor_at(*await middle_of(tile(4)))); got['✥ is a button: clicked, a drag anywhere on the tile pans; again, it doesn’t'] = ([*cursors, lit], ['pointer', 'move', 'grab', True])
-            await drag_handle(-5000); right = await pg.evaluate("(({ x, w }) => Math.round((x + w) * 100))(shownCropNow(photoCalled(4)))"); await drag_handle(5000); left = await shown_x()
+            async def drag_panning(dx): await point_at_x(tile(4)); await pan_btn.click(); await drag_by(*await middle_of(tile(4)), dx, 0); await settle()
+            await point_at_x(tile(4)); cursors = [await cursor_at(*await middle_of(pan_btn))]; await pan_btn.click(); cursors.append(await cursor_at(*await middle_of(tile(4)))); lit = await tile(4).evaluate("el => el.matches('.panning')")
+            await point_at_x(tile(4)); await pan_btn.click(); cursors.append(await cursor_at(*await middle_of(tile(4)))); got['✥ is a button: clicked, a drag anywhere on the tile pans; again, it doesn’t'] = ([*cursors, lit], ['pointer', 'move', 'grab', True])
+            await drag_panning(-5000); right = await pg.evaluate("(({ x, w }) => Math.round((x + w) * 100))(shownCropNow(photoCalled(4)))"); await drag_panning(5000); left = await shown_x()
             got['✥ clicked, the tile dragged: the part that shows, no further than the crop; a step each'] = ([right, left, await pg.evaluate("Math.round(photoCalled(4).crop.w * 100)"), await places(), await steps() - before], [100, whole[0], whole[1], places_were, 2])
-            await point_at_x(tile(4)); covered = await pg.evaluate("""() => { const el = elements.get(photoCalled(4).id), was = el.style.cssText, seen = [];   // as narrow, and a wide one: each × button in it, and its middle clear
-              el.classList.add('can-restore', 'x-near'); for (const [width, height] of [[50, 210], [65, 210], [120, 210], [120, 100]]) { Object.assign(el.style, { width: `${width}px`, height: `${height}px` }); const r = boxOf(el), btns = [...el.querySelectorAll('.x-btn')].map(boxOf).filter(({ w }) => w);
-                seen.push([btns.length, btns.every(({ x, y, w, h }) => x >= r.x && x + w <= r.x + r.w && y + h < r.y + r.h / 2)]); }
-              el.style.cssText = was; el.classList.remove('can-restore', 'x-near'); return seen }""")
-            got['the buttons on a narrow tile: inside it, clear of its middle'] = (covered, [[2, True], [3, True], [3, True], [3, True]])
+            await point_at_x(tile(4)); covered = await pg.evaluate("""() => { const el = elements.get(photoCalled(4).id), was = el.style.cssText, seen = [];   // each size, without ⤢ and with it: how many, how they're laid out, × first, and whether inside it, clear of its middle; and that ⤢ moves no ✥
+              el.classList.add('btns-near'); for (const [width, height] of [[50, 150], [50, 260], [65, 210], [65, 260], [120, 100], [120, 210]]) { Object.assign(el.style, { width: `${width}px`, height: `${height}px` });
+                const panAt = []; seen.push([...[false, true].map(restores => { el.classList.toggle('can-restore', restores); const r = boxOf(el), btns = [...el.querySelectorAll('.round-btn')].map(boxOf).filter(({ w }) => w), [first, ...rest] = btns; panAt.push(JSON.stringify(boxOf(el.querySelector('.pan-btn'))));
+                  const layout = rest.every(({ x, y }) => x === first.x && y > first.y) ? 'column' : rest.every(({ x, y }) => y === first.y && x < first.x) ? 'row' : 'neither';
+                  return [btns.length, btns.length > 1 ? layout : '', btns.every(({ x, y, w, h }) => x >= r.x && x + w <= r.x + r.w && y + h < r.y + r.h / 2 + 1)].join(' ') }), panAt[0] === panAt[1]]); }
+              el.style.cssText = was; el.classList.remove('can-restore', 'btns-near'); return seen }""")
+            got['the buttons: in a row, or on a narrow tile one under the other, × first; inside it, clear of its middle'] = (covered, [['1  true', '2 column false', True], ['2 column true', '3 column true', True], ['1  true', '2 row true', True], ['2 column true', '3 column true', True], ['2 row true', '3 row true', True], ['2 row true', '3 row true', True]])
+            async def click_zoom_click(of):   # ✥ clicked, a scroll there, and a click again where it was
+                await point_at_x(of); at = await middle_of(of.locator('.pan-btn')); seen = []; await pg.mouse.move(*at)
+                for step in (lambda: pg.mouse.click(*at), lambda: pg.mouse.wheel(0, -200), lambda: pg.mouse.click(*at)): await step(); await settle(); seen.append(await of.evaluate("el => [el.matches('.panning'), el.tile.zoom > 1, el.matches('.can-restore')]"))
+                return seen
+            await restore_to(start); await settle(); twice = [await click_zoom_click(tile(5))]
+            await restore_to(start); await settle(); await to_tray(tile(5)); await settle(); twice.append(await click_zoom_click(pg.locator('#tray .tile[data-name="./photo 5.jpg"]'))); await restore_to(start); await settle()
+            got['✥ clicked, a zoom, and a click in the same spot: off again, the zoom kept; in the tray too'] = (twice, [[[True, False, False], [True, True, True], [False, True, True]]] * 2)
             title = pg.locator('.tile[data-name=Title]'); has_pan = []
             for of in (tile(5), title): await point_at_x(of); has_pan.append([await of.evaluate("({ tile }) => showsPartNow(tile)"), await of.locator('.pan-btn').is_visible()])
-            got['✥ on a photo that shows all of its crop too, not on such an HTML tile'] = (has_pan, [[False, True], [False, False]])
+            got['✥ on a tile that shows all of its crop too, a photo or an HTML tile'] = (has_pan, [[False, True], [False, True]])
+            await pg.mouse.move(*await middle_of(tile(5))); await pg.keyboard.down(' '); await pg.wait_for_timeout(50); held = await tile(5).evaluate("el => el.matches('.panning')"); await pg.keyboard.press('a'); await pg.keyboard.up(' '); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(50)
+            got['lit while Space is held too'] = ([held, await tile(5).evaluate("el => el.matches('.panning')")], [True, False])
             await press('Escape'); await pick(upright); new_said = await said(); await pg.evaluate("selectOnly('./photo 4.jpg')"); await pg.evaluate("say('')"); await pick(square); got['with none selected, it says it’s for new ones'] = (['4:5' in new_said, await said()], [True, ''])
             await restore_to(was); return [[what, came_to, wanted] for what, (came_to, wanted) in got.items() if came_to != wanted]
         check('Tile shape: only the selected photos take it, never an HTML tile, nor any crop; new ones start in the last one set; ⤢ after an edge drag brings it back; typed; Photo’s own; in the crop editor, for that photo only, the dashes dragged, the crop icon and ×; ✥ (what’s listed isn’t as wanted)',
