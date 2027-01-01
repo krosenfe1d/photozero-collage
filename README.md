@@ -16,7 +16,7 @@ Drag photos in and the collage fits itself: it always fills the width however yo
 
 - **Not a template.** Rows, columns and stacks nest as deep as you like, and any photo can stretch over its neighbors or leave a gap, so the layout suits your photos instead of the other way round.
 - **Shuffle for a start.** Drop the photos you want into the collage and press R until a layout catches your eye, then make it yours.
-- **Or all alike, like a yearbook.** Choose one tile shape for every photo: the number in a row sets how large they are, and R rearranges them without changing the grid.
+- **Any photo in any shape.** Choose a tile shape, square or 4:5 say, for the photos you select and those you add from then on. With all of them alike, like a yearbook, the number in a row sets how large they are, and R rearranges them without changing the grid.
 - **Full quality, any size.** Export draws on the original files at whatever width you choose, or fits an exact size: type one, or pick one made for a screen, a phone, an email, Instagram or a print.
 - **Big folders.** Hundreds of photos are fine, weed out the ones you don't want as you go.
 - **iPhone photos as they are.** HEIC photos work without converting them, on any Mac and most Windows PCs.

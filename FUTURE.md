@@ -18,8 +18,8 @@ Known issues, and things to consider later.
 14. **Hidden photos that were moved or renamed show again.** Only the photos in the collage and tray have their length saved, to be found again by.
 15. **A tilted text near a photo's right edge can run out of view while it's written in**, as it's written upright. It's in its place again once done.
 16. **Several photos dropped as new rows could match the row above**: as many in a row, so as large, for a page of photos all alike.
-17. **The note for a missing photo keeps the shape of its place** when a tile shape is chosen, and so does the photo once it's found again, till its image is restored (⤢).
-18. **With a tile shape chosen, Shuffle does nothing if no two tiles are the same size**, and isn't grayed. Nor does it with every tile in one group.
+17. **The note for a missing photo can't be given a tile shape.** The photo keeps the one it had, and can be given another once it's found again.
+18. **With all photos in one tile shape, Shuffle does nothing if no two tiles are the same size**, and isn't grayed. Nor does it with every tile in one group.
 19. **With a group in the collage, Shuffle only comes near the target height.** Fit does the rest: done by Shuffle, it would trim the group a little more each time.
 20. **Two tiles in a group can't trade places** until it's ungrouped, as dragging one takes both.
 21. **What a tile shows can shift very slightly** when its collage is saved and opened again, seldom by enough to see. Probably the rounding in the file; not looked into.
