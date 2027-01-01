@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<!-- PhotoZero Collage 0.5 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
+<!-- PhotoZero Collage 0.6 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2026-12-31 14:18 -->
+<!-- 2027-01-01 01:58 -->
 <html>
 <head>
 <meta charset="utf-8">
-<title>PhotoZero Collage 0.5</title>
+<title>PhotoZero Collage 0.6</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='white'/><path d='M2 2h7.5v3.5H2z' fill='%231e88e5'/><path d='M10.5 2H14v7.5h-3.5z' fill='%23f2b84b'/><path d='M6.5 10.5H14V14H6.5z' fill='%23ef7f6d'/><path d='M2 6.5h3.5V14H2z' fill='%235fc9bf'/><path d='M6.5 6.5h3v3h-3z' fill='%23b39ddb'/></svg>">
 <style>
   /* ── Colors ── Dark: a dark surround shows photos best. color-scheme makes Chrome's own parts match (slider, scrollbars,
@@ -610,7 +610,7 @@
 
 <main id="main">
   <div id="first-screen">
-    <h1>PhotoZero Collage 0.5</h1>
+    <h1>PhotoZero Collage 0.6</h1>
     <p>Select a personal folder containing your photos<br>
       ( A folder you created, not a top level folder like Pictures )</p>
     <p><button id="first-open" title="Choose a folder of photos to work from">Open photo folder…</button></p>
@@ -791,8 +791,10 @@ const round = n => Math.round(n * 1e5) / 1e5;   // fractions to 5 places: enough
 //   id          its own, for as long as it's anywhere (an undo step too); not saved
 //   sides       { left, right, top, bottom }, where it is in the collage (see Layout)
 //   group       its group's id, the same for all in it (none: it's in no group; see Groups). Only in the collage
-//   photoTile   a photo's key, its path in the folder; photoRatio, its shape (width / height); photoBytes, its file's length
-//   htmlTile    or an HTML tile's name; page, its { width, height, color, shadow } (color null: the collage's)
+//   type        'photo', 'html' or 'spacer'. Changed by Apply (see applied), and by ↻ as a photo goes missing (its note is 'html') or is back
+//   photo       a photo's { key, ratio, bytes }: its path in the folder, its shape (width / height), its file's length
+//   name        or an HTML tile's name; page, its { width, height, color, shadow } (color 'collage': the collage's). A spacer has a page too, but
+//               no name, and nothing on it
 //   html        HTML over the image; texts, words over that
 //   crop        the part of the image it's to show, { x, y, w, h } as shares of the image
 //   zoom        how many times larger it shows it (1: as much of it as fits)
@@ -800,12 +802,14 @@ const round = n => Math.round(n * 1e5) / 1e5;   // fractions to 5 places: enough
 //   standsFor   for a note in place of a missing photo, that photo's entry (see Saved text)
 let idsMade = 0;
 const newId = () => ++idsMade;
-// What a new collage starts with, and what a file leaves out: the border and corners as shares of the width, the shadow's strength 0
+// What a new collage starts with: the border and corners as shares of the width, the shadow's strength 0
 // to 1, the JPEG's size (no height: as tall as the rows make it), the shape of every photo (none: its own).
 const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, shadowStrength: 0, collageColor: '#ffffff', size: { width: 3840 }, tileShape: {} };
 const newCollage = () => ({ settings: collageDefaults, tiles: [], tray: [], zapped: [] });
 const allTiles = ({ tiles, tray }) => [...tiles, ...tray];
-const photosUsed = collage => new Set(allTiles(collage).flatMap(({ photoTile }) => photoTile ?? []));   // the keys of the photos in use
+const isPhoto = ({ type }) => type === 'photo';   // of a tile, or its entry (see Saved text)
+const photoKeysOf = list => list.filter(isPhoto).map(({ photo }) => photo.key);
+const photosUsed = collage => new Set(photoKeysOf(allTiles(collage)));   // their keys; or of a plan, those it names (see Folder)
 const idsOf = list => list.map(({ id }) => id);   // of tiles or spots
 const oneWith = (list, id) => list.find(one => one.id === id);
 
@@ -1011,12 +1015,12 @@ const isStackEdge = (spots, edge) => Object.values(Object.groupBy(sidesOnEdge(sp
 //   reshape  id → shape: those given another
 //   insert   { items, edge }: these put in where that edge opens. Items with places of their own that fill a rectangle stay arranged so;
 //            others go in rows. One that's in the layout already is taken from where it was only if it's in `remove` too
-// Asked only to remove or reshape, with nothing to do, the spots are as they were: settled again, their last digits would change, as if there
-// were something to save.
+// Asked only to remove or reshape, with nothing to do, the spots aren't settled again: their last digits would change, as if there were
+// something to save.
 function rearranged(spots, request, gap) {
   const { remove = [], reshape = new Map(), insert } = request ?? {};
   const leaving = spots.filter(({ id }) => remove.includes(id));
-  if (request && !insert && !reshape.size && !leaving.length) return spots;
+  if (request && !insert && !reshape.size && !leaving.length) return finished(spots, gap);
   const asked = spots.map(spot => leaving.includes(spot) ? { ...spot, leaving: true } : reshape.has(spot.id) ? { ...spot, shape: reshape.get(spot.id) } : spot);
   return finished(settled(unfolded(withChanges(groupsAsTiles(asked), insert && { ...insert, items: groupsAsTiles(insert.items) }, gap)), gap), gap);
 }
@@ -1311,14 +1315,16 @@ const collagePageWidth = 1200;   // how wide the whole collage is, in px of an H
 const pageSizeOf = shape => ({ width: Math.round(300 * shape), height: 300 });   // 300 px tall, so text of the same px is as large on all as tall
 const chosenShape = ({ tileShape }) => tileShape.width / tileShape.height;   // every photo's, if one is chosen (none: NaN)
 const newPage = settings => ({ ...pageSizeOf(chosenShape(settings) || 4 / 3), color: '#ffffff', shadow: true });
-const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photoRatio };   // its whole image as a page
-// A spacer: an HTML tile that looks like the space round it, as there's nothing on it, its color is the collage's and it has no shadow. It's a
-// tile as any other, but with nothing to keep: its size is its place's (see inPlace), it joins those beside it, and an edge goes over it.
-const isSpacer = tile => !!tile.page && tile.page.color === null && !hasShadow(tile) && !tile.html.trim() && !tile.texts;
-const tileName = tile => isSpacer(tile) ? 'Spacer' : tile.photoTile ?? tile.htmlTile;   // a photo's key, or an HTML tile's name (a spacer's is for once it's written on)
+const pageOf = tile => tile.page ?? { width: pageWidth, height: pageWidth / tile.photo.ratio };   // its whole image as a page
+// A spacer: an empty space in the collage. It's a tile as any other, drawn as an HTML tile with nothing on it, but with nothing to keep: its
+// size is its place's (see inPlace), it joins those beside it, and an edge goes over it.
+const isSpacer = ({ type }) => type === 'spacer';
+const spacerPage = { color: 'collage', shadow: false };   // it looks like the space round it
+const isBlank = ({ page, html, texts }) => page.color === spacerPage.color && page.shadow === spacerPage.shadow && !html.trim() && !texts;   // an HTML tile that looks like one, so it's to be one
+const tileName = tile => isSpacer(tile) ? 'Spacer' : tile.photo?.key ?? tile.name;   // a photo's key, or an HTML tile's name
 const hasShadow = tile => tile.page?.shadow !== false;   // the collage's: a photo always, an HTML tile as set
 const cropShape = (tile, { w, h } = tile.crop) => w / h * pageOf(tile).width / pageOf(tile).height;
-const defaultShape = (tile, settings) => !tile.page && chosenShape(settings) || cropShape(tile);   // the only place that says it
+const defaultShape = (tile, settings) => isPhoto(tile) && chosenShape(settings) || cropShape(tile);   // the only place that says it
 // The part of its image it shows in a place of that `shape`, centered `on` a point as near as can be.
 function cropIn(tile, shape, on = tile.centeredOn) {
   const { crop, zoom } = tile, times = shape / cropShape(tile);   // times as wide for its height
@@ -1374,10 +1380,10 @@ function cropDragged({ x, y, w, h }, grip, dx, dy) {
 // A tile's `texts`, words written straight on its image: a list of {x, y, w, angle}, the text box's place, width and tilt (degrees clockwise,
 // round its start: its top left, or if it's centered, the middle of its top); `content`, its words as HTML, only <b>, <i> and <u> in it, and
 // "\n" at a line's end; `font`; `size`; `color`; `center`, or at the left; and `shadow`, a soft one behind the letters, or none. x, y and w are
-// fractions of the image, as a crop's, and size of its width. What an entry's leaves out is as newText's.
+// fractions of the image, as a crop's, and size of its width.
 const newText = { x: 0.1, y: 0.1, w: 0.8, angle: 0, content: '', font: 'Georgia', size: 0.05, color: '#ffffff', center: false, shadow: false };
 const cleanContent = html => html.replace(/<(?!\/?[biu]>)[^>]*>/g, '').replace(/<([biu])><\/\1>/g, '').trim();   // any other tag goes: a file's could run
-const textFrom = text => ({ ...newText, ...text, content: cleanContent(text.content ?? '') });
+const textFrom = text => ({ ...text, content: cleanContent(text.content) });
 const isWritten = ({ content }) => !!content.replace(/<[^>]*>/g, '');   // a text with nothing written in it isn't one yet
 function textsKept({ texts }) {   // a draft's, as a tile has them
   const kept = texts.filter(isWritten).map(({ id, ...text }) => text);
@@ -1418,9 +1424,9 @@ function idsToGroup(spots, ids) {
 }
 // Of what's selected: whether it's one group, and nothing else.
 const isGroup = (collage, ids) => ids.length > 1 && groupOf(collage, ids[0]).length === ids.length;
-const inGroup = (tiles, ids, group) => tiles.map(tile => ids.includes(tile.id) ? { ...tile, group } : tile);   // these put in that one, or in none
-const grouped = (collage, ids) => ({ ...collage, tiles: inGroup(collage.tiles, ids, newId()) });
-const ungrouped = (collage, ids) => ({ ...collage, tiles: inGroup(collage.tiles, ids, undefined) });
+const inGroup = (collage, ids, group) => withSpots(collage, finished(spotsOf(collage).map(spot => ids.includes(spot.id) ? { ...spot, group } : spot), gapOf(collage.settings)));   // these put in that one, or in none
+const grouped = (collage, ids) => inGroup(collage, ids, newId());
+const ungrouped = (collage, ids) => inGroup(collage, ids, undefined);
 
 // ── Features ── every change to a collage: the collage in, a new one out, or nothing if there's no room for it. So trying one, to say
 // what it would do, and doing it are the same. Each asks the layout for what it wants (spotsOf, then rearranged or edgeMoved), and puts
@@ -1510,10 +1516,14 @@ function withTiles(collage, ids, changes) {
 const withZapped = (collage, keys) => ({ ...collage, zapped: [...collage.zapped, ...keys] });
 const withUnzapped = (collage, keys) => ({ ...collage, zapped: collage.zapped.filter(key => !keys.includes(key)) });
 // A tile edited in the crop editor, from its draft (see Draft): with `sides`, where it is; without, in its default shape. A new one goes to the
-// front of the tray. A note for a missing photo is an HTML tile as any other from then on.
+// front of the tray. A note for a missing photo is an HTML tile as any other from then on. A spacer that's been written on is an HTML tile, and
+// an HTML tile left blank a spacer, the size of its crop.
 function applied(collage, { sides, ...tile }) {
   tile = { ...tile, texts: textsKept(tile), standsFor: undefined };
-  if (tile.page && !isSpacer(tile)) tile.htmlTile ??= newHtmlName(collage);   // (a spacer that's been written on)
+  const { page, crop } = tile;
+  if (!isPhoto(tile)) Object.assign(tile, isBlank(tile)
+    ? { type: 'spacer', name: undefined, page: { ...page, width: round(page.width * crop.w), height: round(page.height * crop.h) }, ...showingAll(wholeCrop) }
+    : { type: 'html', name: tile.name ?? newHtmlName(collage) });
   if (!oneWith(allTiles(collage), tile.id)) return dropped(collage, [tile], { zone: 'tray' });
   return unreshaped(withTiles(collage, [tile.id], () => tile), sides ? [] : [tile.id]);
 }
@@ -1567,7 +1577,7 @@ function withSettings(collage, changes) {
     const after = rearranged(spotsOf(collage), undefined, gapOf(settings));
     return after && withSpots(changed, after, { centerOf: tile => middleOf(shownCrop(tile, collage.settings)) });
   }
-  return changes.tileShape ? unreshaped(changed, idsOf(collage.tiles.filter(({ photoTile }) => photoTile))) : changed;
+  return changes.tileShape ? unreshaped(changed, idsOf(collage.tiles.filter(isPhoto))) : changed;
 }
 
 // ── Shuffle ── the collage's tiles in a random order: in a new layout, or if the photos have one shape, in the places there are (so a grid
@@ -1640,16 +1650,18 @@ function shuffledSpots(items, settings) {
 }
 
 // ── Saved text ── a collage as its file has it: what the file is, the settings, its tiles, each its place, its group and its entry, the
-// tray's entries, and the photos hidden. What it leaves out is as in a new collage. An object of plain values (a place, a page, a crop…) is on
-// one line, to read easily.
+// tray's entries, and the photos hidden. An object of plain values (a place, a page, a crop…) is on one line, to read easily.
 function savedTextOf({ settings, tiles, tray, zapped }) {
   const groups = [...new Set(tiles.flatMap(({ group }) => group ?? []))];   // numbered in order, so ungrouped and grouped again leaves no change to save
   const groupNumber = ({ group }) => group && groups.indexOf(group) + 1;
   return JSON.stringify({
     schema: 'pz-collage',
-    version: '0.5',
-    ...settings,
-    tiles: tiles.map(tile => ({ place: placeOf(tile.sides), group: groupNumber(tile), ...entryOf(tile, settings) })),
+    version: '0.6',
+    settings,
+    tiles: tiles.map(tile => {
+      const { type, ...entry } = entryOf(tile, settings);
+      return { type, place: placeOf(tile.sides), group: groupNumber(tile), ...entry };
+    }),
     tray: tray.map(tile => entryOf(tile, settings)),
     zapped: zapped.toSorted(),   // (hiding and showing again leaves no change to save)
   }, null, 2).replace(/\{\n[^{}[\]]*\}/g, plain => plain.replace(/\s*\n\s*/g, ' '));
@@ -1658,56 +1670,56 @@ function savedTextOf({ settings, tiles, tray, zapped }) {
 const placeOf = ({ left, right, top, bottom }) => ({ x: round(left), y: round(top), w: round(round(right) - round(left)), h: round(round(bottom) - round(top)) });
 const sidesFrom = ({ x, y, w, h }) => ({ left: x, right: round(x + w), top: y, bottom: round(y + h) });
 const rounded = numbers => Object.fromEntries(Object.entries(numbers).map(([name, n]) => [name, round(n)]));   // a crop's, or a point's
-// A tile's entry: what it's made from, but for its place and its group. A note's is its missing photo's, so the photo is shown again once it can be.
+// A tile's entry: what it's made from, but for its place and its group. A note's is its missing photo's, so the photo is shown again once it can be. A
+// spacer's is only its type, and in the tray, where it has no place, its size.
 function entryOf(tile, settings) {
   if (tile.standsFor) return tile.standsFor;
-  const { photoTile, htmlTile, photoRatio, photoBytes, html, page, texts, crop, zoom } = tile;
-  return { photoTile, htmlTile, photoRatio: photoTile && round(photoRatio), photoBytes, html: html || undefined, page, texts, crop: rounded(crop),
+  const { type, photo, name, html, page, texts, crop, zoom } = tile;
+  if (isSpacer(tile)) return { type, page: tile.sides ? undefined : { width: page.width, height: page.height } };
+  return { type, photo: photo && { ...photo, ratio: round(photo.ratio) }, name, html: html || undefined, page, texts, crop: rounded(crop),
            zoom: zoom > 1 ? zoom : undefined, centeredOn: showsPart(tile, settings) ? rounded(middleOf(shownCrop(tile, settings))) : undefined };
 }
-// A tile from its entry: what that leaves out is as in a new one. With no photo or HTML tile's name, it's a spacer. (Of a copy, a new tile:
-// another id.)
-function tileFrom({ photoTile, htmlTile, photoRatio, photoBytes, html = '', page, texts, crop = wholeCrop, zoom = 1, centeredOn = middleOf(crop), standsFor }, settings) {
-  return { id: newId(), ...photoTile ? { photoTile, photoRatio, photoBytes } : { htmlTile, page: { ...newPage(settings), ...!htmlTile && { color: null, shadow: false }, ...page } }, html, texts: texts?.map(textFrom), crop, zoom, centeredOn, standsFor };
+// A tile from its entry: what that leaves out is as in a new one.
+function tileFrom({ type, photo, name, html = '', page, texts, crop = wholeCrop, zoom = 1, centeredOn = middleOf(crop), standsFor }, settings) {
+  return { id: newId(), type, ...type === 'photo' ? { photo } : { name, page: { ...newPage(settings), ...type === 'spacer' && spacerPage, ...page } }, html, texts: texts?.map(textFrom), crop, zoom, centeredOn, standsFor };
 }
 // A new HTML tile with nothing written on it, its name the first not on a tile in the collage or tray. And a new spacer.
 function newHtmlName(collage) {
-  const tileNames = new Set(allTiles(collage).map(({ htmlTile }) => htmlTile));
+  const tileNames = new Set(allTiles(collage).map(({ name }) => name));
   let n = 1;
   while (tileNames.has(`HTML ${n}`)) n++;
   return `HTML ${n}`;
 }
-const newHtmlTile = collage => tileFrom({ htmlTile: newHtmlName(collage) }, collage.settings);
-const newSpacer = settings => tileFrom({}, settings);
+const newHtmlTile = collage => tileFrom({ type: 'html', name: newHtmlName(collage) }, collage.settings);
+const newSpacer = settings => tileFrom({ type: 'spacer' }, settings);
 // The collage in a `plan` (a file's text, parsed), its photos as they can be shown now (see entryNow). Nothing, if its tiles have no room.
 function collageFrom(plan, photoNow) {
-  const settings = Object.fromEntries(Object.entries(collageDefaults).map(([name, usual]) => [name, plan[name] ?? usual])), gap = gapOf(settings);
-  const rectangles = groupsIn(plan.tiles ?? []).filter(own => fills(own.map(({ place }) => sidesFrom(place))));   // (one that's no rectangle is no group)
-  const groupIds = new Map(rectangles.map(([{ group }]) => [group, newId()]));   // for a group's number in the file
-  const tiles = (plan.tiles ?? []).map(({ place, group, ...entry }) => {
+  const { settings, zapped } = plan, groupIds = new Map(groupsIn(plan.tiles).map(([{ group }]) => [group, newId()]));   // for a group's number in the file
+  const tiles = plan.tiles.map(({ place, group, ...entry }) => {
     const sides = sidesFrom(place);
     return { ...tileFrom(entryNow(entry, sides, settings, photoNow), settings), sides, group: groupIds.get(group) };
   });
-  const tray = (plan.tray ?? []).map(entry => tileFrom(entryNow(entry, undefined, settings, photoNow), settings));
-  const collage = { settings, tiles, tray, zapped: plan.zapped ?? [] };
-  const spots = finished(spotsOf(collage), gap);
+  const tray = plan.tray.map(entry => tileFrom(entryNow(entry, undefined, settings, photoNow), settings));
+  const collage = { settings, tiles, tray, zapped }, spots = finished(spotsOf(collage), gapOf(settings));
   return spots && withSpots(collage, spots);
 }
-// An entry as it can be shown now. `photoNow(key)`: a photo's { photoRatio, photoBytes }, or `whyNot`, why it can't be: then a note stands for
+// An entry as it can be shown now. `photoNow(key)`: a photo's { ratio, bytes }, or `whyNot`, why it can't be: then a note stands for
 // it, an HTML tile that says so, on a page the shape of its place (in the tray: the photo's default), so all of it is seen. Named for the
 // photo, with " (missing)".
 function entryNow(entry, sides, settings, photoNow) {
-  const { photoTile } = entry;
-  if (!photoTile) return entry;
-  const { whyNot, ...photo } = photoNow(photoTile);
-  if (!whyNot) return { ...entry, ...photo };
-  const shape = sides ? shapeOfBox(shareBox(sides, gapOf(settings))) : defaultShape({ photoRatio: 1, crop: wholeCrop, ...entry }, settings);
-  return { htmlTile: `${photoTile} (missing)`, html: `${photoTile}\n${whyNot}`, standsFor: entry, page: { ...newPage(settings), width: pageWidth, height: round(pageWidth / shape) } };
+  if (!isPhoto(entry)) return entry;
+  const { key } = entry.photo, { whyNot, ...photo } = photoNow(key);
+  if (!whyNot) return { ...entry, photo: { key, ...photo } };
+  const shape = sides ? shapeOfBox(shareBox(sides, gapOf(settings))) : defaultShape(tileFrom(entry, settings), settings);
+  return { type: 'html', name: `${key} (missing)`, html: `${key}\n${whyNot}`, standsFor: entry, page: { ...newPage(settings), width: pageWidth, height: round(pageWidth / shape) } };
 }
-// The collage with every tile as it can be shown now, in its place: the photos may have changed.
+// The collage with every photo, and every note for one, as it can be shown now, in its place: the photos may have changed.
 function reshown(collage, photoNow) {
   const { settings } = collage;
-  const again = tile => ({ ...tileFrom(entryNow(entryOf(tile, settings), tile.sides, settings, photoNow), settings), id: tile.id, sides: tile.sides, group: tile.group });
+  const again = tile => {
+    const entry = entryOf(tile, settings);
+    return isPhoto(entry) ? { ...tileFrom(entryNow(entry, tile.sides, settings, photoNow), settings), id: tile.id, sides: tile.sides, group: tile.group } : tile;
+  };
   return { ...collage, tiles: collage.tiles.map(again), tray: collage.tray.map(again) };
 }
 
@@ -1886,7 +1898,7 @@ function drawTile(el, tile, settings) {
   for (const img of [el.image, el.layer])
     Object.assign(img.style, { width: `${100 / w}%`, height: `${100 / h}%`, left: `${-100 * x / w}%`, top: `${-100 * y / h}%` });
 }
-const imageOf = ({ page, photoTile }, settings) => page ? colorImage(colorOf(page, settings), page) : screenCopies.get(photoTile)?.src;   // (none while it's being made)
+const imageOf = (tile, settings) => isPhoto(tile) ? screenCopies.get(tile.photo.key)?.src : colorImage(colorOf(tile.page, settings), tile.page);   // (a photo's: none while it's being made)
 const setSrc = (img, src) => !src ? img.removeAttribute('src') : img.getAttribute('src') !== src && (img.src = src);
 
 // The picker's photos marked used or hidden, and those out of sight put there: what's in a folded folder (its subfolders too), and used or
@@ -1942,7 +1954,7 @@ function drawReadout(collage) {
   $('start-color').textContent = collageColor === '#ffffff' ? 'white' : collageColor;
   const height = tiles.length && jpegHeight(collage), off = tiles.length && size.height ? height - size.height : 0, fits = Math.abs(off) <= 1;
   $('fit-height').classList.toggle('to-fit', !fits);
-  const spacers = tiles.filter(isSpacer).length, photos = tiles.filter(tile => tile.photoTile).length, htmls = tiles.length - photos - spacers;
+  const spacers = tiles.filter(isSpacer).length, photos = tiles.filter(isPhoto).length, htmls = tiles.length - photos - spacers;
   const counts = Object.entries({ photo: photos, 'HTML tile': htmls, spacer: spacers }).filter(([, n]) => n);
   const texts = !tiles.length ? ['', collageName(), ''] : [counts.map(([word, n]) => plural(n, word)).join(', '), collageName(),
     `${size.width} × ${height} px` + (!size.height ? '' : fits ? ' ✓' : `: ${Math.abs(off)} too ${off > 0 ? 'tall' : 'short'}`)];
@@ -1971,12 +1983,12 @@ function grayButtons() {
   showTrayArrows();
 }
 
-// ── HTML images ── An HTML tile's image is its `page`: {width, height} px of one `color` (null: the collage's), with its `html` (HTML, SVG, or
+// ── HTML images ── An HTML tile's image is its `page`: {width, height} px of one `color` ('collage': the collage's), with its `html` (HTML, SVG, or
 // plain text: anything without a "<") laid out on it, part of its image: cropped, zoomed, panned and resized with it. A photo tile can have
 // `html` too, laid out on what the tile shows, on a page pageWidth wide: it stays put on the tile, and the photo moves behind it. (`texts`
 // are the photo's, and move with it: see Texts.) All drawn as SVG images, over the tile's own.
-const colorOf = (page, settings) => page.color ?? settings.collageColor;
-const htmlCropOf = (tile, shown) => tile.page ? wholeCrop : shown;   // the part of the image its HTML is laid out on
+const colorOf = (page, settings) => page.color === 'collage' ? settings.collageColor : page.color;
+const htmlCropOf = (tile, shown) => isPhoto(tile) ? shown : wholeCrop;   // the part of the image its HTML is laid out on
 const colorImage = (color, page) => svgImage(`<rect width="100%" height="100%" fill="${color}"/>`, page);
 // What's written on a tile that shows that part of its image, as an image to put over it; none if nothing is.
 const layerImage = (tile, shown) => (tile.html || tile.texts) && htmlImage(tile.html, pageOf(tile), htmlCropOf(tile, shown), tile.texts);
@@ -2237,7 +2249,7 @@ function newTilesOf(list) {
   return list.map(key => {
     const item = itemOf(key);
     if (item.tile) return { ...item.tile, id: newId(), group: item.tile.group && newGroups.get(item.tile.group) };
-    return tileFrom({ photoTile: key, photoRatio: item.firstChild.width / item.firstChild.height }, collageNow().settings);
+    return tileFrom({ type: 'photo', photo: { key, ratio: item.firstChild.width / item.firstChild.height } }, collageNow().settings);
   });
 }
 
@@ -2389,7 +2401,7 @@ async function dropPhotos(keys, target) {
   if (id !== collageId) return;   // another collage opened meanwhile: they were for the last one
   const { readable = [], unreadable } = Object.groupBy(keys, key => screenCopies.has(key) ? 'readable' : 'unreadable');
   if (unreadable) notifyUnreadable(unreadable);
-  if (readable.length) drop(readable.map(key => tileFrom({ photoTile: key, ...photoNow(key) }, collageNow().settings)), target);
+  if (readable.length) drop(readable.map(key => tileFrom({ type: 'photo', photo: { key, ...photoNow(key) } }, collageNow().settings)), target);
 }
 
 // ── Pointer rules ── what the pointer does where it is (see pointerAt): the first of these that applies says the cursor, whether the edge
@@ -2756,7 +2768,7 @@ const isInTray = item => !!item.closest('#tray');
 // hide at once if wanted, as tiles moved out of the collage by × are selected in the tray.
 function removeTiles(ids) {
   const next = removed(collageNow(), ids), used = photosUsed(next);
-  change(next, { moves: true, select: tilesWith(collageNow(), ids).flatMap(({ photoTile }) => photoTile && !used.has(photoTile) ? photoTile : []), find: true });
+  change(next, { moves: true, select: photoKeysOf(tilesWith(collageNow(), ids)).filter(key => !used.has(key)), find: true });
 }
 // A tile's ×: from the collage to the tray, selected there, to take out at once if wanted, with Option/Alt leaving a spacer; from the tray, out.
 function addTileBtns(el) {
@@ -2822,8 +2834,8 @@ const editorHistory = newHistory(draftTextOf), draftNow = () => editorHistory.no
 function openCropEditor(tile) {
   const { settings } = collageNow();
   editorHistory.start(draftFrom(tile, settings));
-  $('crop-editor').classList.toggle('html-tile', !!tile.page);
-  toggleHtmlPane(!!tile.html || !!tile.page);
+  $('crop-editor').classList.toggle('html-tile', !isPhoto(tile));
+  toggleHtmlPane(!!tile.html || !isPhoto(tile));
   $('type-hint').hidden = !!tile.texts;
   showLook({ color: newText.color, size: newText.size * shownCrop(tile, settings).w });   // the next text's: no color picked yet (see startText); its size, a share of the crop's width
   drawDraft();
@@ -2868,7 +2880,7 @@ function drawDraft() {
   if (page) {   // an HTML tile's, in the pane's Size and Color
     showSize($('page-size-menu'), pageSizeShown(page));
     $('page-color').value = colorOf(page, settings);
-    $('match-collage-on').checked = page.color === null;
+    $('match-collage-on').checked = page.color === 'collage';
     $('page-shadow-on').checked = page.shadow;
   }
   if ($('html-text').value !== draft.html) $('html-text').value = draft.html;   // (the same: the caret stays)
@@ -2951,7 +2963,7 @@ $('html-pane').oninput = () => { readyToCopy(); grayApply(); };   // the HTML, s
 $('redraw').onclick = drawDraft;
 const setPage = changes => showDraft({ page: { ...draftNow().page, ...changes } });
 $('page-color').oninput = () => setPage({ color: $('page-color').value });
-$('match-collage-on').onchange = e => setPage({ color: e.target.checked ? null : collageNow().settings.collageColor });
+$('match-collage-on').onchange = e => setPage({ color: e.target.checked ? 'collage' : collageNow().settings.collageColor });
 $('page-shadow-on').onchange = e => setPage({ shadow: e.target.checked });
 // Its size (see sizeList): its color and shadow kept, the crop box the whole page.
 sizeList($('page-size-menu'), size => showDraft(withPage(draftNow(), { ...draftNow().page, ...size }, collageNow().settings)));
@@ -3007,7 +3019,7 @@ $('samples-menu').onclick = e => {
   const sample = e.target.closest('button')?.dataset.sample, html = samples[sample];
   if (!sample) return;
   const draft = { ...draftNow(), html };
-  showDraft(draft.page ? withPage(draft, samplePages[sample] ?? {}, collageNow().settings) : draft);
+  showDraft(isPhoto(draft) ? draft : withPage(draft, samplePages[sample] ?? {}, collageNow().settings));
 };
 // The request for Copy AI prompt: what's written after "** REQUEST **" (AI Prompt's), to the end of its comment, or of the
 // text if the "-->" was deleted with the example; empty with nothing written there, undefined with no "** REQUEST **".
@@ -3380,13 +3392,10 @@ async function readFolder(folder) {
 const countsByType = types => Object.entries(Object.groupBy(types, type => type)).sort().map(([type, { length }]) => `${length} ${type}`).join(', ');
 const toUseThem = 'To use them, convert them to JPEG, then click ↻';
 
-// A plan is a collage's text, parsed: here, of the collage now. What one names: its entries, its tiles' and its tray's; its photos' keys. And
-// every folder those are in opened, outermost first.
+// A plan is a collage's text, parsed: here, that of the collage now. Then, every folder opened that has a photo the plan names, outermost first.
 const planNow = () => JSON.parse(savedTextOf(collageNow()));
-const entriesIn = plan => [...plan.tiles ?? [], ...plan.tray ?? []];
-const photoKeysIn = plan => entriesIn(plan).flatMap(({ photoTile }) => photoTile ?? []);
 async function unfoldFoldersOf(plan) {
-  const prefixes = new Set(photoKeysIn(plan).flatMap(key => [...key.matchAll(/\//g)].map(slash => key.slice(0, slash.index + 1))));
+  const prefixes = new Set([...photosUsed(plan)].flatMap(key => [...key.matchAll(/\//g)].map(slash => key.slice(0, slash.index + 1))));
   for (const prefix of prefixes) {
     const folder = pickerItem(prefix);   // none: the folder's gone
     if (folder) await setOpen(folder);
@@ -3414,7 +3423,7 @@ async function findPhotos(plan) {
   const moved = new Set(), inFolder = [];   // (a photo used twice, counted once)
   if (!(await notThere(plan)).length) return moved;
   await remakePicker(plan);
-  const toFind = (await notThere(plan)).filter(entry => entry.photoBytes);
+  const toFind = await notThere(plan);
   if (!toFind.length) return moved;
   await (async function lookIn(folderKey) {
     const { photos, folders } = await listFolder(folderKey);
@@ -3422,21 +3431,20 @@ async function findPhotos(plan) {
     for (const subfolder of folders) await lookIn(subfolder).catch(() => {});   // (one that can't be read is skipped)
   })('./');
   const fileName = key => key.split('/').pop();
-  for (const entry of toFind) {
-    const sameLength = inFolder.filter(({ bytes }) => bytes === entry.photoBytes).map(({ key }) => key);
+  for (const { photo } of toFind) {
+    const sameLength = inFolder.filter(({ bytes }) => bytes === photo.bytes).map(({ key }) => key);
     if (!sameLength.length) continue;
-    entry.photoTile = sameLength.find(key => fileName(key) === fileName(entry.photoTile)) ?? sameLength[0];
-    moved.add(entry.photoTile);
+    photo.key = sameLength.find(key => fileName(key) === fileName(photo.key)) ?? sameLength[0];
+    moved.add(photo.key);
   }
   await unfoldFoldersOf(plan);
   return moved;
 }
-// The entries of `plan` whose photo isn't there: not in the picker, or of another length than when the collage was saved (if
-// its length was).
+// The entries of `plan` whose photo isn't there: not in the picker, or of another length than when the collage was saved.
 async function notThere(plan) {
-  const photoEntries = entriesIn(plan).filter(entry => entry.photoTile);
-  const there = await Promise.all(photoEntries.map(async ({ photoTile, photoBytes }) => pickerItem(photoTile)
-    && (!photoBytes || (await fileOf(photoTile).catch(() => null))?.size === photoBytes)));
+  const photoEntries = allTiles(plan).filter(isPhoto);
+  const there = await Promise.all(photoEntries.map(async ({ photo: { key, bytes } }) => pickerItem(key)
+    && (await fileOf(key).catch(() => null))?.size === bytes));
   return photoEntries.filter((_, i) => !there[i]);
 }
 // ↻: the folder read again, the collage and tray kept. A photo edited since its screen copy was made gets a new one; one no longer in the
@@ -3566,15 +3574,14 @@ function setFile(file) {
 // The collage in `file`: a tile for every photo it names that's in the folder (one moved or renamed is found again: see findPhotos; one no
 // longer there gets a note). No file, or one that can't be read or laid out: a new collage, as `newPlan` has it (empty; or the collage
 // intro). Each caller closes the last one when it's ready to, and is busy meanwhile.
-async function openCollage(file, newPlan = {}) {
+async function openCollage(file, newPlan = newCollage()) {
   let opened, text, moved = new Set();
   if (file) try {
     text = await (await (await dir.getFileHandle(file)).getFile()).text();
     const plan = JSON.parse(text);
-    if (!plan.tiles) throw TypeError();   // not a collage's, or an old one's: opened as an empty collage, Save would wipe it
     busy('loading', 'Reading the collage…');
     moved = await findPhotos(plan);
-    const keys = [...new Set(photoKeysIn(plan))].filter(pickerItem);   // (a photo used twice, read once)
+    const keys = [...photosUsed(plan)].filter(pickerItem);
     let ready = 0;   // counted as each is read
     await inParallel(keys, decodeLimit, key => screenCopyOf(key).then(() => busy('loading', `Reading the collage: ${++ready} of ${plural(keys.length, 'photo')}…`)));
     opened = collageFrom(plan, photoNow);
@@ -3592,7 +3599,7 @@ async function openCollage(file, newPlan = {}) {
   notifyMissing();
   if (!moved.size) return say('Collage as saved');
   // Those found again selected, to look over: the collage's, or if none is there, the tray's (a note too)
-  const movedIn = list => idsOf(list.filter(tile => moved.has((tile.standsFor ?? tile).photoTile))), inCollage = movedIn(opened.tiles), one = moved.size === 1;
+  const movedIn = list => idsOf(list.filter(tile => moved.has((tile.standsFor ?? tile).photo?.key))), inCollage = movedIn(opened.tiles), one = moved.size === 1;
   notify(`${plural(moved.size, 'photo')} had moved or been renamed, and ${one ? 'was' : 'were'} found again `
     + `(selected ${inCollage.length ? 'below' : 'in the tray'}). Save the collage to remember where ${one ? 'it is' : 'they are'}.`);
   selectAndShow(inCollage.length ? inCollage : movedIn(opened.tray));   // (after the notice, which takes some of the height)
@@ -3699,13 +3706,13 @@ function screenCopyOf(key) {
   return copies.get(key);
 }
 // A photo's screen copy: the photo at most screenCopyWidth px wide (Export decodes the file again, at the size it
-// needs), its shape (`photoRatio`), its file's length (`photoBytes`), and `modified`, the file's date then: ↻ makes a new
+// needs), its shape (`ratio`), its file's length (`bytes`), and `modified`, the file's date then: ↻ makes a new
 // one if the file has changed since. A JPEG, quick to make and small; or a PNG for a kind of photo that can be see-through.
 const screenCopyWidth = Math.round(screen.width * devicePixelRatio);   // px: as wide as this screen, sharp on it
 async function decodeScreenCopy(key) {
   const file = await fileOf(key), canvas = await drawPhoto(file, screenCopyWidth);
   const src = URL.createObjectURL(await canvas.convertToBlob(/\.(jpe?g|hei[cf])$/i.test(key) ? { type: 'image/jpeg', quality: 0.9 } : { type: 'image/png' }));
-  return { src, photoRatio: canvas.width / canvas.height, photoBytes: file.size, modified: file.lastModified };
+  return { src, ratio: canvas.width / canvas.height, bytes: file.size, modified: file.lastModified };
 }
 // A screen copy freed, when it's replaced or its photo's gone. The browser keeps a blob: URL's copy until the tab
 // closes otherwise.
@@ -3717,15 +3724,15 @@ function freeScreenCopies() {
 }
 // What a tile takes from its photo as it is now, or `whyNot`: why it can't be shown (see entryNow, in the core).
 function photoNow(key) {
-  const { photoRatio, photoBytes } = screenCopies.get(key) ?? {};
-  return photoRatio ? { photoRatio, photoBytes } : { whyNot: pickerItem(key) ? `can't be read` : 'is no longer in the folder' };
+  const { ratio, bytes } = screenCopies.get(key) ?? {};
+  return ratio ? { ratio, bytes } : { whyNot: pickerItem(key) ? `can't be read` : 'is no longer in the folder' };
 }
 // The screen copies checked against their photos (↻), and any photo with a note in its place looked for again: one that's the same
 // is kept; any other is freed, and made again if the photo can be read. Whether any went (`gone`: its tiles get notes
 // when the collage is drawn again), and how many were made (`redrawn`).
 async function refreshScreenCopies() {
   let gone = false, redrawn = 0;
-  const keys = [...new Set([...screenCopies.keys(), ...photoKeysIn(planNow())])];
+  const keys = [...new Set([...screenCopies.keys(), ...photosUsed(planNow())])];
   await inParallel(keys, decodeLimit, async key => {
     const screenCopy = await screenCopies.get(key), file = await fileOf(key).catch(() => null);   // (a promise while it's being made)
     if (screenCopy && file?.lastModified === screenCopy.modified) return;
@@ -3893,7 +3900,7 @@ $('export').onclick = () => whileBusy('exporting', 'Exporting…', async () => {
   clearNotice();   // the last export's, or any other
   const collage = collageNow(), { settings } = collage, { size, collageColor, cornerRadius } = settings, shadow = tileShadow(settings);
   const name = `${collageFile ? collageName() : 'collage'}.jpg`, unreadable = new Set();   // photos' keys
-  const files = new Map(collage.tiles.map(({ photoTile }) => [photoTile, photoTile && fileOf(photoTile).catch(() => null)]));   // (promises)
+  const files = new Map(photoKeysOf(collage.tiles).map(key => [key, fileOf(key).catch(() => null)]));   // (promises)
   const height = jpegHeight(collage), canvas = new OffscreenCanvas(size.width, size.height ?? height), off = height - canvas.height;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
@@ -3902,13 +3909,13 @@ $('export').onclick = () => whileBusy('exporting', 'Exporting…', async () => {
   // Each tile drawn as soon as its images are decoded, decodeLimit at a time: tiles never overlap, so the order doesn't
   // matter.
   await inParallel(collage.tiles.filter(tile => !isSpacer(tile)), decodeLimit, async tile => {   // (a spacer's only the collage's color)
-    const box = shareBox(tile.sides, gapOf(settings)), shown = shownCrop(tile, settings), { photoTile, photoRatio } = tile;
+    const box = shareBox(tile.sides, gapOf(settings)), shown = shownCrop(tile, settings), { photo } = tile;
     const to = [box.x, box.y, box.w, box.h].map(share => share * size.width);   // its place in the JPEG, in px
     // Its image, then what's written on it, the same part of each. A photo's decoded from its file, as wide as its crop needs to fill
     // the tile, across and down (by the photo's shape), and drawn straight from that.
-    const image = photoTile ? await files.get(photoTile).then(file => decodePhoto(file, Math.ceil(Math.max(to[2] / shown.w, to[3] / shown.h * photoRatio)))).catch(() => {})
+    const image = photo ? await files.get(photo.key).then(file => decodePhoto(file, Math.ceil(Math.max(to[2] / shown.w, to[3] / shown.h * photo.ratio)))).catch(() => {})
       : await svgDecoded(imageOf(tile, settings));
-    if (!image) return unreadable.add(photoTile);
+    if (!image) return unreadable.add(photo.key);
     const layer = await svgDecoded(layerImage(tile, shown));
     ctx.save();
     ctx.beginPath(); ctx.roundRect(...to, cornerRadius * size.width);   // its corners, as on screen
@@ -3994,7 +4001,7 @@ if (!window.showDirectoryPicker) $('first-screen').hidden = true, $('unsupported
 <!-- ── Collage intro ── (File ⏷ Open collage intro, and a folder with no collages; read by introPlan)
 A collage's file, exactly as Save writes it. To change it: open the intro in the app, edit it (without trying its steps:
 the photo and the tiles moved would be saved too), Save it, and put the file's text here in place of this. A step's title
-is also its tile's name, `htmlTile`, which can only be changed here. In the tiles' HTML, single quotes: double ones would
+is also its tile's `name`, which can only be changed here. In the tiles' HTML, single quotes: double ones would
 be written \".
 
 Each tile is one thing to try, numbered across, and every step shows without scrolling as it opens (zoomed out in a short
@@ -4022,95 +4029,109 @@ tab's and Undo's icons. -->
 <script type="application/json" id="collage-intro">
 {
   "schema": "pz-collage",
-  "version": "0.5",
-  "collageBorder": 0.013,
-  "cornerRadius": 0.01,
-  "shadowStrength": 0,
-  "collageColor": "#1c1c1e",
-  "size": { "width": 3840 },
-  "tileShape": {},
+  "version": "0.6",
+  "settings": {
+    "collageBorder": 0.013,
+    "cornerRadius": 0.01,
+    "shadowStrength": 0,
+    "collageColor": "#1c1c1e",
+    "size": { "width": 3840 },
+    "tileShape": {}
+  },
   "tiles": [
     {
+      "type": "html",
       "place": { "x": 0, "y": 0, "w": 1, "h": 0.04731 },
-      "htmlTile": "Heading",
+      "name": "Heading",
       "html": "<p style='display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px; font: 15px Arial; color: white'>\n  <b style='font-size: 1.5em'>9 quick steps on the essentials</b>\n  This intro is a collage itself, each tile is an action to learn.\n</p>",
       "page": { "width": 925, "height": 32, "color": "#1c1c1e", "shadow": false },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0, "y": 0.04731, "w": 0.33333, "h": 0.24155 },
-      "htmlTile": "Drop a photo on me",
+      "name": "Drop a photo on me",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #f2b84b'>1</b> Drop a photo on me</h2>\nDrag a photo from the sidebar to this tile's middle. Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Replace</mark><br><br>\nThen it's a photo tile & I'm in the tray.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 24px; border: 4px solid #1e88e5; border-radius: 6px; box-shadow: inset 0 0 0 1px white'>&nbsp;</b> <span style='vertical-align: 4px'>←</span> 🏞️\n</p>\n</div>",
       "page": { "width": 300, "height": 214, "color": "#f2b84b", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0.33333, "y": 0.04731, "w": 0.33334, "h": 0.24155 },
-      "htmlTile": "Move the photo tile",
+      "name": "Move the photo tile",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #5fc9bf'>2</b> Move the photo tile</h2>\nDrag the photo tile to the right edge of tile 3. Let go when you see<br><mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Beside this tile</mark><br><br>\nAny edge can be used for a drop.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 25px; border: 3px solid; border-radius: 6px'>&nbsp;</b><b style='margin-left: 8px; padding: 3px 2.5px; background: #1e88e5; outline: 1px solid white'></b> <span style='vertical-align: 4px'>←</span> 🏞️\n</p>\n</div>",
       "page": { "width": 300, "height": 214, "color": "#5fc9bf", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0.66667, "y": 0.04731, "w": 0.33333, "h": 0.24155 },
-      "htmlTile": "Swap the photo tile",
+      "name": "Swap the photo tile",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #ef7f6d'>3</b> Swap the photo tile</h2>\nDrag the photo tile to the middle of tile&nbsp;5. Let go when you see<br><mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Swap</mark><br><br>\nThe two tiles trade places.\n\n<p style='font-size: 40px; line-height: 62px'>\n  <b style='padding: 0 5px 0 33px; border: 4px solid #1e88e5; border-radius: 6px; box-shadow: inset 0 0 0 1px white; background: #2b3f7a'><span style='font-size: 18px; line-height: 1'>🌕</span></b> <span style='vertical-align: 4px'>↔</span> 🏞️\n</p>\n</div>",
       "page": { "width": 300, "height": 214, "color": "#ef7f6d", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0, "y": 0.28886, "w": 0.35536, "h": 0.1415 },
-      "htmlTile": "We two are a stack",
+      "name": "We two are a stack",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>4</b> We two are a stack</h2>\nDrag the photo tile to our left border.<br>Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>Beside the stack</mark>\n</div>",
       "page": { "width": 320, "height": 120, "color": "#b39ddb", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0, "y": 0.43036, "w": 0.35536, "h": 0.14149 },
-      "htmlTile": "Write on any tile",
+      "name": "Write on any tile",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #b39ddb'>7</b> Write on any tile</h2>\n<b>Double-click</b> the photo tile, then click in it and type. Then open <b>◧ HTML</b> and try the <b>Samples ⏷</b>. <b>Apply</b> keeps it.\n</div>",
       "page": { "width": 320, "height": 120, "color": "#b39ddb", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0.35536, "y": 0.28886, "w": 0.29997, "h": 0.28299 },
-      "htmlTile": "Shape and view",
+      "name": "Shape and view",
       "html": "<div style='flex: 1; margin: 0 14px 0 216px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #2b3f7a'>5</b> Shape and view</h2>\nDrag my left edge to the left to expose a planet. Try <b>Shift</b>-drag to keep the images centered.<br>Click <b style='font-size: 25px; line-height: 0; vertical-align: -3px'>⤢</b> near my top to show all.<br><br>\nHit <b>Space</b> on me, try scroll to zoom, drag to pan.<br><br>\nThen <b>double-click</b> and<br>experiment with crop.\n\n<svg viewBox='0 0 472 254' style='position: absolute; inset: 0'>\n  <!-- stars: a dot at each point, round the moon and over all the hidden side; none under the words -->\n  <path stroke='white' stroke-width='2' stroke-linecap='round' d='M352 173h0 M396 170h0 M458 168h0 M246 190h0 M318 188h0 M232 247h0 M296 245h0 M366 243h0\n    M26 22h0 M72 49h0 M140 27h0 M190 30h0 M39 89h0 M133 76h0 M179 73h0 M23 130h0 M88 134h0\n    M141 121h0 M196 109h0 M36 173h0 M142 166h0 M192 150h0 M14 215h0 M67 205h0 M187 221h0 M50 241h0'/>\n  <!-- the moon, its craters, and what's written on it -->\n  <circle cx='424' cy='206' r='34' fill='#f4ecd2'/>\n  <g fill='#e0d5b2'><circle cx='412' cy='190' r='6'/> <circle cx='437' cy='188' r='6'/> <circle cx='438' cy='220' r='6'/></g>\n  <g fill='#4a4436' style='font: bold 2.6px Arial; text-anchor: middle'>\n    <text x='424' y='206'>You found me!</text>\n    <text x='424' y='209.5'>Tap Space to stop</text>\n  </g>\n  <!-- the planet and its ring -->\n  <circle cx='132' cy='206' r='26' fill='#e8a05c'/>\n  <ellipse cx='132' cy='206' rx='46' ry='9' fill='none' stroke='#f3d9a4' stroke-width='4'/>\n</svg>\n</div>",
       "page": { "width": 472, "height": 254, "color": "#2b3f7a", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 },
       "centeredOn": { "x": 0.714, "y": 0.5 }
     },
     {
+      "type": "html",
       "place": { "x": 0.65533, "y": 0.28886, "w": 0.34467, "h": 0.1415 },
-      "htmlTile": "Move the top row",
+      "name": "Move the top row",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #8ec5ff'>6</b> Move the top row</h2>\nClick its first tile, <b>Shift</b>-click its last. Drag them to just above the bottom row. Let go when you see <mark style='padding: 0 9px; border-radius: 10px; background: #1e88e5; color: white'>New row</mark>\n</div>",
       "page": { "width": 310, "height": 120, "color": "#8ec5ff", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0.65533, "y": 0.43036, "w": 0.34467, "h": 0.14149 },
-      "htmlTile": "Stretch me",
+      "name": "Stretch me",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: black'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: black; color: #8ec5ff'>8</b> Stretch me</h2>\nHold <b>⌥</b> (Windows: <b>Alt</b>) and drag my left edge to the left until a blue frame appears, and then drop.\n</div>",
       "page": { "width": 310, "height": 120, "color": "#8ec5ff", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0, "y": 0.57185, "w": 0.09428, "h": 0.09428 },
-      "htmlTile": "App icon",
+      "name": "App icon",
       "html": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 12 12'>\n<rect width='16' height='16' rx='3' fill='white'/>\n<path d='M2 2h7.5v3.5H2z' fill='#1e88e5'/>\n<path d='M10.5 2H14v7.5h-3.5z' fill='#f2b84b'/>\n<path d='M6.5 10.5H14V14H6.5z' fill='#ef7f6d'/>\n<path d='M2 6.5h3.5V14H2z' fill='#5fc9bf'/>\n<path d='M6.5 6.5h3v3h-3z' fill='#b39ddb'/>\n</svg>",
       "page": { "width": 76, "height": 76, "color": "#ffffff", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0.09428, "y": 0.57185, "w": 0.65776, "h": 0.09428 },
-      "htmlTile": "Hit R to shuffle a few times",
+      "name": "Hit R to shuffle a few times",
       "html": "<div style='flex: 1; margin: 0 20px; font: 15px/19px Arial; text-align: left; color: white'>\n<h2 style='line-height: 48px'><b style='padding: 4.5px 11px; border-radius: 50%; background: white; color: #395d92'>9</b> Hit R to shuffle a few times</h2>\nThen\n<svg viewBox='2 2 18 16' style='width: 18px; height: 16px; padding: 2px 4px; border: 1px solid; border-radius: 5px; vertical-align: -4px' fill='none' stroke='white' stroke-width='2.2'><path d='M9 5 4 9l5 4M4 9h9a5 5 0 0 1 5 5v2'></path></svg> to undo.\n<b style='color: lightblue'>Ready?</b> Choose <b>File ⏷ New collage</b> and OK the warning.\n</div>",
       "page": { "width": 604, "height": 76, "color": "#395d92", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }
     },
     {
+      "type": "html",
       "place": { "x": 0.75204, "y": 0.57185, "w": 0.24796, "h": 0.09428 },
-      "htmlTile": "Help",
+      "name": "Help",
       "html": "<p style='margin: 0 20px; font: 15px/20px Arial; text-align: left; color: white'>\n  <b style='padding: 0 6px; border: 1px solid; border-radius: 5px'>?</b> explains the rest<br>\n  <span style='color: silver'>krosenfeld@hotmail.com</span>\n</p>",
       "page": { "width": 220, "height": 76, "color": "#4f5359", "shadow": true },
       "crop": { "x": 0, "y": 0, "w": 1, "h": 1 }

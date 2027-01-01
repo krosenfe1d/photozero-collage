@@ -22,3 +22,5 @@ Known issues, and things to consider later.
 18. **With a tile shape chosen, Shuffle does nothing if no two tiles are the same size**, and isn't grayed. Nor does it with every tile in one group.
 19. **With a group in the collage, Shuffle only comes near the target height.** Fit does the rest: done by Shuffle, it would trim the group a little more each time.
 20. **Two tiles in a group can't trade places** until it's ungrouped, as dragging one takes both.
+21. **What a tile shows can shift very slightly** when its collage is saved and opened again, seldom by enough to see. Probably the rounding in the file; not looked into.
+22. **A missing photo's note loses its own zoom** when the collage is opened again, as the note is made afresh. The photo's own is kept.
