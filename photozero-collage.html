@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.7 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2027-01-01 10:30 -->
+<!-- 2027-01-01 19:22 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -71,7 +71,14 @@
     [type=color] { width: 30px; height: 16px; } }
   .icon { width: 30px; padding: 0; font-size: 16px;
     svg { display: block; width: 18px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } }   /* Undo and Redo: drawn, not characters */
-  #zoom-and-help { margin-left: auto; display: flex; gap: 12px; align-items: center; }   /* Zoom, for the view only, apart from what changes the collage; and ? */
+  #zoom-and-help { position: relative; margin-left: auto; display: flex; gap: 12px; align-items: center; }   /* Zoom, for the view only, apart from what changes the collage; and ? */
+  /* What can be done where the pointer is (see Hints), two to a line, left of Zoom; over it in a narrower window, with no room there. After a
+     moment, as the label by the pointer */
+  #hints { position: absolute; z-index: 1; right: calc(100% + 16px); top: 50%; translate: 0 -50%; box-sizing: border-box; height: 40px; padding-left: 16px;
+           display: grid; grid-template-columns: auto auto; gap: 2px 16px; place-content: center end; white-space: nowrap; pointer-events: none;
+           background: var(--bg); font-size: 12px; color: var(--muted); animation: fade-in .2s .5s backwards;
+    b { color: CanvasText; font-weight: 600; }
+    @media (width < 1480px) { right: 0; min-width: 100%; } }
   .sep { width: 1px; height: 22px; background: var(--hairline); }   /* between groups */
   /* Menus, help and dialogs: one panel look */
   dialog, [popover] { border: 1px solid var(--hairline); border-radius: 8px; background: var(--panel); }
@@ -86,7 +93,7 @@
   #show-groups::after { content: '✓'; }
   #show-groups:not(.on)::after { visibility: hidden; }   /* its room kept */
   .menu kbd, #show-groups::after { float: right; margin-left: 2em; font: inherit; opacity: .6; }   /* an item's shortcut, at its right, dimmed (more when it's grayed) */
-  .restore-icon { font-size: 20px; line-height: 0; vertical-align: -1px; }   /* the ⤢ on a tile (see .restore-btn), in the Collage menu and the help */
+  .restore-icon { font-size: 20px; line-height: 0; vertical-align: -1px; }   /* the ⤢ on a tile (see .restore-btn), in the Collage menu */
   /* The size lists (Collage size, Tile shape, an HTML tile's Size): two boxes to type in; then what each size is for, its shape's
      outline and its name (its numbers are in the tooltip), or its numbers if it has no name. An outline as large as fits 24 px;
      the prints' to one scale instead, to tell them apart */
@@ -457,7 +464,7 @@
     <span class="sep"></span>
     <button id="collage-btn" popovertarget="collage-menu" title="Shuffle the collage's tiles, group those selected, restore their images, move every tile to the tray, or clear the tray or the collage">Collage ⏷</button>
     <button id="collage-size-btn" popovertarget="collage-size-menu" title="Choose the JPEG's size for a screen, for sharing or for a print, or type your own">Collage size ⏷</button>
-    <button id="fit-height" title="Resize the rows so the collage matches the target height">Fit</button>
+    <button id="fit-height" title="Resize the rows so the collage matches the target height, the dashed line">Fit</button>
     <label class="name-above" title="Border width. The number is its width in pixels in the JPEG">Border<span id="border-px"></span><input id="collage-border" type="range" min="0" max="50"></label>
     <label class="name-above" title="Rounds the corners of the tiles. The number is their radius in pixels in the JPEG">Corners<span id="corner-px"></span><input id="corner-radius" type="range" min="0" max="20" step="0.1"></label>
     <label class="name-above" title="A soft shadow around each tile, so it stands out from the border. The number is its strength, from 0 (none) to 10">Shadow<span id="shadow-number"></span><input id="shadow-strength" type="range" min="0" max="1000" step="100"></label>
@@ -477,7 +484,7 @@
   <button id="open-collage" title="Open a collage saved in this folder, or start a new one">Open collage…</button>
   <button id="new" title="Start a new collage">New collage</button>
   <button id="open-intro" title="Open the intro: a collage of steps to try">Open collage intro</button>
-  <button id="save" title="Save changes to this collage">Save<kbd>⌘S</kbd></button>
+  <button id="save" title="Save changes to this collage, in a .pz.json file in the photo folder">Save<kbd>⌘S</kbd></button>
   <button id="save-as" title="Save this collage under a new name">Save as…</button>
   <button id="revert" title="Undo all changes since you last saved">Revert to saved</button>
 </div>
@@ -488,7 +495,7 @@
   <button id="restore-images" title="Restore every tile's image">Restore images <span class="restore-icon">⤢</span></button>
   <button id="all-to-tray" title="Move every tile from the collage to the tray">All to tray</button>
   <button id="clear-tray" title="Empty the tray">Clear tray</button>
-  <button id="clear-collage" title="Remove every tile from the collage">Clear collage</button>
+  <button id="clear-collage" title="Remove every tile from the collage; nothing goes to the tray">Clear collage</button>
 </div>
 <!-- Each the JPEG's width and height, in pixels (a print's 300 to an inch); with no height, as tall as its rows -->
 <div id="collage-size-menu" class="menu sizes" popover focusgroup="menu">
@@ -551,76 +558,25 @@
 </div>
 
 <div id="help" popover>
-  <h3>Drag and drop</h3>
+  <h3>The essentials</h3>
   <dl>
     <dt>Drag thumbnail / tile</dt><dd>Add photo / move tile.</dd>
-    <dt>⌘ drag tile</dt><dd>Copy tile; in the crop editor, copy text-box.</dd>
-    <dt>⌘-click / Shift-click thumbnails</dt><dd>Select up to 50; drop as rows.</dd>
     <dt>Blue tile outline</dt><dd>Replace image / swap tile. ⌥-drop keeps size.</dd>
     <dt>Blue tile edge</dt><dd>Insert neighbor: left, right, above or below.</dd>
     <dt>Blue row edge</dt><dd>Insert row above or below.</dd>
-  </dl>
-
-  <h3>Resize and adjust</h3>
-  <dl>
     <dt>Drag tile / row edge</dt><dd>Resize; the neighbor gives up the space.</dd>
-    <dt>⌥ drag edge</dt><dd>Move only this part of the divider.</dd>
-    <dt>⇧ drag edge</dt><dd>Resize centered: images stay centered.</dd>
-    <dt>⌘ drag edge</dt><dd>Squeeze ahead: everything ahead gives up space.</dd>
-    <dt>⌘⇧ drag tile edge</dt><dd>Squeeze and expand: both sides share.</dd>
-    <dt>⌘⇧ drag row edge</dt><dd>Move all below: only that row resizes.</dd>
-    <dt>Drag just inside tile edge</dt><dd>Shrink the tile, leaving a spacer, or span.</dd>
-    <dt><b><span class="restore-icon">⤢</span></b> on tile</dt><dd>Undo zoom and resizing; tile shape stays.</dd>
-    <dt>Collage size</dt><dd>Pick a JPEG size, or type width and target height.</dd>
-    <dt>Fit</dt><dd>Fine-tune row heights to target.</dd>
-    <dt>Tile shape</dt><dd>Shape selected photos, and new ones.</dd>
-    <dt>Tile shape: Photo's own</dt><dd>Back to the photo's own shape.</dd>
-    <dt><b><svg viewBox="0 0 24 24"><path id="pan-icon" d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></b> on tile</dt><dd>Click, then drag to pan, scroll to zoom.</dd>
-    <dt>Space scroll / pinch / drag over tile</dt><dd>Same as <b><svg viewBox="0 0 24 24"><use href="#pan-icon"/></svg></b>. Tap Space to keep it on.</dd>
     <dt>Dbl-click tile</dt><dd>Add text / adjust crop / edit HTML.</dd>
-    <dt>Crop editor: Tile shape</dt><dd>Shape this photo only, even in a group.</dd>
-    <dt>Crop editor: dashes</dt><dd>What the tile shows; drag to move.</dd>
-    <dt><b><svg viewBox="0 0 24 24"><path id="crop-icon" d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/></svg></b> on dashes</dt><dd>Crop the photo to that view.</dd>
-    <dt><b>×</b> on dashes</dt><dd>Drop that view; show the whole crop.</dd>
-    <dt>Dbl-click thumbnail</dt><dd>Preview photo.</dd>
+    <dt>Space scroll / pinch / drag over tile</dt><dd>Same as <b><svg viewBox="0 0 24 24"><path id="pan-icon" d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></b>. Tap Space to keep it on.</dd>
+    <dt>⌘-click / Shift-click thumbnails</dt><dd>Select up to 50; drop as rows.</dd>
   </dl>
-  <p>The readout above the collage shows actual size; a dashed line marks target height. Point at a tile to see its size and shape.</p>
 
-  <h3>Manage photos and tiles</h3>
+  <h3>More control</h3>
   <dl>
-    <dt><b>×</b> on tile</dt><dd>Move to tray; click again to remove.</dd>
-    <dt>⌥ click <b>×</b></dt><dd>Leave a spacer.</dd>
-    <dt>Special tile: HTML</dt><dd>Make an HTML tile; Apply adds it to tray.</dd>
-    <dt>Special tile: Spacer</dt><dd>Add an empty tile to tray, to hold a space.</dd>
-    <dt><b>×</b> on thumbnail</dt><dd>Hide photo; Show: hidden restores it.</dd>
+    <dt>⌘ drag tile edge</dt><dd>Squeeze and expand: both sides share.</dd>
+    <dt>⌘ drag row edge</dt><dd>Move all below: only that row resizes.</dd>
+    <dt>⌘⇧ drag edge</dt><dd>Squeeze ahead: everything ahead gives up space.</dd>
+    <dt>⌘ drag tile</dt><dd>Copy tile; in the crop editor, copy text-box.</dd>
     <dt>⌘A</dt><dd>Select all in collage, tray or sidebar, by pointer.</dd>
-    <dt>Delete</dt><dd>Same as <b>×</b> on selected photos / tiles.</dd>
-    <dt>Show: used</dt><dd>Display used thumbnails, dimmed.</dd>
-    <dt>↻</dt><dd>Re-read folder; select new photos.</dd>
-    <dt>Collage: Shuffle (R)</dt><dd>New random layout; if all photos share a tile shape, they trade places.</dd>
-    <dt>Collage: Group tiles (G)</dt><dd>Keep selected tiles together; again to ungroup.</dd>
-    <dt>Collage: Show groups</dt><dd>Outline every group with dashes.</dd>
-    <dt>Collage: Restore images</dt><dd>Restore all images.</dd>
-    <dt>Collage: All to tray</dt><dd>Move all tiles to tray.</dd>
-    <dt>Collage: Clear tray</dt><dd>Remove everything in tray.</dd>
-    <dt>Collage: Clear collage</dt><dd>Remove all tiles; nothing goes to tray.</dd>
-    <dt>Drag sidebar divider</dt><dd>Resize sidebar.</dd>
-    <dt>Dbl-click divider / tray edge</dt><dd>Show or hide sidebar / tray.</dd>
-  </dl>
-
-  <h3>View collage</h3>
-  <dl>
-    <dt>Pinch / Ctrl scroll</dt><dd>Zoom collage view.</dd>
-    <dt>Dbl-click outside tiles</dt><dd>Toggle fit-width / fit-height.</dd>
-    <dt>F</dt><dd>Show collage full screen; Esc exits.</dd>
-  </dl>
-
-  <h3>Save and export</h3>
-  <dl>
-    <dt>⌘S</dt><dd>Save .pz.json in photo folder.</dd>
-    <dt>Export</dt><dd>Save JPEG to Downloads.</dd>
-    <dt><b>×</b> beside saved collage</dt><dd>Delete in Open collage…</dd>
-    <dt>⌘Z / ⇧⌘Z</dt><dd>Undo / redo.</dd>
   </dl>
   <p class="footnote">Windows: Ctrl for ⌘, Alt for ⌥; Ctrl+Y also redoes.</p>
 </div>
@@ -682,7 +638,7 @@
   <div id="divider" title="Drag to resize the sidebar. Double-click to hide it"></div>
   <div id="picker-top">
     <span id="picker-count"></span>
-    <button class="icon" id="refresh" title="Check the folder for new, changed or deleted photos">↻</button>
+    <button class="icon" id="refresh" title="Check the folder for new, changed or deleted photos, and select the new ones">↻</button>
   </div>
   <div id="show">Show:
     <label title="Also show photos already in the collage or tray"><input id="show-used" type="checkbox"> used</label>
@@ -732,7 +688,7 @@
       <p><button id="html-toggle" title="Show or hide the HTML editor">◧ HTML</button></p>
       <span id="crop-name"></span>
       <p>
-        <button id="draft-shape-btn" popovertarget="draft-shape-menu" title="Choose a shape for this photo only">Tile shape ⏷</button>
+        <button id="draft-shape-btn" popovertarget="draft-shape-menu" title="Choose a shape for this photo only, even in a group">Tile shape ⏷</button>
         <label title="Show only the cropped part"><input id="crop-zoom" type="checkbox">Crop zoom</label>
         <button id="reset-crop" title="Reset the crop to the whole image">Reset</button>
         <button id="apply" title="Apply your changes">Apply</button>
@@ -748,7 +704,7 @@
           <i data-grip="nw"></i><i data-grip="n"></i><i data-grip="ne"></i><i data-grip="e"></i>
           <i data-grip="se"></i><i data-grip="s"></i><i data-grip="sw"></i><i data-grip="w"></i>
         </div>
-        <div id="tile-view" title="Drag the dashes to choose what the tile shows" hidden><button class="round-btn" id="adopt-tile-view" title="Crop to this view"><svg viewBox="0 0 24 24"><use href="#crop-icon"/></svg></button><button class="round-btn" id="discard-tile-view" title="Show the whole crop"></button></div>
+        <div id="tile-view" title="Drag the dashes to choose what the tile shows" hidden><button class="round-btn" id="adopt-tile-view" title="Crop to this view"><svg viewBox="0 0 24 24"><path id="crop-icon" d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/></svg></button><button class="round-btn" id="discard-tile-view" title="Show the whole crop"></button></div>
         <div id="text-layer"><div id="text-boxes"></div><div id="text-frame"><i data-grip="e"></i></div></div>
         <div id="type-hint">Click anywhere to type</div>
       </div>
@@ -1028,6 +984,12 @@ function edgeAt(all, edge, selected, moved = []) {
 }
 // A line's edge: the collage's bottom, or one with a tile on it.
 const canResize = (spots, edge) => edge.zone === 'line edge' && (isBottomEdge(spots, edge) || sidesOnEdge(spots, edge).some(({ spot }) => !spot.isSpacer));
+// Whether a tile's own edge, pushed out, goes over part of a longer tile: one right across from it that sticks out past its end.
+function canSpan(spots, edge) {
+  const { side } = edge, [start, end] = endsOf(side), strips = stripsOf(sidesOnEdge(spots, edge));
+  return strips.some(strip => spots.some(spot => !spot.isSpacer && isLevel(spot[opposite[side]], strip[side]) && Math.min(spot[end], strip[end]) - Math.max(spot[start], strip[start]) > slack
+    && (spot[start] < strip[start] - slack || spot[end] > strip[end] + slack)));
+}
 const isPart = (spots, edge) => !edge.whole && sidesOnEdge(spots, edge).length < sidesOnEdge(spots, { ...edge, whole: true }).length;
 const isStackEdge = (spots, edge) => Object.values(Object.groupBy(sidesOnEdge(spots, edge), ({ side }) => side)).some(sides => sides.length > 1);   // several along either side of it
 
@@ -1306,6 +1268,8 @@ function idsResized(spots, edge, reach) {
   const [near, far] = nearFar(isWide(edge.side)), rate = edgeRate(spots, edge, reach);
   return tileIdsOf(spots.filter(spot => !isLevel(rate(spot, near), rate(spot, far))));
 }
+// Whether any tiles are in line with it past those touching it, to share what it does.
+const hasMoreInLine = (spots, edge) => ['before', 'after'].some(reach => idsResized(spots, edge, reach).length > idsResized(spots, edge, 'neighbors').length);
 // How far along its heading an edge meets each line it catches on: of what's beside a strip of it or touches its ends, but not what moves
 // with it (a tile's own edge catches on where it was too). A line that's only between spacers isn't one: nobody sees it. `all`: every tile's
 // spot, as it catches on those in other layouts too.
@@ -1449,7 +1413,7 @@ function textGrown(text, wordsW, crop) {
 //   shuffled    withNewLayout, withPlacesTraded, shuffledSpots
 //   placed      spotOf, withSpots, spotsAfterDrop (one put in another's place), inTray
 //   saved       savedTextOf, collageFrom, reshown
-//   shown       draw, grayButtons, mark, tilesOn*, the G key; #group-boxes and the menu's two items, in the page, its styles and the help
+//   shown       draw, grayButtons, mark, tilesOn*, the G key; #group-boxes and the menu's two items, in the page and its styles; itemHints
 //   pointed at  dropRules, lineNameOf, newRows, dropZone, drop; pointerRules, edgeToResize, dragReach, edgeLabel
 function groupOf({ tiles }, id) {   // the ids of those in a tile's group (or in the group with that id); in none, just its own (or a photo's key)
   const group = oneWith(tiles, id)?.group ?? id, own = tiles.filter(tile => tile.group === group);
@@ -1819,7 +1783,7 @@ function newHistory(textOf) {
 <!-- The screen: the collage shown, and what the user does turned into changes, made by the core. The main parts, by their headings:
        What's shown       State, Drawing, HTML images, Texts
        Making changes     Changing the collage, Selection, Groups
-       Pointer and keys   A press and drag, Zones, Drops, Pointer rules, Resizing, Menus and keys
+       Pointer and keys   A press and drag, Zones, Drops, Pointer rules, Hints, Resizing, Menus and keys
        The crop editor    Crop editor, The HTML pane, Writing texts
        Files              Folder, Collage files, Screen copies, Decoding photos, HEIC, Export
      To change something:
@@ -2256,7 +2220,10 @@ function grab({ item }, e) {
   const tilesOf = isNew => isNew ? newTiles ??= newTilesOf(list) : tilesWith(collageNow(), list);   // what's dropped: these tiles, or new ones, made once
   track(item, e, (e, dx, dy) => {
     dragStarted ||= isDrag(dx, dy);
-    if (dragStarted) showDragged(list, e);
+    if (dragStarted) {
+      showDragged(list, e);
+      showHints(dragHints(list));
+    }
     answer = dragStarted ? dropAnswer(list, e, tilesOf) : { cursor: dropsCopy(item, e) ? 'copy' : 'grab' };
     mark(answer.mark);
     setCursor(answer.cursor);
@@ -2464,16 +2431,17 @@ async function dropPhotos(keys, target) {
 // `edge`: it lights up, its cursor ↕ or ↔ (at a corner, diagonal), and its `label` says what dragging it does with the keys held. The order
 // matters: "a divider" (or the collage's bottom) is before "a tile, ⌘/Ctrl", as ⌘/Ctrl on an edge squeezes (see dragReach), and only further in
 // on a tile copies: there it has nothing to do with the tile's own edge.
-const edgeRule = { edge: true, label: edgeLabel, press: dragEdge };
+// `hints`: what can be done there, for the toolbar (see Hints).
+const edgeRule = { edge: true, label: edgeLabel, hints: edgeHints, press: dragEdge };
 const pointerRules = [
-  /* a button: its click   */ { applies: p => p.onBtn, cursor: 'pointer' },
-  /* a tile, Space or ✥    */ { applies: p => isPanning(p.item), cursor: 'move', press: pan, doubleClick: openItem },
-  /* a hidden photo        */ { applies: p => p.item?.matches('.zapped'), cursor: 'default', doubleClick: openItem },
+  /* a button: its click   */ { applies: p => p.onBtn, cursor: 'pointer', hints: btnHints },
+  /* a tile, Space or ✥    */ { applies: p => isPanning(p.item), cursor: 'move', hints: () => [['Drag', 'pan'], ['Scroll or pinch', 'zoom']], press: pan, doubleClick: openItem },
+  /* a hidden photo        */ { applies: p => p.item?.matches('.zapped'), cursor: 'default', hints: () => [['Double-click', 'preview'], ['↺', 'show it again']], doubleClick: openItem },
   /* a divider             */ { applies: p => p.side && p.at && canResize(layoutAt(spotsOf(collageNow()), p), p), ...edgeRule },
-  /* a tile, ⌘/Ctrl        */ { applies: p => p.item && dropsCopy(p.item, p), cursor: 'copy', press: grab, doubleClick: openItem },
+  /* a tile, ⌘/Ctrl        */ { applies: p => p.item && dropsCopy(p.item, p), cursor: 'copy', hints: itemHints, press: grab, doubleClick: openItem },
   /* a tile's own edge     */ { applies: isTileEdge, ...edgeRule },
-  /* a tile or thumbnail   */ { applies: p => p.item, cursor: 'grab', press: grab, doubleClick: openItem },
-  /* outside the collage   */ { applies: p => p.zone === 'outside', cursor: 'default', press: unselectAll, doubleClick: fullOrWholeView },
+  /* a tile or thumbnail   */ { applies: p => p.item, cursor: 'grab', hints: itemHints, press: grab, doubleClick: openItem },
+  /* outside the collage   */ { applies: p => p.zone === 'outside', cursor: 'default', hints: viewHints, press: unselectAll, doubleClick: fullOrWholeView },
   /* between tiles, or beside the thumbnails or tray tiles */ { applies: p => p.besideItems, press: unselectAll },
 ];
 // Where the pointer is: its zone, the tile or thumbnail right `under` it (`item`), whether it's on a round button, or on what's between them
@@ -2502,6 +2470,7 @@ function showRule() {
   const rule = ruleFor(p);
   setCursor(rule?.edge ? resizeCursor(p) : rule?.cursor);
   mark(rule?.edge ? p : null);
+  showHints(rule?.hints?.(p) ?? []);
   markTiles('btns-near', p.item?.tile && !rule?.edge && nearBtns(p.item, pointerNow.clientY) ? [p.item.key] : []);
   showPointerLabel({ label: rule?.label?.(p), atOnce: !!$('pointer-label') }, pointerNow);   // one in place of another (a key pressed): at once
 }
@@ -2560,15 +2529,46 @@ ondblclick = e => {
   ruleFor(p)?.doubleClick?.(p, e);
 };
 
+// ── Hints ── what can be done where the pointer is, in the toolbar: each [the gesture or key, what it does], four at most, and only what does
+// something there now. Which apply is the pointer rules' to say, and while tiles or photos are dragged, grab's; while anything else is, they
+// stay as they were at the press. On an edge: see edgeHints.
+function showHints(hints) {
+  const shown = newElement('div', { id: 'hints', innerHTML: hints.map(([gesture, does]) => `<span><b>${gesture}</b> ${does}</span>`).join('') });
+  if (shown.textContent === ($('hints')?.textContent ?? '')) return;
+  $('hints')?.remove();   // made afresh, to wait its moment again, as the pointer's label is
+  if (hints.length) $('zoom-and-help').append(shown);
+}
+function itemHints({ item }) {   // a tile or a thumbnail
+  const { tile } = item, { shift, command } = keyNames, copy = [`${command}-drag`, 'copy'], more = [`${command}-click`, 'select more'];
+  const open = ['Double-click', !tile ? 'preview' : isSpacer(tile) ? 'write on it' : 'crop or write'], zoom = tile && !isSpacer(tile) ? [['Space', 'pan and zoom']] : [];
+  if (!selection.includes(item.key)) return tile ? [open, ...zoom, copy, more] : [['Drag', 'add to collage'], open, [`${shift}-click`, 'select a range'], more];
+  const first = selection.length > 1 ? [['Drag', `${tile ? 'move' : 'add'} all ${selection.length}`]] : [open, ...zoom];
+  const remove = item.matches('.used') ? [] : [['Delete', !tile ? 'hide' : isInTray(item) ? 'remove' : 'to tray']];
+  const group = $('group-tiles').disabled ? [] : [['G', isGroup(collageNow(), selection) ? 'ungroup' : 'group']];
+  return [...first, ...remove, ...tile ? [copy, ...group] : [[onMac ? '⌘A' : 'Ctrl+A', 'select all']]];
+}
+function btnHints({ item }) { return item?.closest('#collage') && !isSpacer(item.tile) ? [[`${keyNames.option}-click ×`, 'leave a spacer']] : []; }
+function viewHints() {   // around the collage
+  if (!collageNow().tiles.length) return [];   // (it says how to start)
+  const zoom = $('view-zoom').disabled ? [] : [['Double-click', viewZoom < 1 ? 'full width' : 'whole collage'], ['Pinch or Ctrl-scroll', 'zoom']];
+  return [...zoom, ['F', 'full screen'], ...$('shuffle').disabled ? [] : [['R', 'shuffle']]];
+}
+function dragHints(list) {   // tiles or thumbnails dragged
+  const areTiles = itemOf(list[0]).matches('.tile'), { option, command } = keyNames;
+  const onTile = list.length > 1 ? [] : [['Middle', areTiles ? 'swap' : 'replace'], [option, 'fit to that tile']];
+  return [['Edge', 'go beside it'], ...onTile, areTiles ? [command, 'copy'] : ['Esc', 'cancel']];
+}
+
 // ── Resizing ── What dragging an edge does, by where it's pressed and the keys held. This is the one place that says it: how it's done is under
 // Moving sides, in the core, and the docs point here. In quotes, the label shown (see edgeLabel).
 //   A divider, the line between tiles (a 'line edge': see Edges), as far as tiles are level along it, across any crossing:
 //     no key         'Move divider': the tiles touching it, on both sides, trade space; nothing else changes
 //     Shift          the same, 'images centered'
-//     ⌘/Ctrl         'Squeeze ahead': all those in line ahead of it, the way it's dragged, give way to the ones touching it behind. Images
-//                    centered
-//     ⌘/Ctrl+Shift   'Squeeze and expand': all those in line on both sides share it. Or between the collage's own rows, 'Move all below': only
+//     ⌘/Ctrl         'Squeeze and expand': all those in line on both sides share it. Or between the collage's own rows, 'Move all below': only
 //                    the row above changes, and the collage's height with it. Images centered
+//     ⌘/Ctrl+Shift   'Squeeze ahead': all those in line ahead of it, the way it's dragged, give way to the ones touching it behind. Images
+//                    centered
+//                    With only two in line, one on each side, neither does more than Shift, and the label is Shift's
 //     Option/Alt     'Move only this part': no further than the crossings either side of the pointer (with none, it's 'Move divider'); with
 //                    ⌘/Ctrl too, what that part squeezes. It changes nothing in 'Move all below'
 //   The collage's bottom edge: 'Resize last row', and the collage's height with it; or with a spacer on it, 'Move edge': only what touches it
@@ -2584,7 +2584,8 @@ ondblclick = e => {
 //   the group's not selected, the edge goes no further than the group.
 //   All of them: an edge slides through the spacers ahead of it, catches on the tile behind them, and goes on, trimming that. A tile that gets
 //   too small doesn't stop the edge: it goes to the tray, as by × with Option/Alt, and the edge goes on over its spacer. Dragged back, it stays in the tray.
-//   Keys can be pressed or let go during the drag; it catches on the lines it meets (see catchesOf); Esc calls it all off.
+//   So Option/Alt is for less to change, ⌘/Ctrl for more. Keys can be pressed or let go during the drag; it catches on the lines it meets (see
+//   catchesOf); Esc calls it all off.
 const edgeCatch = 6;   // px on screen from a line that what's dragged catches on it
 // The edge to drag there: the one edgeAt says. `whole`: all of a divider, or with Option/Alt, only that part. `strips`: what moves;
 // `resizing`: the ids of those that change size.
@@ -2596,15 +2597,24 @@ function edgeToResize(target, e) {
   return { ...edge, strips, resizing };
 }
 // Which tiles a drag changes, by the keys (on a tile's own edge, or the collage's, they change nothing): those touching the edge ('neighbors'),
-// or those in line 'ahead' of it, the way it's dragged, or on 'both' sides. `spots`: as for edgeLabel.
-const dragReach = (edge, e, spots) => isTileEdge(edge) || !commandKey(e) || isOuterEdge(layoutAt(spots, edge), edge) ? 'neighbors' : e.shiftKey ? 'both' : 'ahead';
+// or those in line on 'both' sides, or only 'ahead' of it, the way it's dragged. `spots`: as for edgeLabel.
+const dragReach = (edge, e, spots) => isTileEdge(edge) || !commandKey(e) || isOuterEdge(layoutAt(spots, edge), edge) ? 'neighbors' : e.shiftKey ? 'ahead' : 'both';
 // What dragging an edge does with `e`'s keys, in words. `spots`: at the press, as a spacer may have closed up since.
 function edgeLabel(edge, e = edge, all = spotsOf(collageNow())) {
   const reach = dragReach(edge, e, all), spots = layoutAt(all, edge), row = rowPushing(spots, edge, reach);
-  if (reach === 'ahead') return 'Squeeze ahead';
-  if (reach === 'both') return row ? 'Move all below' : 'Squeeze and expand';
+  if (reach === 'both' && row) return 'Move all below';
+  if (reach !== 'neighbors' && hasMoreInLine(spots, edge)) return reach === 'ahead' ? 'Squeeze ahead' : 'Squeeze and expand';
   const action = edge.cornerSide ? 'Resize in proportion' : row ? 'Resize last row' : isTileEdge(edge) || isOuterEdge(spots, edge) ? 'Move edge' : isPart(spots, edge) ? 'Move only this part' : 'Move divider';
-  return action + (e.shiftKey ? ', images centered' : '');
+  return action + (e.shiftKey || reach !== 'neighbors' ? ', images centered' : '');
+}
+// What each of the keys changes there, in the label's own words (see Hints); none for one that changes nothing, or the same as one before it.
+function edgeHints(edge) {
+  const spots = spotsOf(collageNow()), labelWith = keys => edgeLabel({ ...edge, whole: !keys.altKey }, keys, spots), plain = labelWith({}), names = {};   // label → key
+  for (const [name, keys] of edgeKeys) names[labelWith(keys)] ??= name;
+  delete names[plain];
+  const hints = Object.entries(names).map(([label, name]) => [name, label.replace(`${plain}, `, '')]);
+  if (!isTileEdge(edge)) return hints;
+  return [['Pull in', 'leave a spacer'], ...!edge.cornerSide && canSpan(layoutAt(spots, edge), edge) ? [['Push out', 'span']] : [], ...hints];
 }
 // An edge dragged, always worked out from the collage at the press, so tiles the keys no longer reach go back as they were (but for those gone
 // to the tray). The tiles changing show their size in the JPEG (`.resizing`).
@@ -2843,11 +2853,11 @@ function addTileBtns(el) {
   const panBtn = addRoundBtn(btns, () => 'Move or zoom the image: click, then drag or scroll. Again to stop', () => { togglePanning(el.key); lookAgain(); });
   panBtn.classList.add('pan-btn');
   panBtn.innerHTML = '<svg viewBox="0 0 24 24"><use href="#pan-icon"/></svg>';   // (drawn in the help)
-  addRoundBtn(btns, () => 'Restore image', () => change(restored(collageNow(), selectionOf(el)))).classList.add('restore-btn');
+  addRoundBtn(btns, () => 'Undo zoom and resizing; the tile shape stays', () => change(restored(collageNow(), selectionOf(el)))).classList.add('restore-btn');
 }
 // A thumbnail's × (on one not in use) hides its photo, or if it's selected, the selection's not in use: kept in the collage (`zapped`), so the
 // folder itself is never changed; ↺ on a hidden one (Show: hidden) shows it again.
-const addThumbnailBtn = thumbnail => addRoundBtn(thumbnail, () => thumbnail.matches('.zapped') ? 'Unhide this photo' : 'Hide this photo', () => {
+const addThumbnailBtn = thumbnail => addRoundBtn(thumbnail, () => thumbnail.matches('.zapped') ? 'Unhide this photo' : 'Hide this photo. Show: hidden brings it back', () => {
   if (thumbnail.matches('.zapped')) return change(withUnzapped(collageNow(), [thumbnail.key]));
   const unused = selectionOf(thumbnail).filter(key => !itemOf(key).matches('.used'));
   change(withZapped(collageNow(), unused));
@@ -3000,7 +3010,7 @@ $('stage').onpointerdown = e => {
     else if (textBox !== textWritten()) writeText(textBox);
   });
 };
-// Its grips' cursor: the crop icon (drawn in the help), black edged with white, to be seen on any photo.
+// Its grips' cursor: the crop icon (drawn in its button), black edged with white, to be seen on any photo.
 const cropCursor = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="-1 -1 26 26" fill="none" stroke-linecap="round" stroke-linejoin="round">${
   ['stroke="white" stroke-width="5"', 'stroke="black" stroke-width="2"'].map(stroke => `<path ${stroke} d="${$('crop-icon').getAttribute('d')}"/>`).join('')}</svg>`;
 $('crop-box').style.setProperty('--crop-cursor', `url("data:image/svg+xml,${encodeURIComponent(cropCursor)}") 13 13, move`);
@@ -4038,6 +4048,9 @@ for (const menu of document.querySelectorAll('.menu')) {
   menu.addEventListener('click', e => e.target.closest('button') && menu.hidePopover());
 }
 const onMac = navigator.userAgentData?.platform === 'macOS';
+const keyNames = onMac ? { option: '⌥', shift: '⇧', command: '⌘' } : { option: 'Alt', shift: 'Shift', command: 'Ctrl' };
+const edgeKeys = [[keyNames.option, { altKey: true }], [keyNames.shift, { shiftKey: true }], [keyNames.command, { metaKey: true, ctrlKey: true }],   // (see edgeHints)
+  [keyNames.command + (onMac ? '' : '+') + keyNames.shift, { metaKey: true, ctrlKey: true, shiftKey: true }]];
 const commandKey = onMac ? e => e.metaKey : e => e.ctrlKey;
 if (!onMac) for (const shortcut of document.querySelectorAll('.menu kbd')) shortcut.textContent = shortcut.textContent.replace('⌘', 'Ctrl+');
 const undoWay = e => commandKey(e) ? { z: e.shiftKey ? 'redo' : 'undo', y: 'redo' }[e.key.toLowerCase()] : undefined;   // of ⌘Z, ⇧⌘Z and ⌘Y

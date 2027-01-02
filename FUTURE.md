@@ -24,3 +24,6 @@ Known issues, and things to consider later.
 20. **Two tiles in a group can't trade places** until it's ungrouped, as dragging one takes both.
 21. **What a tile shows can shift very slightly** when its collage is saved and opened again, seldom by enough to see. Probably the rounding in the file; not looked into.
 22. **A missing photo's note loses its own zoom** when the collage is opened again, as the note is made afresh. The photo's own is kept.
+23. **The hints in the toolbar cover Zoom in a narrower window**, while they show, as there's no room beside it. In full screen there are none, as there's no toolbar.
+24. **To look at on Windows: the hints.** The names of its keys are longer, and they have only been seen on a Mac.
+25. **Step 8 of the collage intro, "Stretch me", doesn't work as it says**: no blue frame appears. To be reworded.

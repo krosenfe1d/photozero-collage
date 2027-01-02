@@ -23,7 +23,7 @@ Drag photos in and the collage fits itself: it always fills the width however yo
 - **Write on a photo.** Double-click a photo in the collage, click anywhere on it and type. Move, copy, tilt, size and color the text as you like, with a soft shadow behind it where the photo is busy.
 - **Come back to it.** Save as many collages of a folder as you like (small json files in the folder), and every change can be undone.
 
-The **?** button in the page explains how.
+As you point at things, the toolbar shows what you can do there; the **?** button sums up the gestures.
 
 ## Safe and private
 
