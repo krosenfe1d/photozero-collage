@@ -21,9 +21,9 @@ Known issues, and things to consider later.
 17. **The note for a missing photo can't be given a tile shape.** The photo keeps the one it had, and can be given another once it's found again.
 18. **With all photos in one tile shape, Shuffle does nothing if no two tiles are the same size**, and isn't grayed. Nor does it with every tile in one group.
 19. **With a group in the collage, Shuffle only comes near the target height.** Fit does the rest: done by Shuffle, it would trim the group a little more each time.
-20. **Two tiles in a group can't trade places** until it's ungrouped, as dragging one takes both.
+20. **In an intricate collage full of spacers, a drop or a drag of a whole divider can very rarely go wrong**: the drop does nothing, or the tiles don't quite fill the collage. Seen only in tests with random changes; undo puts it right.
 21. **What a tile shows can shift very slightly** when its collage is saved and opened again, seldom by enough to see. Probably the rounding in the file; not looked into.
 22. **A missing photo's note loses its own zoom** when the collage is opened again, as the note is made afresh. The photo's own is kept.
 23. **The hints in the toolbar cover Zoom in a narrower window**, while they show, as there's no room beside it. In full screen there are none, as there's no toolbar.
 24. **To look at on Windows: the hints.** The names of its keys are longer, and they have only been seen on a Mac.
-25. **Step 8 of the collage intro, "Stretch me", doesn't work as it says**: no blue frame appears. To be reworded.
+25. **The collage intro needs a rewrite.** Its steps are from before edges, drops and groups worked as they do now, and step 8, "Stretch me", doesn't work as it says: no blue frame appears.
