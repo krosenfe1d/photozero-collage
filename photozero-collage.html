@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PhotoZero Collage 0.7 | arrange the photos in a folder into a collage, zoom and crop them, export a JPEG -->
 <!-- krosenfeld@hotmail.com -->
-<!-- 2027-01-02 01:25 -->
+<!-- 2027-01-02 01:37 -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -794,6 +794,7 @@ const newId = () => ++idsMade;
 const collageDefaults = { collageBorder: 0.006, cornerRadius: 0.0013, shadowStrength: 0, collageColor: '#ffffff', size: { width: 3840 }, tileShape: {} };
 const newCollage = () => ({ settings: collageDefaults, tiles: [], tray: [], zapped: [] });
 const allTiles = ({ tiles, tray }) => [...tiles, ...tray];
+const tilesWith = (collage, ids) => allTiles(collage).filter(({ id }) => ids.includes(id));
 const isPhoto = ({ type }) => type === 'photo';   // of a tile, or its entry (see Saved text)
 const photoKeysOf = list => list.filter(isPhoto).map(({ photo }) => photo.key);
 const photosUsed = collage => new Set(photoKeysOf(allTiles(collage)));   // their keys; or of a plan, those it names (see Folder)
@@ -1322,14 +1323,21 @@ const isSpacer = ({ type }) => type === 'spacer';
 const spacerPage = { color: 'collage', shadow: false };   // it looks like the space round it
 const isBlank = ({ page, html, texts }) => page.color === spacerPage.color && page.shadow === spacerPage.shadow && !html.trim() && !texts;   // an HTML tile that looks like one, so it's to be one
 const tileName = tile => isSpacer(tile) ? 'Spacer' : tile.photo?.key ?? tile.name;   // a photo's key, or an HTML tile's name
+// A new HTML tile's name: the first not on a tile in the collage or tray.
+function newHtmlName(collage) {
+  const tileNames = new Set(allTiles(collage).map(({ name }) => name));
+  let n = 1;
+  while (tileNames.has(`HTML ${n}`)) n++;
+  return `HTML ${n}`;
+}
 const hasShadow = tile => tile.page?.shadow !== false;   // the collage's: a photo always, an HTML tile as set
 const cropShape = (tile, { w, h } = tile.crop) => w / h * pageOf(tile).width / pageOf(tile).height;
 const defaultShape = tile => chosenShape(tile) || cropShape(tile);   // the only place that says it
 const zoomShown = ({ zoom, edgeZoom }) => Math.max(1, zoom * edgeZoom);   // never so far out that its place isn't filled
 const fullWidth = (tile, { w, h }) => Math.max(w, h * cropShape(tile));   // how wide its whole crop is in that box, not zoomed in
-// The part of its image it shows in a place of that `shape`, centered `on` a point as near as can be.
-function cropIn(tile, shape, on = tile.centeredOn) {
-  const { crop } = tile, zoom = zoomShown(tile), times = shape / cropShape(tile);   // times as wide for its height
+// The part of its image it shows in a place of that `shape`, centered as near as can be on the point it's to be.
+function cropIn(tile, shape) {
+  const { crop, centeredOn: on } = tile, zoom = zoomShown(tile), times = shape / cropShape(tile);   // times as wide for its height
   const w = crop.w * Math.min(1, times) / zoom, h = crop.h / Math.max(1, times) / zoom;
   return { x: crop.x + clamp(on.x - w / 2 - crop.x, 0, crop.w - w), y: crop.y + clamp(on.y - h / 2 - crop.y, 0, crop.h - h), w, h };
 }
@@ -1372,9 +1380,9 @@ function zoomedAbout(tile, times, at, settings) {
 }
 
 // ── Draft ── a tile as it's edited in the crop editor: the draft in, a new one out. It's the tile, but with its place (`sides`) only if that
-// isn't its default shape, which is exact, or its edges have zoomed it; and its `texts` always a list, each with an `id`. A new crop or page takes it out of its place, for
-// its default shape, no longer zoomed in; but with a tile shape chosen, a new crop leaves what it shows as it is, as far as it can. applied
-// (see Features) puts it in the collage.
+// isn't its default shape, which is exact, or its edges have zoomed it; and its `texts` always a list, each with an `id`. A new crop or page
+// takes it out of its place, for its default shape, no longer zoomed in; but with a tile shape chosen, a new crop leaves what it shows as it
+// is, as far as it can. applied (see Features) puts it in the collage.
 const draftFrom = (tile, settings) => ({ ...tile, sides: isReshaped(tile, settings) || tile.edgeZoom !== 1 ? tile.sides : undefined, texts: (tile.texts ?? []).map(text => ({ ...text, id: newId() })) });
 const draftTextOf = (draft, settings) => JSON.stringify({ ...draft, centeredOn: centerShown(draft, settings), texts: textsKept(draft) });   // to tell if anything's changed
 const withCrop = (draft, crop) => chosenShape(draft) ? { ...draft, crop } : { ...draft, ...showingAll(crop), sides: undefined };
@@ -1423,14 +1431,16 @@ function textGrown(text, wordsW, crop) {
 // ── Groups ── tiles in the collage with the same `group`, an id: kept together, as Shuffle moves them as one, and so does dragging their handle.
 // One of them is selected, dragged and taken out as any tile. How a group is laid out, as a small collage in the collage, is under Groups'
 // layouts; its two buttons, its dashes and its handle, under Groups on the screen. What else knows of groups (* only there for them):
-//   laid out    isAllOf*, edgeAt; rearranged, withChanges, withOwnChanged*, settled, unfolded*; finished, spacersJoined, spacersLeft
-//   resized     edgeAnswer, withLayoutAt*, stretched*, rowPushing, stoppedAt, moveOf, catchesOf
+//   laid out    isAllOf*, edgeAt, tileIdsOf; rearranged, withChanges, withOwnChanged*, settled, unfolded*; finished, spacersJoined, spacersLeft
+//   resized     edgeAnswer, withLayoutAt*, stretched*, rowPushing, stoppedAt, catchesOf; on the screen, edgeToResize, edgeLabel, edgeHints
+//   grouped     regrouped*, idsToGroup*
 //   dragged     grab (by its handle), newTilesOf (copies), pointerAt and a pointer rule (its handle)
 //   shuffled    withNewLayout, withPlacesTraded, shuffledSpots
 //   placed      spotOf, withSpots, spotsAfterDrop (one put in another's place), isMoved, inTray
 //   saved       savedTextOf, collageFrom, reshown
-//   shown       draw, grayButtons, itemHints, the G key; #group-boxes and the menu's two items, in the page and its styles
-//   dropped     nameBeside, newRows, drop
+//   shown       draw, mark, zoneAt, grayButtons, hintForG*, itemHints, handleHints*, the G key; #group-boxes and the menu's two
+//               items, in the page and its styles
+//   dropped     dropZone, nameBeside, newRows, drop
 const idsIn = ({ tiles }, group) => idsOf(tiles.filter(tile => tile.group === group));   // those of a group's tiles
 // These tiles, to be dragged off or copied: still a group, if they're all of one; or else they leave it.
 function tilesTaken(collage, ids) {
@@ -1442,21 +1452,7 @@ function isGroup(collage, ids) {
   const [group, ...others] = new Set(tilesWith(collage, ids).map(tile => tile.group));
   return !!group && !others.length;
 }
-// These tiles made one group, with the rest of any group they're in, or if they're all in one, that ungrouped. Nothing, if they can't be a group.
-function regrouped(collage, ids) {
-  const spots = spotsOf(collage), groups = new Set(tilesWith(collage, ids).map(tile => tile.group).filter(Boolean));
-  const all = idsOf(spots.filter(({ id, group }) => ids.includes(id) || groups.has(group))), isOne = isGroup(collage, ids);
-  const chosen = isOne ? all : idsToGroup(spots, all), group = isOne ? undefined : newId();
-  if (!chosen.length) return;
-  return withSpots(collage, finished(spots.map(spot => chosen.includes(spot.id) ? { ...spot, group } : spot), gapOf(collage.settings)));
-}
-// What's grouped when these are: they, and any spacer among them that's in no group, which may be too thin to notice. None, if they can't be a group.
-function idsToGroup(spots, ids) {
-  if (ids.length < 2) return [];
-  const bounds = boundsOf(spots.filter(({ id }) => ids.includes(id)));
-  const all = spots.filter(spot => ids.includes(spot.id) || spot.isSpacer && !spot.group && hasRoom(overlap(spot, bounds)));
-  return all.length > 1 && fills(all) ? idsOf(all) : [];
-}
+
 // ── Features ── every change to a collage: the collage in, a new one out, or nothing if there's no room for it. So trying one, to say
 // what it would do, and doing it are the same. Each asks the layout for what it wants (spotsOf, then rearranged or edgeMoved), and puts
 // the tiles where that says (withSpots).
@@ -1522,14 +1518,14 @@ function spotsAfterDrop(collage, tiles, { zone, at, fitToPlace, leaveSpacers, ..
 // Whether a change moves any tile, by enough to see, or in or out of a group, or brings one in.
 const isMoved = (before, after) => after.tiles.some(({ id, sides, group }) => { const was = oneWith(before.tiles, id); return !was || was.group !== group || !isSamePlace(sides, was.sides); })
   || after.tray.some(({ id }) => !oneWith(before.tray, id));
-const tilesWith = (collage, ids) => allTiles(collage).filter(({ id }) => ids.includes(id));
 const sentToTray = (collage, ids, leaveSpacers) => dropped(collage, tilesWith(collage, ids), { zone: 'tray', leaveSpacers });
 // These taken out of the collage and the tray.
 function removed(collage, ids) {
   const after = rearranged(spotsOf(collage), { remove: ids }, gapOf(collage.settings));
   return after && withSpots({ ...collage, tray: collage.tray.filter(({ id }) => !ids.includes(id)) }, after);
 }
-// Those of these that are reshaped given back their default shapes, and what dragging their edges did to the images undone. And their images restored: that, and no longer zoomed in.
+// Those of these that are reshaped given back their default shapes, and what dragging their edges did to the images undone. And their images
+// restored: that, and no longer zoomed in.
 function unreshaped(collage, ids) {
   const { settings } = collage, toReshape = collage.tiles.filter(tile => ids.includes(tile.id) && isReshaped(tile, settings));
   const after = rearranged(spotsOf(collage), { reshape: new Map(toReshape.map(tile => [tile.id, spotOf(inTray(tile), settings).shape])) }, gapOf(settings));
@@ -1610,6 +1606,21 @@ function withSettings(collage, changes) {
 function shaped(collage, ids, tileShape) {
   const photos = idsOf(tilesWith(collage, ids).filter(isPhoto));
   return unreshaped(withTiles(withSettings(collage, { tileShape }), photos, () => ({ tileShape })), photos);
+}
+// These tiles made one group, with the rest of any group they're in, or if they're all in one, that ungrouped. Nothing, if they can't be a group.
+function regrouped(collage, ids) {
+  const spots = spotsOf(collage), groups = new Set(tilesWith(collage, ids).map(tile => tile.group).filter(Boolean));
+  const all = idsOf(spots.filter(({ id, group }) => ids.includes(id) || groups.has(group))), isOne = isGroup(collage, ids);
+  const chosen = isOne ? all : idsToGroup(spots, all), group = isOne ? undefined : newId();
+  if (!chosen.length) return;
+  return withSpots(collage, finished(spots.map(spot => chosen.includes(spot.id) ? { ...spot, group } : spot), gapOf(collage.settings)));
+}
+// What's grouped when these are: they, and any spacer among them that's in no group, which may be too thin to notice. None, if they can't be a group.
+function idsToGroup(spots, ids) {
+  if (ids.length < 2) return [];
+  const bounds = boundsOf(spots.filter(({ id }) => ids.includes(id)));
+  const all = spots.filter(spot => ids.includes(spot.id) || spot.isSpacer && !spot.group && hasRoom(overlap(spot, bounds)));
+  return all.length > 1 && fills(all) ? idsOf(all) : [];
 }
 
 // ── Shuffle ── the collage's tiles in a random order: in a new layout, or if the photos all have one tile shape, in the places there
@@ -1717,13 +1728,7 @@ function tileFrom({ type, photo, name, html = '', page, texts, crop = wholeCrop,
 }
 // A new photo's, in the tile shape set.
 const newPhotoTile = (photo, settings) => tileFrom({ type: 'photo', photo, tileShape: settings.tileShape }, settings);
-// A new HTML tile with nothing written on it, its name the first not on a tile in the collage or tray. And a new spacer.
-function newHtmlName(collage) {
-  const tileNames = new Set(allTiles(collage).map(({ name }) => name));
-  let n = 1;
-  while (tileNames.has(`HTML ${n}`)) n++;
-  return `HTML ${n}`;
-}
+// A new HTML tile with nothing written on it. And a new spacer.
 const newHtmlTile = collage => tileFrom({ type: 'html', name: newHtmlName(collage) }, collage.settings);
 const newSpacer = settings => tileFrom({ type: 'spacer' }, settings);
 // The collage in a `plan` (a file's text, parsed), its photos as they can be shown now (see entryNow). Nothing, if its tiles have no room.
@@ -2572,10 +2577,13 @@ function itemHints({ item }) {   // a tile or a thumbnail
   if (!selection.includes(item.key)) return tile ? [open, ...zoom, copy, more] : [['Drag', 'add to collage'], open, [`${shift}-click`, 'select a range'], more];
   const first = selection.length > 1 ? [['Drag', `${tile ? 'move' : 'add'} all ${selection.length}`]] : [open, ...zoom];
   const remove = item.matches('.used') ? [] : [['Delete', !tile ? 'hide' : isInTray(item) ? 'remove' : 'to tray']];
-  const group = $('group-tiles').disabled ? [] : [['G', isGroup(collageNow(), selection) ? 'ungroup' : 'group']];
-  return [...first, ...remove, ...tile ? [copy, ...group] : [[onMac ? '⌘A' : 'Ctrl+A', 'select all']]];
+  return [...first, ...remove, ...tile ? [copy, ...hintForG()] : [[onMac ? '⌘A' : 'Ctrl+A', 'select all']]];
 }
-function handleHints() { return [['Drag', 'move the group'], ['Click', 'select all of it'], [`${keyNames.command}-drag`, 'copy'], ['G', 'ungroup']]; }
+function hintForG() {   // what G does there, if anything
+  const ids = idsForG();
+  return regrouped(collageNow(), ids) ? [['G', isGroup(collageNow(), ids) ? 'ungroup' : 'group']] : [];
+}
+function handleHints() { return [['Drag', 'move the group'], ['Click', 'select all of it'], [`${keyNames.command}-drag`, 'copy'], ...hintForG()]; }
 function btnHints({ item }) { return item?.closest('#collage') && !isSpacer(item.tile) ? [[`${keyNames.option}-click ×`, 'leave a spacer']] : []; }
 function viewHints() {   // around the collage
   if (!collageNow().tiles.length) return [];   // (it says how to start)
@@ -3638,7 +3646,7 @@ function showMessage() {
 // it's done), 'refreshing' (↻) or 'exporting' (each grays its own button, so it isn't done twice at once), and each lot of photos being added.
 // Each with its message, if it has one, shown at once.
 const underWay = new Map();
-function busy(what, message = '') {
+function busy(what, message) {
   underWay.set(what, message);
   if (message) say('');
   grayButtons();
@@ -4087,10 +4095,10 @@ const edgeKeys = [[keyNames.option, { altKey: true }], [keyNames.shift, { shiftK
 const commandKey = onMac ? e => e.metaKey : e => e.ctrlKey;
 if (!onMac) for (const shortcut of document.querySelectorAll('.menu kbd')) shortcut.textContent = shortcut.textContent.replace('⌘', 'Ctrl+');
 const undoWay = e => commandKey(e) ? { z: e.shiftKey ? 'redo' : 'undo', y: 'redo' }[e.key.toLowerCase()] : undefined;   // of ⌘Z, ⇧⌘Z and ⌘Y
-// The keys, not while a dialog is open (the crop editor has its own). Esc calls off what's being dragged, or else clears the selection (with a menu
-// open, it only closes that: see isMenuOpen). R alone
-// shuffles, G alone groups what's selected or ungroups it, or the group the pointer's in (see regroup), F alone is full screen, Delete or Backspace does what × does to the selection (not
-// held down: once a press), ⌘A selects everything where the pointer is; none of them while typing in a number box.
+// The keys, not while a dialog is open (the crop editor has its own). Esc calls off what's being dragged, or else clears the selection (with a
+// menu open, it only closes that: see isMenuOpen). R alone shuffles, G alone groups what's selected or ungroups it, or the group the pointer's
+// in (see idsForG), F alone is full screen, Delete or Backspace does what × does to the selection (not held down: once a press), ⌘A selects
+// everything where the pointer is; none of them while typing in a number box.
 addEventListener('keydown', e => {
   if (isDialogOpen()) return;
   if (e.key === 'Escape') cancelDrag ? cancelDrag(e) : unselectAll();

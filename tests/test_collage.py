@@ -248,6 +248,9 @@ async def run_group(p, group):
         box = await tile(n).bounding_box()
         return {'left': box['x'] + at_own_edge, 'right': box['x'] + box['width'] - at_own_edge}.get(side, box['x'] + box['width'] / 2), \
                {'top': box['y'] + at_own_edge, 'bottom': box['y'] + box['height'] - at_own_edge}.get(side, box['y'] + box['height'] / 2)
+    async def select(*numbers):   # these tiles, and no others
+        await press('Escape')
+        for i, n in enumerate(numbers): await tile(n).click(modifiers=['ControlOrMeta'] if i else [])
     async def select_for_edges(n):   # tile n, if it isn't: only then can its own edges be dragged
         await pg.evaluate(f"n => {{ const {{ key }} = tileElements().find(({{ tile }}) => ({NUMBER})(tile) === n); if (!selection.includes(key)) {{ setSelection([key]); draw() }} }}", n)
     async def drag_onto(n, onto, side='right', **kw):   # tile n onto tile `onto`: on its own edge on that side, or its middle
@@ -1075,11 +1078,8 @@ async def run_group(p, group):
         async def part(long): a, b = await rights(); return [len(set(long)) == 1 and long[0] < both_rows, a == level_at != b]
         await gesture('…with no key, only the part pointed at, lit so all through the drag', lambda: divider_drag(-40), part, [True, True], moves=False)
         await restore_to(as_it_was)
-        # Several selected: just inside, their own edges in line go together; on the border, the whole line as ever
+        # Several selected: just inside, their own edges in line go together; on the border, the line there, as with none selected
         await arrange([[1, 2, 3], [4, 5], [6, 7]]); await pg.evaluate("main.scrollTo(0, 0)"); await settle(); was = (await places())[0]
-        async def select(*numbers):
-            await press('Escape')
-            for i, n in enumerate(numbers): await tile(n).click(modifiers=['ControlOrMeta'] if i else [])
         bars = lambda: pg.evaluate(f'''() => [...$('markers').children].map(marker => {{ const m = marker.getBoundingClientRect(), middle = m.y + m.height / 2;   // each: the tiles over it, and whether it's inside them
             const over = tileElements().filter(el => {{ const r = el.getBoundingClientRect(); return r.x < m.right - 5 && r.right > m.x + 5 && r.y < middle && r.bottom > middle - 15 }});
             return [over.map(({{ tile }}) => ({NUMBER})(tile)), over.every(el => el.getBoundingClientRect().bottom > middle)] }})''')
@@ -1236,7 +1236,7 @@ async def run_group(p, group):
         await press('ControlOrMeta+z'); await press('ControlOrMeta+z'); await press('Escape'); await pg.evaluate("main.scrollTo(0, 0)")
         async def border_down(): x, y = (await tile(1).bounding_box())['x'] + 40, (await row_edge(0))[1]; await drag_by(x, y, 0, 30)
         async def row_moved(_): now, spacers, filled = await places(); return [now['1'][3] == now['2'][3] == now['3'][3] > was['1'][3], spacers, filled]
-        await select(1, 2); await gesture('two selected, the border under them dragged: the whole row, as ever', border_down, row_moved, [True, [], True], moves=False, selected=[1, 2])
+        await select(1, 2); await gesture('two selected, the border under them dragged: the whole row, as with none selected', border_down, row_moved, [True, [], True], moves=False, selected=[1, 2])
         await press('ControlOrMeta+z'); await press('Escape')
         await own_edge_drag(2, 'bottom', 0, -80)
         await gesture('Shuffle: the spacers go', lambda: collage_menu('shuffle'), lambda _: awaited(spacer.count(), pg.evaluate("collageNow().tiles.length")), [0, len(was)], moves=True)
@@ -2142,9 +2142,9 @@ async def run_group(p, group):
         async def edge_between(a, b=None):   # a point on the edge after tile a in its row, or with no b under the first row
             box = await tile(a).bounding_box()
             return (box['x'] + box['width'] + await border_middle(), box['y'] + box['height'] / 2) if b else await row_edge(0)
-        select = lambda *numbers: pg.evaluate(f"numbers => {{ setSelection(tileElements().filter(({{ tile }}) => numbers.includes(({NUMBER})(tile))).map(({{ key }}) => key)); draw() }}", list(numbers))
+        set_selected = lambda *numbers: pg.evaluate(f"numbers => {{ setSelection(tileElements().filter(({{ tile }}) => numbers.includes(({NUMBER})(tile))).map(({{ key }}) => key)); draw() }}", list(numbers))
         async def edge_gesture(name, held, edge, dx, dy, result, want, sharing=()):   # what `result` says of the px each tile grew (those that did), the collage too, and the tiles then
-            await restore_to(with_stack); await settle(); await pg.evaluate("main.scrollTo(0, 0)"); was = await measured(); x, y = await edge_between(*edge); way = 'w' if dx else 'h'; await select(*sharing)
+            await restore_to(with_stack); await settle(); await pg.evaluate("main.scrollTo(0, 0)"); was = await measured(); x, y = await edge_between(*edge); way = 'w' if dx else 'h'; await set_selected(*sharing)
             async def held_drag():
                 for key in held: await pg.keyboard.down(key)
                 await drag_by(x, y, dx, dy)
@@ -2217,9 +2217,7 @@ async def run_group(p, group):
         async def says_span(n, side): await select_for_edges(n); await pg.mouse.move(5, 5); await pg.mouse.move(*await on_own_edge(n, side)); return 'Push out' in await hints()
         check('the hints on a tile’s own edge: it can span only beside a longer tile', [await says_span(6, 'left'), await says_span(2, 'right'), await says_span(2, 'left')], [True, False, False])
         async def has_g(*numbers):
-            await press('Escape')
-            for i, n in enumerate(numbers): await tile(n).click(modifiers=['ControlOrMeta'] if i else [])
-            await pg.evaluate("new Promise(requestAnimationFrame)"); return 'G' in await hints()   # (looked at again in the next frame)
+            await select(*numbers); await pg.evaluate("new Promise(requestAnimationFrame)"); return 'G' in await hints()   # (looked at again in the next frame)
         check('the hints on tiles selected: G only if they can be a group', [await has_g(2), await has_g(2, 3), await has_g(2, 8)], [False, True, False]); await press('Escape')
         await restore_to(with_stack); await settle(); await pg.evaluate("main.scrollTo(0, 0)"); at_start = await layout(); x, y = await edge_between(2); past_7 = (await tile(7).bounding_box())['height']; await pg.mouse.move(x, y); plain_label = await pointer_label()
         async def let_go_of_command():   # with ⌘, then ⌘ let go: only 7 and 8 shorter, the others as they were, and the label for that
@@ -2706,9 +2704,6 @@ async def run_group(p, group):
         boxes = lambda: pg.evaluate("new Promise(requestAnimationFrame).then(() => [...$('group-boxes').children].filter(box => box.checkVisibility({ visibilityProperty: true })).length)")
         async def boxes_at(x, y): await pg.mouse.move(x, y); return await boxes()
         async def take_back(): await press('ControlOrMeta+z'); await press('Escape'); await pg.evaluate("setViewZoom(0)")
-        async def select(*numbers):
-            await press('Escape')
-            for i, n in enumerate(numbers): await tile(n).click(modifiers=['ControlOrMeta'] if i else [])
         offered = []
         for numbers in ([1, 2], [4, 5, 6, 7], [1], [1, 3], [1, 4]): await select(*numbers); offered.append(not await pg.is_disabled('#group-tiles'))
         check('Group tiles is for a rectangle: neighbors in a row, whole rows; not one tile, nor two apart, nor two of different widths in two rows', [*offered, await pg.is_disabled('#show-groups')], [True, True, False, False, False, True])
